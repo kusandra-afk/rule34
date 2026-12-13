@@ -18,7 +18,7 @@
 стандартная библиотека Python. Тест сам обходит проект, сам находит страницы,
 модули, стили и словари — и на каждый провал показывает файл, строку и причину.
 
-Этот README тоже написан ИИ: DeepSeek, Beam 1.0, Claude, GitHub Copilot и ChatGPT.
+Этот README тоже написан ИИ: DeepSeek, Beam 1.0, Claude, GitHub Copilot, ChatGPT, Gemini и Grok.
 
 ---
 

@@ -18,7 +18,7 @@ One file, `tests/run_tests.py`, no frameworks and no browser: Python standard
 library only. The suite walks the project, finds pages, modules, styles and
 dictionaries by itself, and every failure names the file, the line and the reason.
 
-AI also wrote this README: DeepSeek, Beam 1.0, Claude, GitHub Copilot and ChatGPT.
+AI also wrote this README: DeepSeek, Beam 1.0, Claude, GitHub Copilot, ChatGPT, Gemini and Grok.
 
 ---
 
