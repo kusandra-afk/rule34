@@ -372,6 +372,7 @@ def startup_report(lang, info):
         rows.append(('addr_lan', lanes))
     rows.append(('mode', [t(lang, 'mode_lan' if info.get('mode') == 'lan' else 'mode_local')]))
     rows.append(('https', [t(lang, 'https_on' if info.get('https') else 'https_off')]))
+    rows.append(('language', [t(lang, 'lang_name')]))
     rows.append(('log', [t(lang, 'log_all' if info.get('verbose') else 'log_api')]))
     rows.append(('data', [info.get('secrets_dir', '')]))
     if info.get('cache_dir'):

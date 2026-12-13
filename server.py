@@ -101,15 +101,28 @@ def choose_language(explicit_lang):
     print('  1  ' + ui.paint('Русский', ui.CYAN))
     print('  2  ' + ui.paint('English', ui.CYAN))
     print()
+    read_failed = False
     try:
-        answer = input('  ' + ui.paint('Язык / Language [1/2], Enter = 2: ', ui.GREY)).strip()
+        answer = input('  ' + ui.paint('Язык / Language [1/2], Enter = 2: ', ui.GREY)).strip().lower()
     except (EOFError, KeyboardInterrupt):
         print()
         answer = ''
+        read_failed = True
 
-    lang = 'ru' if answer == '1' else DEFAULT_LANGUAGE
+    # Принимаем и номер, и само слово: если ответ не прочитался (EOF в
+    # чужом терминале), говорим об этом прямо, иначе выбор выглядит
+    # потерянным, когда следом печатается вопрос о режиме.
+    if read_failed:
+        ui.warn('Ввод недоступен — язык остался English. Задайте его флагом --lang ru / '
+                'input unavailable, language stays English; use --lang ru')
+
+    lang = 'ru' if answer in ('1', 'ru', 'рус', 'русский') else DEFAULT_LANGUAGE
     save_language(lang)
-    ui.good('Язык сохранён / language saved: ' + lang)
+    ui.configure(lang, False)
+    shown = ui.t(lang, 'language') + ': ' + ui.t(lang, 'lang_name')
+    ui.good(shown + ' (' + lang + ')')
+    # Вопрос о режиме печатается сразу после и в маленьком окне уводит
+    # блок языка вверх, поэтому ниже он повторяется одной строкой.
     return lang
 
 
@@ -393,6 +406,8 @@ def choose_network_mode(explicit_mode, port, lang='en'):
     except Exception:
         return NETWORK_MODE_LAN
 
+    print()
+    print('  ' + ui.paint(ui.t(lang, 'language') + ': ' + ui.t(lang, 'lang_name'), ui.GREY))
     print()
     print('  ' + ui.paint(ui.t(lang, 'net_question'), ui.BOLD))
     print()
