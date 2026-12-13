@@ -320,6 +320,7 @@ cd R34/.secrets && python -c "import json; print(json.load(open('language.json')
 - **ChatGPT**
 - **Gemini**
 - **Grok**
+- **Qwen**
 - Автор проекта — немного, в самом начале создания.
 
 Модели работали бесплатно (кроме Claude), поэтому код местами неровный.

@@ -317,6 +317,7 @@ AI models wrote this project. AI also wrote this README.
 - **ChatGPT**
 - **Gemini**
 - **Grok**
+- **Qwen**
 - The author of the project — a little, at the very start.
 
 The models worked for free (except Claude), so the code is uneven in places.
