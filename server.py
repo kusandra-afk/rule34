@@ -1,3 +1,9 @@
+try:
+    import ensure_deps as _ensure_deps
+    _ensure_deps.ensure()
+except ImportError:
+    pass
+
 import os
 import sys
 import time

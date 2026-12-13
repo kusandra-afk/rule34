@@ -76,6 +76,83 @@
   text-align: right;
 }
 
+/* ---------- Компактный прогресс и таймер для многоколончатого режима ---------- */
+.card-ambient-progress,
+.card-video-duration-pill {
+  display: none;
+}
+
+.multi-cols-mode .card-ambient-progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 9;
+  display: block;
+  height: 3px;
+  background: rgba(8, 10, 16, 0.52);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  overflow: hidden;
+  pointer-events: none;
+  opacity: 1;
+  transition: opacity 0.18s var(--ease);
+}
+
+.multi-cols-mode .card-ambient-progress-buffered,
+.multi-cols-mode .card-ambient-progress-fill {
+  position: absolute;
+  inset: 0;
+  transform: scaleX(0);
+  transform-origin: left center;
+  will-change: transform;
+  pointer-events: none;
+}
+
+.multi-cols-mode .card-ambient-progress-buffered {
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.multi-cols-mode .card-ambient-progress-fill {
+  background: linear-gradient(90deg, var(--accent, #ff3b6b) 0%, var(--accent-alt, #ff5e8c) 100%);
+  box-shadow: 0 0 8px rgba(var(--accent-rgb, 255, 59, 107), 0.5);
+}
+
+.multi-cols-mode .card-video-duration-pill {
+  position: absolute;
+  right: 7px;
+  bottom: 7px;
+  z-index: 9;
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 6px;
+  background: rgba(8, 10, 16, 0.68);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 6px;
+  color: rgba(255, 255, 255, 0.92);
+  font-size: 0.66rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.3;
+  letter-spacing: 0.02em;
+  pointer-events: none;
+  user-select: none;
+  opacity: 1;
+  transition: opacity 0.18s var(--ease);
+}
+
+.multi-cols-mode .card-video-duration-pill[hidden] {
+  display: none !important;
+}
+
+body.r34-low-power-mode .multi-cols-mode .card-ambient-progress,
+body.r34-low-power-mode .multi-cols-mode .card-video-duration-pill {
+  transition: none !important;
+}
+
+body.r34-low-power-mode .multi-cols-mode .card-ambient-progress-fill {
+  box-shadow: none !important;
+}
+
 /* ---------- Кнопки управления ---------- */
 .video-btn,
 .sound-btn {
@@ -197,6 +274,17 @@ input.r34-range-gradient::-moz-range-thumb {
   cursor: pointer;
 }
 
+@media (hover: none), (pointer: coarse), (max-width: 700px) {
+  input.video-progress,
+  input.photo-progress {
+    box-sizing: border-box;
+    height: 28px;
+    padding: 11.5px 0;
+    background-clip: content-box !important;
+    background-origin: content-box !important;
+  }
+}
+
 /* ---------- Таймкод ---------- */
 .video-time {
   flex-shrink: 0;
@@ -251,10 +339,15 @@ body.can-hover .center-play-btn:hover {
   transform: translate(-50%, -50%) scale(0.94) !important;
 }
 
-.center-play-btn:focus,
+.center-play-btn:focus:not(:focus-visible) {
+  outline: none;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35), inset 0 1px 1px rgba(255, 255, 255, 0.2);
+}
+
 .center-play-btn:focus-visible {
-  outline: none !important;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35), inset 0 1px 1px rgba(255, 255, 255, 0.2) !important;
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  box-shadow: var(--focus-ring), 0 8px 24px rgba(0, 0, 0, 0.35);
 }
 
 .center-play-btn svg {
@@ -347,17 +440,17 @@ body.can-hover .center-play-btn:hover {
    Используется для колончатого режима, когда карточки узкие
    ============================================================ */
 
-@container (max-width: 280px) {
+@container (max-width: 350px) {
   /* Уменьшаем центральную кнопку */
   .center-play-btn {
-    width: 42px !important;
-    height: 42px !important;
-    max-width: 42px !important;
-    max-height: 42px !important;
+    width: 40px !important;
+    height: 40px !important;
+    max-width: 40px !important;
+    max-height: 40px !important;
   }
   .center-play-btn svg {
-    width: 18px !important;
-    height: 18px !important;
+    width: 17px !important;
+    height: 17px !important;
   }
 
   /* Уменьшаем угловые кнопки */
@@ -378,6 +471,15 @@ body.can-hover .center-play-btn:hover {
     align-items: center !important;
     justify-content: center !important;
   }
+
+  .sound-control-wrapper::before {
+    height: 120px;
+    border-radius: 15px;
+  }
+
+  body.can-hover .sound-control-wrapper:hover .sound-toggle-btn {
+    transform: translate3d(0, 90px, 0);
+  }
   
   .fullscreen-btn svg,
   .sound-toggle-btn svg {
@@ -396,9 +498,6 @@ body.can-hover .center-play-btn:hover {
     font-size: 0.72rem !important;
   }
   
-  /* Бейдж длительности */
-  
-
   /* Спиннер загрузки */
   .video-loading-spinner {
     width: 38px !important;
@@ -441,6 +540,15 @@ body.can-hover .center-play-btn:hover {
     display: flex !important;
     align-items: center !important;
     justify-content: center !important;
+  }
+
+  .sound-control-wrapper::before {
+    height: 114px;
+    border-radius: 13px;
+  }
+
+  body.can-hover .sound-control-wrapper:hover .sound-toggle-btn {
+    transform: translate3d(0, 88px, 0);
   }
   
   .fullscreen-btn svg,
@@ -511,19 +619,28 @@ body:not(.can-hover) .sound-btn:active svg {
   appearance: none;
   border: none;
   background: transparent;
-  color: rgba(255, 255, 255, 0.65);
+  color: rgba(255, 255, 255, 0.72);
   font-family: inherit;
   font-size: 0.85rem;
   font-weight: 700;
+  min-height: 36px;
   padding: 7px 14px;
   border-radius: 9px;
   cursor: pointer;
   transition: background var(--dur-fast, 0.15s) var(--ease, ease), color var(--dur-fast, 0.15s) var(--ease, ease);
 }
 
-.settings-lang-btn:hover {
+body.can-hover .settings-lang-btn:hover,
+body:not(.can-hover) .settings-lang-btn:active {
   color: #fff;
   background: rgba(255, 255, 255, 0.06);
+}
+
+@media (hover: none), (pointer: coarse), (max-width: 600px) {
+  .settings-lang-btn {
+    min-height: 44px;
+    padding: 8px 16px;
+  }
 }
 
 .settings-lang-btn.active {

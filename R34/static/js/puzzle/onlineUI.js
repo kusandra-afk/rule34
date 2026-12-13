@@ -3,6 +3,7 @@ import { icon } from '../icons.js';
 import { makeCustomDropdown } from '../components/customDropdown.js';
 import { fetchPostById } from '../api.js';
 import { loadRoomSession, clearRoomSession } from './session.js';
+import { showToast } from '../utils/toast.js';
 
 // ntfy.sh молча превращает сообщение в файл-вложение, если тело превышает
 // ~4096 байт, а клиент такое вложение не читает (JSON.parse падает на тексте
@@ -21,7 +22,14 @@ function toMinimalPost(post) {
     };
 }
 
-const TOAST_DEFAULT_ICONS = { success: 'check', danger: 'ban', info: 'info', warning: 'warning' };
+function resolveOnlinePostImageUrl(post) {
+    if (!post) return '';
+    const isGif = /\.gif(\?|$)/i.test(post.file_url || '') || /\.gif(\?|$)/i.test(post.sample_url || '');
+    return isGif
+        ? (post.file_url || post.sample_url || post.preview_url || '')
+        : (post.sample_url || post.preview_url || post.file_url || '');
+}
+
 const QUICK_EMOTES = ['👍', '👎', '👏', '😂', '🔥'];
 
 export class OnlineUI {
@@ -41,32 +49,19 @@ export class OnlineUI {
         return bar;
     }
 
-    // iconName выбирает SVG из icons.js (см. TOAST_DEFAULT_ICONS для дефолта
-    // по типу) — вызывающий код должен передавать конкретную иконку под
-    // смысл события (user/logOut/trophy/flag/...), а не полагаться только
-    // на цвет типа, иначе разные события одного типа (уход игрока vs сдача
-    // партии, оба 'danger') визуально неотличимы друг от друга.
+    // iconName выбирает SVG из icons.js — вызывающий код передаёт конкретную иконку под смысл события.
     static showToast(msg, type = 'info', iconName = null) {
-        if (window.safeScreen && window.safeScreen.isActive) return;
-        const toast = document.createElement('div');
-        toast.className = `r34-toast r34-toast-${type}`;
-        toast.innerHTML = `
-            <span class="r34-toast-icon">${icon(iconName || TOAST_DEFAULT_ICONS[type] || 'info', { size: 18 })}</span>
-            <span class="r34-toast-text"></span>
-        `;
-        toast.querySelector('.r34-toast-text').textContent = msg;
-        document.body.appendChild(toast);
-        // setTimeout, а не requestAnimationFrame — rAF не срабатывает вовсе,
-        // пока вкладка в фоне (не в фокусе), и тост так и остаётся невидимым
-        // (opacity:0) до самого удаления по таймауту ниже.
-        setTimeout(() => toast.classList.add('show'), 10);
-        setTimeout(() => {
-            toast.classList.remove('show');
-            setTimeout(() => toast.remove(), 300);
-        }, 3500);
+        showToast(msg, type, iconName);
     }
 
     static closeLobbyModal() {
+        if (OnlineUI._escHandler) {
+            document.removeEventListener('keydown', OnlineUI._escHandler);
+            OnlineUI._escHandler = null;
+        }
+        document.querySelectorAll('.game-custom-dropdown-panel').forEach(p => {
+            if (p.parentNode === document.body) p.remove();
+        });
         const existing = document.getElementById('puzzle-online-modal');
         if (existing) existing.remove();
         releasePageScroll();
@@ -80,23 +75,33 @@ export class OnlineUI {
 
         const modal = document.createElement('div');
         modal.id = 'puzzle-online-modal';
-        modal.className = 'game-overlay open pz-overlay';
+        modal.className = 'game-overlay open pz-overlay pz-overlay--shell';
         modal.setAttribute('role', 'dialog');
         modal.setAttribute('aria-modal', 'true');
+        modal.setAttribute('aria-labelledby', 'pzLobbyModalTitle');
 
         const card = document.createElement('div');
-        card.className = 'game-card pz-shell pz-shell--lobby';
+        card.className = 'game-card pz-modal-shell pz-shell pz-shell--lobby';
 
-        const previewUrl = onlineMgr.roomData?.postUrl || (onlineMgr.roomData?.post ? (onlineMgr.roomData.post.sample_url || onlineMgr.roomData.post.preview_url || onlineMgr.roomData.post.file_url) : '') || (onlineMgr.game.post ? (onlineMgr.game.post.sample_url || onlineMgr.game.post.preview_url || onlineMgr.game.post.file_url) : '');
+        const previewUrl = onlineMgr.roomData?.postUrl || resolveOnlinePostImageUrl(onlineMgr.roomData?.post) || resolveOnlinePostImageUrl(onlineMgr.game?.post);
 
         const currentPost = onlineMgr.roomData?.post || onlineMgr.game?.post || null;
         const currentPostId = currentPost ? currentPost.id : '';
+
+        const calcGrid = (target, aspect) => {
+            if (onlineMgr.game && typeof onlineMgr.game.calculateGrid === 'function') {
+                return onlineMgr.game.calculateGrid(target, aspect);
+            }
+            const r = Math.max(2, Math.round(Math.sqrt(target / (aspect || 1))));
+            const c = Math.max(2, Math.round(r * (aspect || 1)));
+            return { cols: c, rows: r };
+        };
 
         const baseTargets = [16, 25, 36, 49, 64, 81, 100, 121, 144, 169, 196, 225, 256, 324, 400];
         const diffs = [];
         const seenSizes = new Set();
         baseTargets.forEach(target => {
-            const { cols: c, rows: r } = onlineMgr.game.calculateGrid(target, onlineMgr.game.aspectRatio || 1.0);
+            const { cols: c, rows: r } = calcGrid(target, onlineMgr.game?.aspectRatio || 1.0);
             const exactPieces = c * r;
             const sizeKey = `${c}x${r}`;
             if (!seenSizes.has(sizeKey)) {
@@ -105,111 +110,115 @@ export class OnlineUI {
             }
         });
 
-        const defaultTarget = onlineMgr.roomData?.targetPieces || onlineMgr.game.targetPieces || 36;
+        const defaultTarget = onlineMgr.roomData?.targetPieces || onlineMgr.game?.targetPieces || 36;
         let selectedDiff = diffs.find(d => d.target === defaultTarget) || diffs.find(d => d.target >= 36) || diffs[2];
         const optionsHtml = diffs.map(d => `<option value="${d.target}" style="background:#111;" ${d.target === selectedDiff.target ? 'selected' : ''}>${d.exactPieces} деталей (${d.c}x${d.r})</option>`).join('');
 
         const modeLabel = onlineMgr.roomData?.mode === 'coop' ? 'Совместный сбор' : 'Гонка на скорость';
         const maxPlayers = onlineMgr.roomData?.maxPlayers || 8;
 
-        // Шапка и карточка имеют одну и ту же ширину (см. .game-header--pz-lg и
-        // .pz-shell--lobby в lobby.css), иначе стрелка/крестик улетали к краям
-        // экрана и не читались как часть одного окна.
-        modal.innerHTML = `
-            <div class="game-header game-header--pz-lg">
-                <div class="game-title-group">
-                    <div class="game-logo-icon game-logo-icon-puzzle">${icon('puzzle', { size: 20 })}</div>
-                    <h2 class="game-app-title">${onlineMgr.isHost ? 'Лобби Хоста' : 'Комната'} <span class="pz-beta">БЕТА</span></h2>
-                </div>
-                <button class="game-close-btn" id="pzOnlineCloseBtn" title="Закрыть">${icon('x', { size: 18 })}</button>
-            </div>
-        `;
-
-        // Две колонки: слева код комнаты и пазл, справа участники и запуск игры.
-        // Раньше всё шло одной колонкой высотой >1000px, и кнопка «Начать игру»
-        // вместе со списком игроков оказывалась за пределами экрана.
         card.innerHTML = `
-            <div class="pz-lobby">
-                <div class="pz-lobby-col">
-                    <div class="pz-room">
-                        <div class="pz-room-info">
-                            <span class="pz-label">Код комнаты</span>
-                            <strong class="pz-room-code">${onlineMgr.roomId}</strong>
-                        </div>
-                        <button id="pzCopyCodeBtn" class="game-btn-secondary pz-btn-sm">
-                            ${icon('clipboard', { size: 14 })} Копировать
-                        </button>
+            <div class="pz-modal-header">
+                <div class="pz-modal-header-main">
+                    <div class="pz-hero-badge" aria-hidden="true">
+                        ${icon('puzzle', { size: 22 })}
                     </div>
+                    <div class="pz-title-group">
+                        <h2 id="pzLobbyModalTitle" class="pz-modal-title">${onlineMgr.isHost ? 'Лобби Хоста' : 'Комната'} <span class="pz-beta">БЕТА</span></h2>
+                        <p class="pz-modal-subtitle">${modeLabel}</p>
+                    </div>
+                </div>
+                <button type="button" class="pz-close-btn" id="pzOnlineCloseBtn" title="Закрыть" aria-label="Закрыть">
+                    ${icon('x', { size: 18 })}
+                </button>
+            </div>
 
-                    <div class="pz-card">
-                        <div class="pz-card-head">
-                            <span class="pz-label">${icon('image', { size: 14 })} Пазл в комнате</span>
-                            <div class="pz-head-tools">
-                                <span id="pzPuzzleIdPill" class="pz-id-pill" title="Кликните, чтобы скопировать ID" style="${currentPostId ? '' : 'display: none;'}">ID ${currentPostId}</span>
-                                ${onlineMgr.isHost ? `
-                                    <button id="pzSkipPuzzleBtn" class="pz-mini-btn">
-                                        ${icon('refresh', { size: 12 })} Другой пазл
-                                    </button>
-                                ` : `
-                                    <span id="pzPiecesInfoText" class="pz-chip">${onlineMgr.roomData?.targetPieces || 36} деталей</span>
-                                `}
+            <div class="pz-modal-body custom-scroll">
+                <div class="pz-lobby">
+                    <div class="pz-lobby-col">
+                        <div class="pz-room">
+                            <div class="pz-room-info">
+                                <span class="pz-label">Код комнаты</span>
+                                <strong class="pz-room-code">${onlineMgr.roomId}</strong>
                             </div>
+                            <button type="button" id="pzCopyCodeBtn" class="game-btn-secondary pz-btn-sm">
+                                ${icon('clipboard', { size: 15 })} <span>Копировать</span>
+                            </button>
                         </div>
-                        <div id="pzPreviewImg" class="pz-preview" style="background-image: url('${previewUrl}');"></div>
-                        ${onlineMgr.isHost ? `
-                            <div class="pz-tools">
-                                <div class="pz-field">
-                                    <label class="pz-field-label">Детали пазла</label>
-                                    <select id="pzPiecesSelect" class="game-input pz-select">
-                                        ${optionsHtml}
-                                    </select>
+
+                        <div class="pz-card">
+                            <div class="pz-card-head">
+                                <span class="pz-label">${icon('image', { size: 14 })} Пазл в комнате</span>
+                                <div class="pz-head-tools">
+                                    <button type="button" id="pzPuzzleIdPill" class="pz-id-pill" title="Кликните, чтобы скопировать ID" style="${currentPostId ? '' : 'display: none;'}">ID ${currentPostId}</button>
+                                    ${onlineMgr.isHost ? `
+                                        <button type="button" id="pzSkipPuzzleBtn" class="pz-mini-btn">
+                                            ${icon('refresh', { size: 13 })} <span>Другой пазл</span>
+                                        </button>
+                                    ` : `
+                                        <span id="pzPiecesInfoText" class="pz-chip">${onlineMgr.roomData?.targetPieces || 36} деталей</span>
+                                    `}
                                 </div>
-                                <div class="pz-field">
-                                    <label class="pz-field-label">Заменить по ID</label>
-                                    <div class="pz-id-row">
-                                        <input type="text" id="pzHostIdInput" class="game-input" placeholder="ID поста" inputmode="numeric" />
-                                        <button id="pzHostIdLoadBtn" class="pz-mini-btn pz-mini-btn--solid">Найти</button>
+                            </div>
+                            <div id="pzPreviewImg" class="pz-preview" style="background-image: url('${previewUrl}');"></div>
+                            ${onlineMgr.isHost ? `
+                                <div class="pz-tools">
+                                    <div class="pz-field">
+                                        <label class="pz-field-label" for="pzPiecesSelect">Детали пазла</label>
+                                        <select id="pzPiecesSelect" class="game-input pz-select">
+                                            ${optionsHtml}
+                                        </select>
+                                    </div>
+                                    <div class="pz-field">
+                                        <label class="pz-field-label" for="pzHostIdInput">Заменить по ID</label>
+                                        <div class="pz-id-row">
+                                            <input type="text" id="pzHostIdInput" class="game-input" placeholder="ID поста" inputmode="numeric" />
+                                            <button type="button" id="pzHostIdLoadBtn" class="pz-mini-btn pz-mini-btn--solid">Найти</button>
+                                        </div>
                                     </div>
                                 </div>
-                            </div>
-                        ` : ''}
-                    </div>
-                </div>
-
-                <div class="pz-lobby-col pz-lobby-col--side">
-                    <div class="pz-card pz-card--players">
-                        <div class="pz-card-head">
-                            <span class="pz-label">Участники <b class="pz-player-count"><span id="pzPlayerCount">1</span>/${maxPlayers}</b></span>
-                            <span class="pz-chip pz-chip--accent">${modeLabel}</span>
+                            ` : ''}
                         </div>
-                        <div id="pzPlayerList" class="pz-players"></div>
                     </div>
 
-                    <div class="pz-actions">
-                        ${onlineMgr.isHost ? `
-                            <button id="pzStartGameBtn" class="game-btn-primary game-start-btn pz-start">
-                                ${icon('sparkles', { size: 16 })} Начать игру
-                            </button>
-                        ` : `
-                            <button id="pzReadyBtn" class="game-btn-primary pz-start pz-ready-btn" aria-pressed="false">
-                                ${icon('check', { size: 16 })} Я готов
-                            </button>
+                    <div class="pz-lobby-col pz-lobby-col--side">
+                        <div class="pz-card pz-card--players">
+                            <div class="pz-card-head">
+                                <span class="pz-label">Участники <b class="pz-player-count"><span id="pzPlayerCount">1</span>/${maxPlayers}</b></span>
+                                <span class="pz-chip pz-chip--accent">${modeLabel}</span>
+                            </div>
+                            <div id="pzPlayerList" class="pz-players"></div>
+                        </div>
+
+                        ${onlineMgr.isHost ? '' : `
                             <div class="game-waiting-indicator pz-waiting">
-                                ${icon('hourglass', { size: 16 })} Ждём, пока организатор начнёт игру
+                                ${icon('hourglass', { size: 16 })} <span>Ждём, пока организатор начнёт игру</span>
                             </div>
                         `}
-                        <button class="game-btn-secondary pz-leave" id="pzLeaveRoomBtn">
-                            ${icon('arrowLeft', { size: 14 })} Выйти из комнаты
-                        </button>
-                    </div>
 
-                    <!-- Логи оставлены на экране: по ним видно, что происходит с
-                         соединением, когда комната «молчит». -->
-                    <div class="pz-logs">
-                        <div class="pz-logs-title">Логи подключения</div>
-                        <div id="puzzle-sync-logs" class="pz-logs-body">Ожидание игроков...</div>
+                        <!-- Логи оставлены на экране: по ним видно, что происходит с
+                             соединением, когда комната «молчит». -->
+                        <div class="pz-logs">
+                            <div class="pz-logs-title">Логи подключения</div>
+                            <div id="puzzle-sync-logs" class="pz-logs-body">Ожидание игроков...</div>
+                        </div>
                     </div>
                 </div>
+            </div>
+
+            <div class="pz-modal-footer pz-modal-footer--lobby">
+                ${onlineMgr.isHost ? `
+                    <button type="button" id="pzStartGameBtn" class="game-btn-primary game-start-btn pz-start">
+                        ${icon('sparkles', { size: 16 })} Начать игру
+                    </button>
+                ` : `
+                    <button type="button" id="pzReadyBtn" class="game-btn-primary pz-start pz-ready-btn" aria-pressed="false">
+                        ${icon('check', { size: 16 })} Я готов
+                    </button>
+                `}
+                <button type="button" class="game-btn-secondary pz-leave" id="pzLeaveRoomBtn">
+                    ${icon('arrowLeft', { size: 15 })} Выйти из комнаты
+                </button>
             </div>
         `;
 
@@ -218,7 +227,7 @@ export class OnlineUI {
         lockPageScroll();
 
         const handleLeaveToSetup = () => {
-            onlineMgr.leaveRoom();
+            onlineMgr.leaveRoom({ keepGame: true });
             OnlineUI.renderLobbySetupUI(onlineMgr);
         };
 
@@ -226,9 +235,21 @@ export class OnlineUI {
         if (pzLeaveRoomBtn) pzLeaveRoomBtn.onclick = handleLeaveToSetup;
 
         document.getElementById('pzOnlineCloseBtn').onclick = () => onlineMgr.leaveRoom();
-        document.getElementById('pzCopyCodeBtn').onclick = () => {
-            navigator.clipboard.writeText(onlineMgr.roomId);
+
+        const copyBtn = document.getElementById('pzCopyCodeBtn');
+        let copyTimer = null;
+        copyBtn.onclick = () => {
+            navigator.clipboard?.writeText(onlineMgr.roomId)?.catch(() => {});
             OnlineUI.showToast('Код комнаты скопирован!', 'success');
+            if (copyTimer) clearTimeout(copyTimer);
+            copyBtn.classList.add('is-copied');
+            copyBtn.innerHTML = `${icon('check', { size: 15 })} <span>Скопировано!</span>`;
+            copyTimer = setTimeout(() => {
+                if (document.body.contains(copyBtn)) {
+                    copyBtn.classList.remove('is-copied');
+                    copyBtn.innerHTML = `${icon('clipboard', { size: 15 })} <span>Копировать</span>`;
+                }
+            }, 1600);
         };
 
         const puzzleIdPill = document.getElementById('pzPuzzleIdPill');
@@ -236,7 +257,7 @@ export class OnlineUI {
             puzzleIdPill.onclick = () => {
                 const post = onlineMgr.roomData?.post || onlineMgr.game?.post;
                 if (post && post.id) {
-                    navigator.clipboard.writeText(post.id.toString());
+                    navigator.clipboard?.writeText(post.id.toString())?.catch(() => {});
                     OnlineUI.showToast(`ID пазла ${post.id} скопирован!`, 'success');
                 }
             };
@@ -247,7 +268,7 @@ export class OnlineUI {
 
             const piecesSelect = document.getElementById('pzPiecesSelect');
             if (piecesSelect) {
-                makeCustomDropdown(piecesSelect);
+                makeCustomDropdown(piecesSelect, { portal: true });
                 piecesSelect.onchange = () => {
                     onlineMgr.roomData.targetPieces = parseInt(piecesSelect.value, 10);
                     onlineMgr.roomData.seamsSeed = Math.floor(Math.random() * 1000000000);
@@ -320,7 +341,7 @@ export class OnlineUI {
                     const newAspectRatio = allowLong ? Math.max(0.05, Math.min(20.0, ratio)) : Math.max(0.4, Math.min(1.8, ratio));
                     onlineMgr.game.aspectRatio = newAspectRatio;
                     onlineMgr.roomData.aspectRatio = newAspectRatio;
-                    const newPreviewUrl = nextPost.sample_url || nextPost.preview_url || nextPost.file_url;
+                    const newPreviewUrl = resolveOnlinePostImageUrl(nextPost);
                     onlineMgr.roomData.postUrl = newPreviewUrl;
                     onlineMgr.roomData.seamsSeed = Math.floor(Math.random() * 1000000000);
 
@@ -355,9 +376,7 @@ export class OnlineUI {
                                 return;
                             }
                             onlineMgr.roomData.post = toMinimalPost(post);
-                            // Для GIF-файлов используем file_url (оригинал с анимацией), для остальных - sample_url
-                            const isGif = (post.file_url || '').toLowerCase().endsWith('.gif');
-                            const newPreviewUrl = isGif ? (post.file_url || post.sample_url || post.preview_url) : (post.sample_url || post.preview_url || post.file_url);
+                            const newPreviewUrl = resolveOnlinePostImageUrl(post);
                             onlineMgr.roomData.postUrl = newPreviewUrl;
                             onlineMgr.roomData.seamsSeed = Math.floor(Math.random() * 1000000000);
 
@@ -437,12 +456,13 @@ export class OnlineUI {
 
         const modal = document.createElement('div');
         modal.id = 'puzzle-online-modal';
-        modal.className = 'game-overlay open pz-overlay';
+        modal.className = 'game-overlay open pz-overlay pz-overlay--shell';
         modal.setAttribute('role', 'dialog');
         modal.setAttribute('aria-modal', 'true');
+        modal.setAttribute('aria-labelledby', 'pzSetupModalTitle');
 
         const card = document.createElement('div');
-        card.className = 'game-card pz-shell pz-shell--setup';
+        card.className = 'game-card pz-modal-shell pz-shell pz-shell--setup';
 
         const hasTurnKey = !!(localStorage.getItem('gameMeteredKey') || localStorage.getItem('hlMeteredKey'));
 
@@ -452,7 +472,7 @@ export class OnlineUI {
         const rejoinBanner = savedSession ? `
             <div class="pz-rejoin">
                 <div class="pz-rejoin-text">
-                    ${icon('refresh', { size: 18 })}
+                    <span class="pz-rejoin-icon" aria-hidden="true">${icon('refresh', { size: 18 })}</span>
                     <div>
                         <b>Есть незакрытая комната ${savedSession.roomId}</b>
                         <small>${savedSession.isHost
@@ -464,90 +484,95 @@ export class OnlineUI {
                     <button type="button" class="game-btn-primary pz-rejoin-btn" id="pzRejoinBtn">
                         ${icon('arrowRight', { size: 16 })} Продолжить
                     </button>
-                    <button type="button" class="pz-rejoin-dismiss" id="pzRejoinDismiss" title="Забыть комнату">
-                        ${icon('x', { size: 14 })}
+                    <button type="button" class="pz-rejoin-dismiss" id="pzRejoinDismiss" title="Забыть комнату" aria-label="Забыть комнату">
+                        ${icon('x', { size: 16 })}
                     </button>
                 </div>
             </div>
         ` : '';
 
-        modal.innerHTML = `
-            <div class="game-header game-header--pz-sm">
-                <div class="game-title-group">
-                    <div class="game-logo-icon game-logo-icon-puzzle">${icon('puzzle', { size: 20 })}</div>
-                    <h2 class="game-app-title">Онлайн режим <span class="pz-beta">БЕТА</span></h2>
-                </div>
-                <button class="game-close-btn" id="pzSetupCloseBtn" title="Закрыть">${icon('x', { size: 18 })}</button>
-            </div>
-        `;
-
-        // Ник — общий для обоих сценариев, поэтому он живёт над колонками и не
-        // повторяется в каждой панели.
         card.innerHTML = `
-            <div class="pz-nickbar">
-                <div class="pz-nickbar-text">
-                    <span class="pz-label">${icon('user', { size: 14 })} Ваше имя</span>
-                    <span class="pz-hint">Так вас увидят остальные игроки.</span>
-                </div>
-                <input type="text" id="pzNickInput" class="game-input pz-nick-input" value="${onlineMgr.playerName}" placeholder="Никнейм" maxlength="20">
-            </div>
-
-            ${rejoinBanner}
-
-            ${hasTurnKey ? '' : `
-                <div class="pz-notice">
-                    ${icon('warning', { size: 16 })}
-                    <div>
-                        <b>Ключ Metered не установлен.</b> Онлайн может работать нестабильно.
-                        Ключ вводится в главном меню игр — 5 кликов по заголовку.
+            <div class="pz-modal-header">
+                <div class="pz-modal-header-main">
+                    <div class="pz-hero-badge pz-hero-badge--online" aria-hidden="true">
+                        ${icon('users', { size: 22 })}
+                    </div>
+                    <div class="pz-title-group">
+                        <h2 id="pzSetupModalTitle" class="pz-modal-title">Онлайн режим <span class="pz-beta">БЕТА</span></h2>
+                        <p class="pz-modal-subtitle">Создайте комнату или войдите по коду</p>
                     </div>
                 </div>
-            `}
-
-            <div class="pz-setup-grid">
-                <section class="pz-panel">
-                    <div class="pz-panel-head">
-                        <h3 class="pz-panel-title">Присоединиться</h3>
-                        <p class="pz-panel-desc">Есть код от друга? Введите его — и вы в комнате.</p>
-                    </div>
-                    <input type="text" id="pzJoinCodeInput" class="game-input pz-code-input" placeholder="Код комнаты" maxlength="5" autocomplete="off">
-                    <input type="password" id="pzJoinPasswordInput" class="game-input" placeholder="Пароль, если он есть" autocomplete="new-password">
-                    <button class="game-btn-secondary pz-panel-btn" id="pzJoinRoomBtn">
-                        ${icon('arrowRight', { size: 16 })} Войти в комнату
-                    </button>
-                </section>
-
-                <section class="pz-panel pz-panel--accent">
-                    <div class="pz-panel-head">
-                        <h3 class="pz-panel-title">Создать комнату</h3>
-                        <p class="pz-panel-desc">Выберите стиль игры — код комнаты появится сразу.</p>
-                    </div>
-                    <div class="pz-switch-row">
-                        <button type="button" id="pzModeRaceBtn" class="pz-switch active">
-                            ${icon('zap', { size: 16 })}
-                            <span class="pz-switch-text">
-                                <b>Гонка</b>
-                                <small>Кто соберёт первым</small>
-                            </span>
-                        </button>
-                        <button type="button" id="pzModeCoopBtn" class="pz-switch">
-                            ${icon('users', { size: 16 })}
-                            <span class="pz-switch-text">
-                                <b>Вместе</b>
-                                <small>Один пазл на всех</small>
-                            </span>
-                        </button>
-                    </div>
-                    <input type="password" id="pzCreatePasswordInput" class="game-input" placeholder="Пароль (необязательно)" autocomplete="new-password">
-                    <button class="game-btn-primary game-create-btn pz-panel-btn" id="pzCreateRoomBtn">
-                        ${icon('sparkles', { size: 16 })} Создать комнату
-                    </button>
-                </section>
+                <button type="button" class="pz-close-btn" id="pzSetupCloseBtn" title="Закрыть" aria-label="Закрыть">
+                    ${icon('x', { size: 18 })}
+                </button>
             </div>
 
-            <div class="pz-setup-foot">
-                <button class="game-btn-secondary game-back-btn" id="pzBackMenuBtn">
-                    ${icon('arrowLeft', { size: 14 })} Назад в меню
+            <div class="pz-modal-body custom-scroll">
+                <div class="pz-nickbar">
+                    <div class="pz-nickbar-text">
+                        <label class="pz-label" for="pzNickInput">${icon('user', { size: 14 })} Ваше имя</label>
+                        <span class="pz-hint">Так вас увидят остальные игроки.</span>
+                    </div>
+                    <input type="text" id="pzNickInput" class="game-input pz-nick-input" value="${onlineMgr.playerName}" placeholder="Никнейм" maxlength="20">
+                </div>
+
+                ${rejoinBanner}
+
+                ${hasTurnKey ? '' : `
+                    <div class="pz-notice">
+                        ${icon('warning', { size: 16 })}
+                        <div>
+                            <b>Ключ Metered не установлен.</b> Онлайн может работать нестабильно.
+                            Ключ вводится в главном меню игр — 5 кликов по заголовку.
+                        </div>
+                    </div>
+                `}
+
+                <div class="pz-setup-grid">
+                    <section class="pz-panel">
+                        <div class="pz-panel-head">
+                            <h3 class="pz-panel-title">Присоединиться</h3>
+                            <p class="pz-panel-desc">Есть код от друга? Введите его — и вы в комнате.</p>
+                        </div>
+                        <input type="text" id="pzJoinCodeInput" class="game-input pz-code-input" placeholder="Код комнаты" maxlength="5" autocomplete="off" autocapitalize="characters">
+                        <input type="password" id="pzJoinPasswordInput" class="game-input" placeholder="Пароль, если он есть" autocomplete="new-password">
+                        <button type="button" class="game-btn-secondary pz-panel-btn" id="pzJoinRoomBtn">
+                            ${icon('arrowRight', { size: 16 })} Войти в комнату
+                        </button>
+                    </section>
+
+                    <section class="pz-panel pz-panel--accent">
+                        <div class="pz-panel-head">
+                            <h3 class="pz-panel-title">Создать комнату</h3>
+                            <p class="pz-panel-desc">Выберите стиль игры — код комнаты появится сразу.</p>
+                        </div>
+                        <div class="pz-switch-row" role="group" aria-label="Стиль игры">
+                            <button type="button" id="pzModeRaceBtn" class="pz-switch active" aria-pressed="true">
+                                <span class="pz-switch-icon" aria-hidden="true">${icon('zap', { size: 16 })}</span>
+                                <span class="pz-switch-text">
+                                    <b>Гонка</b>
+                                    <small>Кто соберёт первым</small>
+                                </span>
+                            </button>
+                            <button type="button" id="pzModeCoopBtn" class="pz-switch" aria-pressed="false">
+                                <span class="pz-switch-icon" aria-hidden="true">${icon('users', { size: 16 })}</span>
+                                <span class="pz-switch-text">
+                                    <b>Вместе</b>
+                                    <small>Один пазл на всех</small>
+                                </span>
+                            </button>
+                        </div>
+                        <input type="password" id="pzCreatePasswordInput" class="game-input" placeholder="Пароль (необязательно)" autocomplete="new-password">
+                        <button type="button" class="game-btn-primary game-create-btn pz-panel-btn" id="pzCreateRoomBtn">
+                            ${icon('sparkles', { size: 16 })} Создать комнату
+                        </button>
+                    </section>
+                </div>
+            </div>
+
+            <div class="pz-modal-footer">
+                <button type="button" class="game-btn-secondary game-back-btn" id="pzBackMenuBtn">
+                    ${icon('arrowLeft', { size: 15 })} Назад в меню
                 </button>
             </div>
         `;
@@ -585,28 +610,42 @@ export class OnlineUI {
             selectedMode = 'race';
             modeRaceBtn.classList.add('active');
             modeCoopBtn.classList.remove('active');
+            modeRaceBtn.setAttribute('aria-pressed', 'true');
+            modeCoopBtn.setAttribute('aria-pressed', 'false');
         };
 
         modeCoopBtn.onclick = () => {
             selectedMode = 'coop';
             modeCoopBtn.classList.add('active');
             modeRaceBtn.classList.remove('active');
+            modeCoopBtn.setAttribute('aria-pressed', 'true');
+            modeRaceBtn.setAttribute('aria-pressed', 'false');
         };
 
         const closeSetup = () => {
+            OnlineUI.closeLobbyModal();
             if (onlineMgr.game) {
                 onlineMgr.game.destroy();
             }
-            modal.remove();
-            releasePageScroll();
+        };
+
+        OnlineUI._escHandler = (e) => {
+            if (e.key === 'Escape') {
+                e.preventDefault();
+                closeSetup();
+            }
+        };
+        document.addEventListener('keydown', OnlineUI._escHandler);
+
+        modal.onclick = (e) => {
+            if (e.target === modal) closeSetup();
         };
 
         const goBackToMenu = () => {
+            OnlineUI.closeLobbyModal();
             if (onlineMgr.game) {
                 onlineMgr.game.destroy();
             }
-            modal.remove();
-            releasePageScroll();
             if (typeof window.openPuzzleMenu === 'function') {
                 window.openPuzzleMenu();
             }
@@ -616,7 +655,9 @@ export class OnlineUI {
 
         document.getElementById('pzSetupCloseBtn').onclick = closeSetup;
 
-        document.getElementById('pzCreateRoomBtn').onclick = () => {
+        const createBtn = document.getElementById('pzCreateRoomBtn');
+        createBtn.onclick = () => {
+            createBtn.disabled = true;
             const password = document.getElementById('pzCreatePasswordInput').value;
             onlineMgr.createRoom({ mode: selectedMode, targetPieces: 36, maxPlayers: 8, password });
         };
@@ -747,21 +788,37 @@ export class OnlineUI {
 
         const modal = document.createElement('div');
         modal.id = 'puzzle-online-modal';
-        modal.className = 'game-overlay open pz-overlay';
+        modal.className = 'game-overlay open pz-overlay pz-overlay--shell';
         modal.setAttribute('role', 'dialog');
         modal.setAttribute('aria-modal', 'true');
+        modal.setAttribute('aria-labelledby', 'pzSyncModalTitle');
 
         const card = document.createElement('div');
-        card.className = 'game-card';
-        card.style.maxWidth = '440px';
+        card.className = 'game-card pz-modal-shell pz-shell pz-shell--sync';
 
         card.innerHTML = `
-            <div class="game-menu-container" style="gap: 20px; padding: 10px;">
-                <div class="puzzle-loader-spinner" style="width: 48px; height: 48px; margin: 0; border: 4px solid rgba(255, 255, 255, 0.1); border-top: 4px solid var(--accent, #a78bfa); border-radius: 50%; animation: pzSpin 1s linear infinite;"></div>
-                <h2 class="game-menu-title" style="font-size: 1.5rem; margin: 0;">${title}</h2>
-                <p class="game-menu-desc" style="font-size: 0.9rem; color: rgba(255,255,255,0.7);">${subtitle}</p>
-                <div id="puzzle-sync-logs" style="width: 100%; background: rgba(0, 0, 0, 0.25); border: 1px solid rgba(255, 255, 255, 0.05); border-radius: 12px; padding: 10px 14px; font-family: monospace; font-size: 0.72rem; color: #888; height: 80px; overflow-y: auto; text-align: left; box-sizing: border-box;"></div>
-                <button id="pzCancelSyncBtn" class="game-btn-secondary" style="width: 100%; padding: 10px 16px;">Отмена</button>
+            <div class="pz-modal-header">
+                <div class="pz-modal-header-main">
+                    <div class="pz-hero-badge pz-hero-badge--online" aria-hidden="true">
+                        ${icon('users', { size: 22 })}
+                    </div>
+                    <div class="pz-title-group">
+                        <h2 id="pzSyncModalTitle" class="pz-modal-title">Онлайн режим <span class="pz-beta">БЕТА</span></h2>
+                        <p class="pz-modal-subtitle">${title}</p>
+                    </div>
+                </div>
+            </div>
+            <div class="pz-modal-body custom-scroll">
+                <div class="pz-sync-card">
+                    <div class="pz-sync-spinner" aria-hidden="true"></div>
+                    <h3 class="pz-sync-title">${title}</h3>
+                    <p class="pz-sync-desc">${subtitle}</p>
+                    <div class="pz-logs">
+                        <div class="pz-logs-title">Статус подключения</div>
+                        <div id="puzzle-sync-logs" class="pz-logs-body">Подключение...</div>
+                    </div>
+                    <button type="button" id="pzCancelSyncBtn" class="game-btn-secondary pz-sync-cancel">Отмена</button>
+                </div>
             </div>
         `;
 
@@ -769,7 +826,10 @@ export class OnlineUI {
         document.body.appendChild(modal);
         lockPageScroll();
 
-        document.getElementById('pzCancelSyncBtn').onclick = () => onlineMgr.leaveRoom();
+        document.getElementById('pzCancelSyncBtn').onclick = () => {
+            onlineMgr.leaveRoom({ keepGame: true });
+            OnlineUI.renderLobbySetupUI(onlineMgr);
+        };
     }
 
     static renderOnlineHUD(onlineMgr) {

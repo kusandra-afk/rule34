@@ -123,13 +123,16 @@ export function makeCustomDropdown(selectEl, { classPrefix = 'game-custom-dropdo
     const positionPanel = () => {
         if (!portal) return;
         const rect = trigger.getBoundingClientRect();
-        const panelH = Math.min(panel.offsetHeight || 280, 280);
+        const spaceBelow = Math.max(0, window.innerHeight - rect.bottom - 14);
+        const spaceAbove = Math.max(0, rect.top - 14);
+        const naturalH = panel.scrollHeight || 260;
+        const openUp = spaceBelow < Math.min(naturalH, 260) && spaceAbove > spaceBelow;
+        const maxH = Math.max(96, Math.min(260, openUp ? spaceAbove : spaceBelow));
+        panel.style.maxHeight = `${Math.floor(maxH)}px`;
+        const panelH = Math.min(naturalH, maxH);
         // Панель не должна уезжать за границу экрана: если внизу места меньше,
-        // чем вверху, раскрываем список вверх (иначе у нижних строк настроек
-        // последние пункты просто оказывались за краем).
-        const spaceBelow = window.innerHeight - rect.bottom - 8;
-        const spaceAbove = rect.top - 8;
-        const openUp = spaceBelow < panelH + 6 && spaceAbove > spaceBelow;
+        // чем вверху, раскрываем список вверх (и ограничиваем высоту доступным
+        // пространством, чтобы список не уходил за край на коротких landscape-экранах).
         panel.style.top = openUp
             ? Math.max(8, rect.top - panelH - 6) + 'px'
             : (rect.bottom + 6) + 'px';
@@ -251,10 +254,16 @@ export function makeCustomDropdown(selectEl, { classPrefix = 'game-custom-dropdo
         }
     });
 
+    let portalRepositionFn = null;
     if (portal) {
-        portalRepositionCallbacks.add(() => {
+        portalRepositionFn = () => {
+            if (!document.body.contains(wrapper)) {
+                cleanupDetached();
+                return;
+            }
             if (panel.classList.contains('open')) positionPanel();
-        });
+        };
+        portalRepositionCallbacks.add(portalRepositionFn);
         ensurePortalListeners();
     }
 
@@ -276,11 +285,16 @@ export function makeCustomDropdown(selectEl, { classPrefix = 'game-custom-dropdo
     }
 
     const onOutsideClick = (e) => {
+        if (!document.body.contains(wrapper)) {
+            cleanupDetached();
+            return;
+        }
         if (!wrapper.contains(e.target) && !panel.contains(e.target)) {
             closePanel();
         }
     };
     document.addEventListener('click', onOutsideClick);
+    document.addEventListener('touchstart', onOutsideClick, { passive: true });
 
     // Esc должен сначала закрыть открытую панель, а не модалку под ней —
     // иначе (например, в настройках, settingsModal.js) Esc закрывает всю
@@ -290,6 +304,10 @@ export function makeCustomDropdown(selectEl, { classPrefix = 'game-custom-dropdo
     // capture:true + stopPropagation — чтобы модалка не получила то же
     // нажатие тем же тиком и не закрылась следом.
     const onEscKey = (e) => {
+        if (!document.body.contains(wrapper)) {
+            cleanupDetached();
+            return;
+        }
         if (e.key === 'Escape' && panel.classList.contains('open')) {
             e.stopPropagation();
             // Возвращаем фокус на кнопку: иначе после Esc он оставался на
@@ -298,6 +316,15 @@ export function makeCustomDropdown(selectEl, { classPrefix = 'game-custom-dropdo
         }
     };
     document.addEventListener('keydown', onEscKey, true);
+
+    function cleanupDetached() {
+        document.removeEventListener('click', onOutsideClick);
+        document.removeEventListener('touchstart', onOutsideClick);
+        document.removeEventListener('keydown', onEscKey, true);
+        if (portalRepositionFn) portalRepositionCallbacks.delete(portalRepositionFn);
+        if (observer) observer.disconnect();
+        if (portal && panel.parentNode) panel.remove();
+    }
 
     const observer = new MutationObserver(() => {
         updateTriggerLabel();

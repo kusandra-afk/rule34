@@ -22,6 +22,8 @@ export class TagSearch {
         this.includedTagsCollapsed = localStorage.getItem('r34_included_tags_collapsed') === 'true';
         this._debounceTimer = null;
         this._renderFrame = null;
+        this._activeSuggestionIndex = -1;
+        this._suggestionCounter = 0;
         this._bindEvents();
         this._updateTagModeButton();
         
@@ -48,9 +50,41 @@ export class TagSearch {
             // Запустить поиск по текущим тегам
             this._submitSearch();
         });
-        this.tagInput.addEventListener('keypress', (e) => {
+
+        this.tagInput.addEventListener('keydown', (e) => {
+            const suggestionsVisible = this.suggestionsContainer
+                && this.suggestionsContainer.style.display === 'block';
+            const items = suggestionsVisible
+                ? Array.from(this.suggestionsContainer.querySelectorAll('.suggestion-item'))
+                : [];
+
+            if (e.key === 'ArrowDown' && items.length > 0) {
+                e.preventDefault();
+                this._setActiveSuggestion(this._activeSuggestionIndex + 1, items);
+                return;
+            }
+            if (e.key === 'ArrowUp' && items.length > 0) {
+                e.preventDefault();
+                const nextIdx = this._activeSuggestionIndex <= 0
+                    ? items.length - 1
+                    : this._activeSuggestionIndex - 1;
+                this._setActiveSuggestion(nextIdx, items);
+                return;
+            }
+            if (e.key === 'Escape' && suggestionsVisible) {
+                e.preventDefault();
+                e.stopPropagation();
+                this.hideSuggestions();
+                return;
+            }
             if (e.key === 'Enter') {
-                if (this.tagInput.value.trim()) {
+                e.preventDefault();
+                if (suggestionsVisible && this._activeSuggestionIndex >= 0 && items[this._activeSuggestionIndex]) {
+                    const tagVal = items[this._activeSuggestionIndex].dataset.tagValue;
+                    if (tagVal) {
+                        this.addTag(tagVal);
+                    }
+                } else if (this.tagInput.value.trim()) {
                     this.addTag();
                 }
                 this._submitSearch();
@@ -96,6 +130,26 @@ export class TagSearch {
         });
     }
 
+    _setActiveSuggestion(index, items) {
+        if (!items || items.length === 0) {
+            this._activeSuggestionIndex = -1;
+            this.tagInput.removeAttribute('aria-activedescendant');
+            return;
+        }
+        const count = items.length;
+        this._activeSuggestionIndex = ((index % count) + count) % count;
+        items.forEach((el, i) => {
+            const active = i === this._activeSuggestionIndex;
+            el.classList.toggle('kb-active', active);
+            el.setAttribute('aria-selected', active ? 'true' : 'false');
+        });
+        const activeEl = items[this._activeSuggestionIndex];
+        if (activeEl) {
+            this.tagInput.setAttribute('aria-activedescendant', activeEl.id);
+            activeEl.scrollIntoView({ block: 'nearest' });
+        }
+    }
+
     _updateTagModeButton() {
         if (!this.tagModeToggle) return;
         
@@ -107,11 +161,15 @@ export class TagSearch {
             if (plusIcon) plusIcon.style.display = 'none';
             if (minusIcon) minusIcon.style.display = 'block';
             this.tagModeToggle.title = 'Режим исключения тегов';
+            this.tagModeToggle.setAttribute('aria-pressed', 'true');
+            this.tagModeToggle.setAttribute('aria-label', 'Режим исключения тегов (нажмите для включения)');
         } else {
             this.tagModeToggle.classList.remove('mode-exclude');
             if (plusIcon) plusIcon.style.display = 'block';
             if (minusIcon) minusIcon.style.display = 'none';
             this.tagModeToggle.title = 'Режим включения тегов';
+            this.tagModeToggle.setAttribute('aria-pressed', 'false');
+            this.tagModeToggle.setAttribute('aria-label', 'Режим включения тегов (нажмите для исключения)');
         }
     }
 
@@ -232,21 +290,24 @@ export class TagSearch {
                     
                     const label = document.createElement('div');
                     label.className = 'tags-group-label';
+                    label.setAttribute('role', 'button');
+                    label.setAttribute('tabindex', '0');
+                    label.setAttribute('aria-expanded', this.excludedTagsCollapsed ? 'false' : 'true');
                     
                     const ignoreExcluded = localStorage.getItem('r34_ignore_excluded_tags') === 'true';
                     
                     label.innerHTML = `
-                        <div style="display: flex; align-items: center; gap: 8px;">
+                        <div class="tags-group-title">
                             <span class="group-dot inactive-dot"></span>
                             Исключенные теги
-                            <svg class="tags-group-toggle ${this.excludedTagsCollapsed ? 'collapsed' : ''}" viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round">
+                            <svg class="tags-group-toggle ${this.excludedTagsCollapsed ? 'collapsed' : ''}" viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                 <polyline points="6 9 12 15 18 9"></polyline>
                             </svg>
                         </div>
-                        <div style="display: flex; align-items: center; gap: 8px;">
-                            <span style="font-size: 0.7rem; color: rgba(255,255,255,0.5);">Игнорировать</span>
-                            <label class="r34-toggle-switch" style="transform: scale(0.8);">
-                                <input type="checkbox" id="ignoreExcludedToggle" ${ignoreExcluded ? 'checked' : ''}>
+                        <div class="tags-group-ignore-wrap">
+                            <span class="tags-group-ignore-text">Игнорировать</span>
+                            <label class="r34-toggle-switch r34-toggle-switch--compact">
+                                <input type="checkbox" id="ignoreExcludedToggle" ${ignoreExcluded ? 'checked' : ''} aria-label="Игнорировать исключённые теги">
                                 <span class="r34-slider"></span>
                             </label>
                         </div>
@@ -259,6 +320,7 @@ export class TagSearch {
                         const listWrapper = label.nextElementSibling;
                         if (toggle) toggle.classList.toggle('collapsed', this.excludedTagsCollapsed);
                         if (listWrapper) listWrapper.classList.toggle('collapsed', this.excludedTagsCollapsed);
+                        label.setAttribute('aria-expanded', this.excludedTagsCollapsed ? 'false' : 'true');
                     };
                     
                     label.querySelector('.tags-group-toggle').onclick = (e) => {
@@ -270,6 +332,14 @@ export class TagSearch {
                         if (e.target.closest('.r34-toggle-switch')) return;
                         toggleCollapse();
                     };
+
+                    label.addEventListener('keydown', (e) => {
+                        if (e.target.closest('.r34-toggle-switch')) return;
+                        if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            toggleCollapse();
+                        }
+                    });
                     
                     const ignoreToggle = label.querySelector('#ignoreExcludedToggle');
                     ignoreToggle.onclick = (e) => {
@@ -306,21 +376,24 @@ export class TagSearch {
                     
                     const label = document.createElement('div');
                     label.className = 'tags-group-label';
+                    label.setAttribute('role', 'button');
+                    label.setAttribute('tabindex', '0');
+                    label.setAttribute('aria-expanded', this.includedTagsCollapsed ? 'false' : 'true');
                     
                     const ignoreIncluded = localStorage.getItem('r34_ignore_included_tags') === 'true';
                     
                     label.innerHTML = `
-                        <div style="display: flex; align-items: center; gap: 8px;">
+                        <div class="tags-group-title">
                             <span class="group-dot active-dot"></span>
                             Включенные теги
-                            <svg class="tags-group-toggle ${this.includedTagsCollapsed ? 'collapsed' : ''}" viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round">
+                            <svg class="tags-group-toggle ${this.includedTagsCollapsed ? 'collapsed' : ''}" viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                 <polyline points="6 9 12 15 18 9"></polyline>
                             </svg>
                         </div>
-                        <div style="display: flex; align-items: center; gap: 8px;">
-                            <span style="font-size: 0.7rem; color: rgba(255,255,255,0.5);">Игнорировать</span>
-                            <label class="r34-toggle-switch" style="transform: scale(0.8);">
-                                <input type="checkbox" id="ignoreIncludedToggle" ${ignoreIncluded ? 'checked' : ''}>
+                        <div class="tags-group-ignore-wrap">
+                            <span class="tags-group-ignore-text">Игнорировать</span>
+                            <label class="r34-toggle-switch r34-toggle-switch--compact">
+                                <input type="checkbox" id="ignoreIncludedToggle" ${ignoreIncluded ? 'checked' : ''} aria-label="Игнорировать включённые теги">
                                 <span class="r34-slider"></span>
                             </label>
                         </div>
@@ -333,6 +406,7 @@ export class TagSearch {
                         const listWrapper = label.nextElementSibling;
                         if (toggle) toggle.classList.toggle('collapsed', this.includedTagsCollapsed);
                         if (listWrapper) listWrapper.classList.toggle('collapsed', this.includedTagsCollapsed);
+                        label.setAttribute('aria-expanded', this.includedTagsCollapsed ? 'false' : 'true');
                     };
                     
                     label.querySelector('.tags-group-toggle').onclick = (e) => {
@@ -344,6 +418,14 @@ export class TagSearch {
                         if (e.target.closest('.r34-toggle-switch')) return;
                         toggleCollapse();
                     };
+
+                    label.addEventListener('keydown', (e) => {
+                        if (e.target.closest('.r34-toggle-switch')) return;
+                        if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            toggleCollapse();
+                        }
+                    });
                     
                     const ignoreToggle = label.querySelector('#ignoreIncludedToggle');
                     ignoreToggle.onclick = (e) => {
@@ -675,6 +757,8 @@ export class TagSearch {
 
     displaySuggestions(suggestions) {
         this.suggestionsContainer.innerHTML = '';
+        this._activeSuggestionIndex = -1;
+        this.tagInput.removeAttribute('aria-activedescendant');
         if (!suggestions || suggestions.length === 0) {
             this.hideSuggestions();
             return;
@@ -682,9 +766,13 @@ export class TagSearch {
         suggestions.forEach(suggestion => {
             const item = document.createElement('div');
             item.className = 'suggestion-item';
+            item.id = `r34-suggestion-${++this._suggestionCounter}`;
+            item.setAttribute('role', 'option');
+            item.setAttribute('aria-selected', 'false');
             
             const displayValue = suggestion.value || suggestion.label;
             const tagValue = suggestion.value || suggestion.label;
+            item.dataset.tagValue = tagValue;
             
             const textNode = document.createTextNode(displayValue);
             item.appendChild(textNode);
@@ -720,9 +808,15 @@ export class TagSearch {
             this.suggestionsContainer.appendChild(item);
         });
         this.suggestionsContainer.style.display = 'block';
+        this.suggestionsContainer.classList.add('visible');
+        this.tagInput.setAttribute('aria-expanded', 'true');
     }
 
     hideSuggestions() {
         this.suggestionsContainer.style.display = 'none';
+        this.suggestionsContainer.classList.remove('visible');
+        this._activeSuggestionIndex = -1;
+        this.tagInput.setAttribute('aria-expanded', 'false');
+        this.tagInput.removeAttribute('aria-activedescendant');
     }
 }

@@ -7,39 +7,25 @@ export class CardComponent {
         // Check if API failed to load data for this post
         if (post.api_failed) {
             const container = document.createElement('div');
-            container.className = 'media-container';
-            container.style.display = 'flex';
-            container.style.flexDirection = 'column';
-            container.style.alignItems = 'center';
-            container.style.justifyContent = 'center';
-            container.style.padding = '20px';
-            container.style.background = 'rgba(var(--accent-rgb), 0.08)';
-            container.style.border = '1px solid rgba(var(--accent-rgb), 0.25)';
-            container.style.borderRadius = 'var(--radius-sm)';
-            container.style.minHeight = '200px';
-            
+            container.className = 'media-container media-card-api-error';
+
             const warningIcon = document.createElement('div');
-            warningIcon.innerHTML = '<svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block; margin:0 auto;"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>';
-            warningIcon.style.fontSize = '2rem';
-            warningIcon.style.marginBottom = '10px';
-            
+            warningIcon.className = 'media-card-api-error-icon';
+            warningIcon.setAttribute('aria-hidden', 'true');
+            warningIcon.innerHTML = '<svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>';
+
             const warningText = document.createElement('div');
+            warningText.className = 'media-card-api-error-title';
             warningText.textContent = 'API устал';
-            warningText.style.color = 'var(--accent)';
-            warningText.style.fontSize = '0.9rem';
-            warningText.style.fontWeight = '600';
-            warningText.style.textAlign = 'center';
-            
+
             const subText = document.createElement('div');
+            subText.className = 'media-card-api-error-sub';
             subText.textContent = `ID: ${post.id}`;
-            subText.style.color = 'rgba(255,255,255,0.5)';
-            subText.style.fontSize = '0.8rem';
-            subText.style.marginTop = '5px';
-            
+
             container.appendChild(warningIcon);
             container.appendChild(warningText);
             container.appendChild(subText);
-            
+
             return container;
         }
         
@@ -63,6 +49,7 @@ export class CardComponent {
             container.classList.add('custom-cols');
         }
         container.dataset.idx = index;
+        container._post = post;
 
         if (isVideo) {
             const cachedDuration = parseFloat(localStorage.getItem(`r34_duration_${post.id}`));
@@ -80,30 +67,12 @@ export class CardComponent {
         if (isLong && isProtected && !isVideo) {
             container.classList.add('long-truncated');
             const expandBtn = document.createElement('button');
+            expandBtn.type = 'button';
             expandBtn.textContent = 'Развернуть';
             expandBtn.className = 'expand-btn';
-            expandBtn.style.position = 'absolute';
-            expandBtn.style.bottom = '10px';
-            expandBtn.style.left = '50%';
-            expandBtn.style.transform = 'translateX(-50%)';
-            expandBtn.style.zIndex = '10';
-            expandBtn.style.padding = '8px 16px';
-            expandBtn.style.background = 'var(--accent)';
-            expandBtn.style.color = '#fff';
-            expandBtn.style.border = 'none';
-            expandBtn.style.borderRadius = '20px';
-            expandBtn.style.cursor = 'pointer';
             expandBtn.onclick = (e) => {
                 e.stopPropagation();
                 container.classList.remove('long-truncated');
-                // Убрать класс мало — высота карточки всё ещё считается через
-                // --card-aspect, а он выше был намеренно ЗАЖАТ в диапазон
-                // 0.5–2.2 (см. комментарий про "grid layout collapse and width
-                // expansion bugs"), а не равен реальным пропорциям картинки.
-                // Поэтому без класса карточка просто переключается на другой
-                // фиксированный (но всё ещё урезанный) расчёт высоты — отсюда
-                // "разворачивается лишь немного". Сбрасываем --card-aspect в
-                // auto, чтобы высота считалась от реального контента.
                 container.style.setProperty('--card-aspect', 'auto');
                 expandBtn.remove();
             };
@@ -121,13 +90,15 @@ export class CardComponent {
 
         const placeholder = document.createElement('div');
         placeholder.className = 'media-placeholder';
-        placeholder.innerHTML = isVideo ? '<svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg>' : '';
+        placeholder.innerHTML = isVideo ? '<svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg>' : '';
         container.appendChild(placeholder);
 
         const fullscreenBtn = document.createElement('button');
+        fullscreenBtn.type = 'button';
         fullscreenBtn.className = 'fullscreen-btn';
-        fullscreenBtn.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg>';
+        fullscreenBtn.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg>';
         fullscreenBtn.title = 'Открыть на весь экран';
+        fullscreenBtn.setAttribute('aria-label', 'Открыть на весь экран');
         fullscreenBtn.onclick = (e) => {
             e.stopPropagation();
             const postsList = container._isFavoriteCard || (gallery && gallery.isFavoritesActive) ? gallery.favoritesPosts : gallery.currentPosts;
@@ -147,6 +118,7 @@ export class CardComponent {
             const slider = document.createElement('input');
             slider.type = 'range';
             slider.className = 'sound-volume-slider';
+            slider.setAttribute('aria-label', 'Громкость видео');
             slider.min = '0';
             slider.max = '1';
             slider.step = '0.01';
@@ -157,9 +129,11 @@ export class CardComponent {
             sliderContainer.appendChild(slider);
 
             const soundBtn = document.createElement('button');
+            soundBtn.type = 'button';
             soundBtn.className = 'sound-toggle-btn';
-            soundBtn.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"></path></svg>`;
+            soundBtn.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"></path></svg>`;
             soundBtn.title = 'Выключить звук';
+            soundBtn.setAttribute('aria-label', 'Переключить звук');
 
             soundWrapper.appendChild(sliderContainer);
             soundWrapper.appendChild(soundBtn);
@@ -209,15 +183,6 @@ export class CardComponent {
 
         const centerOverlay = document.createElement('div');
         centerOverlay.className = 'center-overlay';
-        centerOverlay.style.position = 'absolute';
-        centerOverlay.style.left = '0';
-        centerOverlay.style.top = '0';
-        centerOverlay.style.width = '100%';
-        centerOverlay.style.height = '100%';
-        centerOverlay.style.zIndex = '5';
-        centerOverlay.style.cursor = 'pointer';
-        centerOverlay.style.background = 'transparent';
-        centerOverlay.style.pointerEvents = 'none';
         container.appendChild(centerOverlay);
 
         container.addEventListener('click', (e) => {
@@ -326,9 +291,7 @@ export class CardComponent {
                 </div>
             ` : `
                 <div class="r34-source-plain-text-wrapper">
-                    <div class="r34-source-plain-text-container">
-                        <div class="r34-source-plain-text">${escapeHtml(sourceText)}</div>
-                    </div>
+                    <span class="r34-source-plain-text">${escapeHtml(sourceText)}</span>
                 </div>
             `}
 
@@ -379,14 +342,34 @@ export class CardComponent {
         }
 
         const btn = sourceBlock.querySelector('.r34-source-link-btn');
-        if (btn) {
-            btn.addEventListener('mousemove', (e) => {
-                const rect = btn.getBoundingClientRect();
-                const x = e.clientX - rect.left;
-                const y = e.clientY - rect.top;
-                btn.style.setProperty('--mouse-x', `${x}px`);
-                btn.style.setProperty('--mouse-y', `${y}px`);
+        if (btn && window.matchMedia?.('(hover: hover)').matches) {
+            let cachedRect = null;
+            let rafId = 0;
+            let lastX = 0;
+            let lastY = 0;
+
+            btn.addEventListener('mouseenter', () => {
+                cachedRect = btn.getBoundingClientRect();
             });
+            btn.addEventListener('mouseleave', () => {
+                cachedRect = null;
+                if (rafId) {
+                    cancelAnimationFrame(rafId);
+                    rafId = 0;
+                }
+            });
+            btn.addEventListener('mousemove', (e) => {
+                if (!cachedRect) cachedRect = btn.getBoundingClientRect();
+                lastX = e.clientX - cachedRect.left;
+                lastY = e.clientY - cachedRect.top;
+                if (!rafId) {
+                    rafId = requestAnimationFrame(() => {
+                        rafId = 0;
+                        btn.style.setProperty('--mouse-x', `${lastX}px`);
+                        btn.style.setProperty('--mouse-y', `${lastY}px`);
+                    });
+                }
+            }, { passive: true });
         }
 
         return sourceBlock;
@@ -503,7 +486,7 @@ export class CardComponent {
     }
 
     static createExtraInfo(post, index, gallery) {
-        const tagsArr = (post.tags || '').split(' ').filter(Boolean);
+        const tagsArr = Array.from(new Set((post.tags || '').split(' ').filter(Boolean)));
         const activeTags = window.tagSearch ? window.tagSearch.activeTags.map(t => t.value) : [];
         const safeTags = tagsArr.filter(tag => typeof tag === 'string' && tag.trim());
         const tagsHtml = safeTags.map(tag => {
@@ -573,10 +556,13 @@ export class CardComponent {
                 <div class="media-characters-list" style="display: flex; flex-wrap: wrap; gap: 6px;"></div>
             </div>
 
-            <div class="media-tags-title" style="font-size: 0.8em; color: rgba(255,255,255,0.4); margin-top: 10px; margin-bottom: 6px; font-weight: bold; text-transform: uppercase; letter-spacing: 0.5px; display: none;">Теги:</div>
-            <div class="media-tags-list">${tagsHtml}</div>
+            <div class="media-tags-group">
+                <div class="media-tags-title" style="font-size: 0.8em; color: rgba(255,255,255,0.4); margin-top: 10px; margin-bottom: 6px; font-weight: bold; text-transform: uppercase; letter-spacing: 0.5px; display: none;">Теги:</div>
+                <div class="media-tags-list">${tagsHtml}</div>
+            </div>
         `;
         extraInfo.hidden = true;
+        CardComponent.applyTagCollapse(extraInfo);
         
         const likeBtn = extraInfo.querySelector('.like-btn');
         if (likeBtn) {
@@ -778,5 +764,72 @@ export class CardComponent {
             const othersCount = tagsListEl.querySelectorAll('.media-tag').length;
             tagsTitleEl.textContent = othersCount ? `Теги: ${othersCount}` : 'Теги:';
         }
+        CardComponent.applyTagCollapse(infoEl);
+    }
+
+    static applyTagCollapse(infoEl, visibleLimit = 14, minTotalToCollapse = 18) {
+        if (!infoEl) return;
+        const tagsListEl = infoEl.querySelector('.media-tags-list');
+        if (!tagsListEl) return;
+
+        const existingBtn = tagsListEl.parentElement?.querySelector('.media-tags-toggle-btn');
+        if (existingBtn) existingBtn.remove();
+
+        const tagEls = Array.from(tagsListEl.querySelectorAll('.media-tag'));
+        tagEls.forEach(el => el.classList.remove('media-tag--collapsed'));
+
+        if (tagEls.length <= minTotalToCollapse) {
+            tagsListEl.classList.remove('is-tags-collapsed');
+            return;
+        }
+
+        let kept = 0;
+        const hiddenTags = [];
+        for (const el of tagEls) {
+            if (el.classList.contains('active-tag')) {
+                continue;
+            }
+            if (kept < visibleLimit) {
+                kept += 1;
+            } else {
+                hiddenTags.push(el);
+            }
+        }
+
+        if (hiddenTags.length < 4) {
+            tagsListEl.classList.remove('is-tags-collapsed');
+            return;
+        }
+
+        hiddenTags.forEach(el => el.classList.add('media-tag--collapsed'));
+        const isExpanded = tagsListEl.dataset.tagsExpanded === 'true';
+        tagsListEl.classList.toggle('is-tags-collapsed', !isExpanded);
+
+        const hiddenCount = hiddenTags.length;
+        const toggleBtn = document.createElement('button');
+        toggleBtn.type = 'button';
+        toggleBtn.className = `media-tags-toggle-btn${isExpanded ? ' is-expanded' : ''}`;
+        toggleBtn.setAttribute('aria-expanded', isExpanded ? 'true' : 'false');
+
+        const updateLabel = (expanded) => {
+            const label = expanded ? 'Свернуть' : `Показать все теги (+${hiddenCount})`;
+            toggleBtn.innerHTML = `
+                <span class="media-tags-toggle-label">${label}</span>
+                <svg class="media-tags-toggle-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+            `;
+        };
+        updateLabel(isExpanded);
+
+        toggleBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const nextExpanded = tagsListEl.classList.contains('is-tags-collapsed');
+            tagsListEl.dataset.tagsExpanded = nextExpanded ? 'true' : 'false';
+            tagsListEl.classList.toggle('is-tags-collapsed', !nextExpanded);
+            toggleBtn.classList.toggle('is-expanded', nextExpanded);
+            toggleBtn.setAttribute('aria-expanded', nextExpanded ? 'true' : 'false');
+            updateLabel(nextExpanded);
+        });
+
+        tagsListEl.after(toggleBtn);
     }
 }

@@ -9,6 +9,8 @@ let serverExcludedTags = [];
 let serverSettings = null;
 let serverTursoConfig = null;
 let settingsSaveTimeout = null;
+let settingsLoadPromise = null;
+let suppressSettingsSync = false;
 
 const SETTINGS_SYNC_EXCLUDE_PREFIXES = [
     'r34_duration_',
@@ -102,52 +104,65 @@ async function saveExcludedTagsToServer(tagsList, onSaved) {
 }
 
 export async function loadSettingsFromServer() {
-    try {
-        const response = await fetch(API_ENDPOINTS.SETTINGS);
-        if (response.ok) {
-            const data = await response.json();
-            if (data.ok && typeof data.settings === 'object') {
-                serverSettings = data.settings;
-                const hasLegacyViewedPosts = Object.prototype.hasOwnProperty.call(data.settings, 'r34_viewed_posts');
-                Object.keys(data.settings).forEach(key => {
-                    if (isSettingsSyncKey(key)) {
-                        try {
-                            localStorage.setItem(key, data.settings[key]);
-                        } catch (e) {
-                            console.error('[ServerSync] Error restoring setting to localStorage:', key, e);
-                        }
-                    }
-                });
-                if (hasLegacyViewedPosts) {
-                    const cleanedSettings = { ...data.settings };
-                    delete cleanedSettings.r34_viewed_posts;
+    if (settingsLoadPromise) return settingsLoadPromise;
+    settingsLoadPromise = (async () => {
+        try {
+            const response = await fetch(API_ENDPOINTS.SETTINGS);
+            if (response.ok) {
+                const data = await response.json();
+                if (data.ok && typeof data.settings === 'object') {
+                    serverSettings = data.settings;
+                    const hasLegacyViewedPosts = Object.prototype.hasOwnProperty.call(data.settings, 'r34_viewed_posts');
+                    suppressSettingsSync = true;
                     try {
-                        const cleanupResponse = await fetch(API_ENDPOINTS.SETTINGS, {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({ settings: cleanedSettings })
-                        });
-                        if (!cleanupResponse.ok) {
-                            console.error('[ServerSync] Failed to remove legacy viewed-post setting:', cleanupResponse.status);
-                        } else {
-                            const cleanupData = await cleanupResponse.json();
-                            if (cleanupData.ok && typeof cleanupData.settings === 'object') {
-                                serverSettings = cleanupData.settings;
-                            } else {
-                                console.error('[ServerSync] Server did not confirm removal of legacy viewed-post setting.');
+                        Object.keys(data.settings).forEach(key => {
+                            if (isSettingsSyncKey(key)) {
+                                try {
+                                    localStorage.setItem(key, data.settings[key]);
+                                } catch (e) {
+                                    console.error('[ServerSync] Error restoring setting to localStorage:', key, e);
+                                }
                             }
-                        }
-                    } catch (e) {
-                        console.error('[ServerSync] Failed to remove legacy viewed-post setting:', e);
+                        });
+                    } finally {
+                        suppressSettingsSync = false;
                     }
+                    if (hasLegacyViewedPosts) {
+                        const cleanedSettings = { ...data.settings };
+                        delete cleanedSettings.r34_viewed_posts;
+                        try {
+                            const cleanupResponse = await fetch(API_ENDPOINTS.SETTINGS, {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({ settings: cleanedSettings })
+                            });
+                            if (!cleanupResponse.ok) {
+                                console.error('[ServerSync] Failed to remove legacy viewed-post setting:', cleanupResponse.status);
+                            } else {
+                                const cleanupData = await cleanupResponse.json();
+                                if (cleanupData.ok && typeof cleanupData.settings === 'object') {
+                                    serverSettings = cleanupData.settings;
+                                } else {
+                                    console.error('[ServerSync] Server did not confirm removal of legacy viewed-post setting.');
+                                }
+                            }
+                        } catch (e) {
+                            console.error('[ServerSync] Failed to remove legacy viewed-post setting:', e);
+                        }
+                    }
+                    return data.settings;
                 }
-                return data.settings;
             }
+        } catch (e) {
+            console.error('[ServerSync] Error loading settings from server:', e);
         }
-    } catch (e) {
-        console.error('[ServerSync] Error loading settings from server:', e);
+        return {};
+    })();
+    try {
+        return await settingsLoadPromise;
+    } finally {
+        settingsLoadPromise = null;
     }
-    return {};
 }
 
 export async function saveSettingsToServer() {
@@ -242,7 +257,7 @@ export function initServerSync() {
             }
         }
 
-        if (isSettingsSyncKey(key)) {
+        if (!suppressSettingsSync && isSettingsSyncKey(key)) {
             if (settingsSaveTimeout) clearTimeout(settingsSaveTimeout);
             settingsSaveTimeout = setTimeout(() => {
                 saveSettingsToServer();
@@ -254,7 +269,7 @@ export function initServerSync() {
     localStorage.removeItem = function(key) {
         const existed = this.getItem(key);
         originalRemoveItem.call(this, key);
-        if (isSettingsSyncKey(key) && existed !== null) {
+        if (!suppressSettingsSync && isSettingsSyncKey(key) && existed !== null) {
             if (settingsSaveTimeout) clearTimeout(settingsSaveTimeout);
             settingsSaveTimeout = setTimeout(() => {
                 saveSettingsToServer();

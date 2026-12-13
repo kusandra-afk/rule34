@@ -12,7 +12,7 @@ import {
     getAccentAlt,
     getBgLuminance
 } from './themePresets.js';
-import { recalculateAllAdaptiveText } from '../components/expertStylesEditor.js';
+import { recalculateAllAdaptiveText, applySavedExpertVariables } from './adaptiveText.js';
 
 let isApplyingTheme = false;
 
@@ -114,6 +114,119 @@ export function setBackground(value) {
     if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('r34:bg-changed', { detail: { bg: val } }));
     }
+}
+
+let dynamicScrollbarStyleEl = null;
+
+function sanitizeCssValue(val, fallback) {
+    if (typeof val !== 'string') return fallback;
+    const cleaned = val.trim().replace(/[{};<>]/g, '');
+    return cleaned || fallback;
+}
+
+/**
+ * Explicitly syncs scrollbar rules via a dedicated <style> element so Chromium
+ * immediately recalculates root & modal scrollbar geometry/colors, disables
+ * scrollbar-gutter when width is 0px, and applies standard properties on Firefox.
+ */
+export function syncScrollbarStyles(widthOverride, thumbColorOverride) {
+    if (typeof document === 'undefined' || !document.head) return;
+
+    const rootStyle = document.documentElement.style;
+    const rawW = widthOverride !== undefined
+        ? String(widthOverride)
+        : (rootStyle.getPropertyValue('--scrollbar-width').trim() || (localStorage.getItem('r34_scrollbar_width') || '8'));
+    const parsedW = parseFloat(rawW);
+    const numW = Number.isFinite(parsedW) ? Math.max(0, Math.min(32, parsedW)) : 8;
+    const compactW = Math.min(numW, 6);
+
+    const rawColor = thumbColorOverride !== undefined
+        ? String(thumbColorOverride)
+        : (rootStyle.getPropertyValue('--scrollbar-thumb-color').trim() || (localStorage.getItem('r34_scrollbar_thumb_color') || 'rgba(255, 255, 255, 0.16)'));
+    const safeColor = sanitizeCssValue(rawColor, 'rgba(255, 255, 255, 0.16)');
+
+    if (!dynamicScrollbarStyleEl) {
+        dynamicScrollbarStyleEl = document.getElementById('r34-dynamic-scrollbar-style');
+    }
+    if (!dynamicScrollbarStyleEl) {
+        dynamicScrollbarStyleEl = document.createElement('style');
+        dynamicScrollbarStyleEl.id = 'r34-dynamic-scrollbar-style';
+        document.head.appendChild(dynamicScrollbarStyleEl);
+    }
+
+    const hideRules = numW <= 0
+        ? `
+::-webkit-scrollbar,
+.settings-modal-body::-webkit-scrollbar,
+.modal-tag-preview-grid::-webkit-scrollbar,
+.suggestions-container::-webkit-scrollbar,
+.r34-custom-dropdown-panel::-webkit-scrollbar,
+.r34-dev-body::-webkit-scrollbar,
+.search-container.is-floating #activeTags::-webkit-scrollbar {
+  width: 0 !important;
+  height: 0 !important;
+  display: none;
+}
+html {
+  scrollbar-gutter: auto !important;
+}
+@supports not selector(::-webkit-scrollbar) {
+  :root, html, body,
+  .settings-modal-body, .modal-tag-preview-grid,
+  .suggestions-container, .r34-custom-dropdown-panel,
+  .r34-dev-body, .search-container.is-floating #activeTags,
+  .media-container.wide-media {
+    scrollbar-width: none;
+    scrollbar-color: transparent transparent;
+  }
+}`
+        : `
+::-webkit-scrollbar,
+.settings-modal-body::-webkit-scrollbar,
+.modal-tag-preview-grid::-webkit-scrollbar {
+  width: ${numW}px;
+  height: ${numW}px;
+}
+.suggestions-container::-webkit-scrollbar,
+.r34-custom-dropdown-panel::-webkit-scrollbar,
+.r34-dev-body::-webkit-scrollbar,
+.search-container.is-floating #activeTags::-webkit-scrollbar {
+  width: ${compactW}px;
+  height: ${compactW}px;
+}
+::-webkit-scrollbar-thumb,
+.settings-modal-body::-webkit-scrollbar-thumb,
+.modal-tag-preview-grid::-webkit-scrollbar-thumb,
+.suggestions-container::-webkit-scrollbar-thumb,
+.r34-custom-dropdown-panel::-webkit-scrollbar-thumb,
+.r34-dev-body::-webkit-scrollbar-thumb,
+.search-container.is-floating #activeTags::-webkit-scrollbar-thumb {
+  background: ${safeColor};
+  border-radius: 99px;
+}
+@supports not selector(::-webkit-scrollbar) {
+  :root, html, body,
+  .settings-modal-body, .modal-tag-preview-grid,
+  .suggestions-container, .r34-custom-dropdown-panel,
+  .r34-dev-body, .search-container.is-floating #activeTags,
+  .media-container.wide-media {
+    scrollbar-width: ${numW <= 6 ? 'thin' : 'auto'};
+    scrollbar-color: ${safeColor} transparent;
+  }
+}`;
+
+    if (dynamicScrollbarStyleEl.textContent !== hideRules) {
+        dynamicScrollbarStyleEl.textContent = hideRules;
+    }
+}
+
+export function clearExpertOverrides(varNames = []) {
+    if (!Array.isArray(varNames)) return;
+    varNames.forEach(varName => {
+        if (typeof varName === 'string' && varName.startsWith('--')) {
+            localStorage.removeItem('r34_expert_' + varName);
+        }
+    });
 }
 
 export function applyAdaptiveText(varName, activeVal) {
@@ -323,11 +436,7 @@ export function applyThemeSettings() {
     const cardBorderColor = localStorage.getItem('r34_card_border_color') || 'var(--glass-border)';
     document.documentElement.style.setProperty('--card-border-color', cardBorderColor);
 
-    // 4. Card Transition Speed
-    const cardTransitionSpeed = localStorage.getItem('r34_card_transition_speed') || '300';
-    document.documentElement.style.setProperty('--card-transition-speed', cardTransitionSpeed + 'ms');
-
-    // 5. Tag Font Size
+    // 4. Tag Font Size
     const tagSize = localStorage.getItem('r34_tag_size') || '11';
     document.documentElement.style.setProperty('--tag-font-size', tagSize + 'px');
 
@@ -381,22 +490,7 @@ export function applyThemeSettings() {
     }
 
     // 8. Expert Developer Parameters
-    const expertKeys = [
-        '--accent-alt', '--accent-glow', '--dark', '--light',
-        '--body-bg', '--modal-bg', '--error', '--success', '--tag-bg',
-        '--suggestion-bg', '--glass', '--header-bg', '--header-backdrop-filter',
-        '--media-radius', '--media-gap', '--grid-col-width', '--site-font',
-        '--base-font-size', '--hover-transform', '--hover-border-color', '--hover-box-shadow',
-        '--container-max-width', '--gallery-max-width', '--card-bg-opacity', '--card-bg-blur',
-        '--card-border-width', '--card-border-color', '--card-transition-speed', '--card-tags-display',
-        '--tag-font-size', '--scrollbar-width', '--scrollbar-thumb-color'
-    ];
-    expertKeys.forEach(varName => {
-        const savedValue = localStorage.getItem('r34_expert_' + varName);
-        if (savedValue) {
-            document.documentElement.style.setProperty(varName, savedValue);
-        }
-    });
+    applySavedExpertVariables();
 
     const activeAccent = document.documentElement.style.getPropertyValue('--accent').trim() || '#ff3b6b';
     const activeDark = document.documentElement.style.getPropertyValue('--dark').trim() || '#0a0b10';
@@ -473,6 +567,9 @@ export function applyThemeSettings() {
         if (!localStorage.getItem('r34_expert_--btn-secondary-bg')) {
             document.documentElement.style.setProperty('--btn-secondary-bg', 'rgba(10, 11, 16, 0.05)');
         }
+        if (headerStyle === 'glass' && !localStorage.getItem('r34_expert_--header-bg')) {
+            document.documentElement.style.setProperty('--header-bg', 'rgba(255, 255, 255, 0.72)');
+        }
     } else {
         if (!localStorage.getItem('r34_expert_--modal-bg')) {
             document.documentElement.style.setProperty('--modal-bg', `rgba(${dr}, ${dg}, ${db}, 0.82)`);
@@ -541,6 +638,7 @@ export function applyThemeSettings() {
     }
 
     recalculateAllAdaptiveText();
+    syncScrollbarStyles();
 }
 
 export const debouncedApplyThemeSettings = debounce(applyThemeSettings, 100);

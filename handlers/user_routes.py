@@ -155,7 +155,7 @@ def api_favorite():
 
     pid_str = str(post_id)
     try:
-        is_fav_initially = check_is_favorited(user_id, pid_str)
+        is_fav_initially = check_is_favorited(user_id, pid_str, api_key=api_key)
         if action == 'add' and is_fav_initially:
             invalidate_caches()
             return jsonify({'ok': True, 'verified': True, 'message': 'Уже в фаворитах'})
@@ -187,7 +187,7 @@ def api_favorite():
         for url in candidates:
             try:
                 session.get(url, headers=headers_base, timeout=10)
-                is_fav_now = check_is_favorited(user_id, pid_str)
+                is_fav_now = check_is_favorited(user_id, pid_str, api_key=api_key, use_cache=False)
                 if (action == 'add' and is_fav_now) or (action == 'delete' and not is_fav_now):
                     verified = True
                     break

@@ -25,13 +25,59 @@ def session_ok():
     return request.cookies.get(SESSION_COOKIE) == SESSION_VALUE
 
 
+def _is_https_request():
+    if request.is_secure:
+        return True
+    xfp = (request.headers.get('X-Forwarded-Proto') or '').split(',')[0].strip().lower()
+    if xfp == 'https':
+        return True
+    origin = (request.headers.get('Origin') or '').lower()
+    if origin.startswith('https://'):
+        return True
+    referer = (request.headers.get('Referer') or '').lower()
+    if referer.startswith('https://'):
+        return True
+    host = (request.host or '').split(':')[0].lower()
+    if host.endswith('.run.app'):
+        return True
+    return False
+
+
+def _append_partitioned_cookie(response):
+    cookies = response.headers.getlist('Set-Cookie')
+    if not cookies:
+        return
+    updated = []
+    for c in cookies:
+        if c.startswith(f'{SESSION_COOKIE}=') and 'Partitioned' not in c:
+            c = f'{c}; Partitioned'
+        updated.append(c)
+    response.headers.setlist('Set-Cookie', updated)
+
+
 def mark_session(response):
-    response.set_cookie(SESSION_COOKIE, SESSION_VALUE, httponly=False, samesite='Lax', path='/')
+    if _is_https_request():
+        response.set_cookie(
+            SESSION_COOKIE, SESSION_VALUE,
+            httponly=False, samesite='None', secure=True, path='/'
+        )
+        _append_partitioned_cookie(response)
+    else:
+        response.set_cookie(
+            SESSION_COOKIE, SESSION_VALUE,
+            httponly=False, samesite='Lax', path='/'
+        )
     return response
 
 
 def unmark_session(response):
-    response.delete_cookie(SESSION_COOKIE, path='/')
+    if _is_https_request():
+        response.delete_cookie(
+            SESSION_COOKIE, path='/', samesite='None', secure=True
+        )
+        _append_partitioned_cookie(response)
+    else:
+        response.delete_cookie(SESSION_COOKIE, path='/')
     return response
 
 

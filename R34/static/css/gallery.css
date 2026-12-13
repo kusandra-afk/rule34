@@ -9,12 +9,25 @@
   z-index: 1;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(var(--grid-col-width, 300px), 1fr));
-  gap: var(--media-gap, 24px);
+  column-gap: var(--media-gap, 24px);
+  row-gap: 0 !important;
+  --grid-row-gap: var(--media-gap, 24px);
   width: 100%;
   max-width: var(--gallery-max-width, 1400px);
   margin: 0 auto;
-  padding: 24px;
-  transition: gap var(--dur-slow) var(--ease), padding var(--dur-slow) var(--ease);
+  padding: 24px 24px 0;
+  transition: column-gap var(--dur-slow) var(--ease), padding var(--dur-slow) var(--ease);
+}
+
+.favorites-subgrid {
+  row-gap: 0 !important;
+}
+
+#results > .media-container,
+#results > .media-placeholder-slot,
+.favorites-subgrid > .media-container,
+.favorites-subgrid > .media-placeholder-slot {
+  margin-bottom: var(--grid-row-gap, var(--media-gap, 24px));
 }
 
 /* Режим с фиксированным количеством колонок - естественное соотношение сторон */
@@ -36,6 +49,7 @@ body.r34-low-power-mode {
 }
 
 body.r34-low-power-mode .media-container,
+body.r34-low-power-mode .media-details-drawer-card,
 body.r34-low-power-mode .media-source-block,
 body.r34-low-power-mode .media-extra-info {
   backdrop-filter: none !important;
@@ -96,7 +110,8 @@ body.r34-low-power-mode .media-slide {
 }
 
 body.r34-low-power-mode .media-slide .gallery-video-controls-wrapper,
-body.r34-low-power-mode .media-slide .photo-controls-bar.fullscreen {
+body.r34-low-power-mode .media-slide .photo-controls-bar.fullscreen:not(.auto-slide-off),
+body.r34-low-power-mode .media-slide .photo-controls-bar.fullscreen.auto-slide-off .fullscreen-hd-btn {
   backdrop-filter: var(--header-backdrop-filter, blur(24px) saturate(1.4)) !important;
   -webkit-backdrop-filter: var(--header-backdrop-filter, blur(24px) saturate(1.4)) !important;
 }
@@ -126,7 +141,7 @@ body.r34-low-power-mode .r34-search-row::after {
 
 body.r34-low-power-mode :is(
   .r34-btn-primary, .r34-btn-secondary, .r34-btn-danger,
-  .app-mode-btn, .settings-tab-btn,
+  .app-mode-btn,
   .duration-preset-btn, .r34-search-arrow-btn, .r34-tag-mode-btn,
   .r34-settings-btn
 )::after {
@@ -154,13 +169,14 @@ body.r34-low-power-mode h1 {
   border-radius: var(--media-radius, 20px);
   backdrop-filter: blur(var(--card-bg-blur, 14px));
   -webkit-backdrop-filter: blur(var(--card-bg-blur, 14px));
-  box-shadow: var(--shadow-sm), inset 0 1px 0 var(--glass-highlight);
+  box-shadow: var(--shadow-sm), var(--glass-highlight);
   overflow: hidden;
   container-type: inline-size;
   aspect-ratio: var(--media-aspect-ratio, var(--card-aspect, 4/3));
+  content-visibility: auto;
+  contain-intrinsic-size: auto 380px;
   opacity: 1;
   transform: translateZ(0);
-  will-change: transform, border-color, box-shadow;
   backface-visibility: hidden;
   transition: transform var(--card-transition-speed, 0.3s) var(--ease), border-color var(--card-transition-speed, 0.3s) var(--ease), box-shadow var(--card-transition-speed, 0.3s) var(--ease), opacity var(--dur-enter) var(--ease);
 }
@@ -200,10 +216,75 @@ body.r34-low-power-mode h1 {
    анимацию С НАЧАЛА — карточка видимо дёргалась при наведении и тапе.
    После завершения reveal-классы снимает _finishReveal в gallery.js. */
 body.can-hover .media-container:not(.card-reveal):hover {
+  will-change: transform;
   transform: var(--hover-transform, translateY(-6px)) translateZ(0);
   border-color: var(--hover-border-color, rgba(var(--accent-rgb), 0.5));
   box-shadow: var(--hover-box-shadow, 0 24px 48px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(var(--accent-rgb), 0.35), 0 0 32px rgba(var(--accent-rgb), 0.12)), var(--hover-border-glow);
   animation: var(--hover-animation, none);
+}
+
+/* Классы карточек, вынесенные из inline-стилей cardComponent.js */
+.media-card-api-error {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(var(--accent-rgb), 0.08);
+  border: 1px solid rgba(var(--accent-rgb), 0.25);
+  border-radius: var(--radius-sm);
+  min-height: 200px;
+}
+
+.media-card-api-error-icon {
+  font-size: 2rem;
+  margin-bottom: 10px;
+}
+
+.media-card-api-error-icon svg {
+  display: block;
+  margin: 0 auto;
+}
+
+.media-card-api-error-title {
+  color: var(--accent);
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-align: center;
+}
+
+.media-card-api-error-sub {
+  color: rgba(255, 255, 255, 0.55);
+  font-size: 0.8rem;
+  margin-top: 5px;
+}
+
+.expand-btn {
+  position: absolute;
+  bottom: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 10;
+  min-height: 40px;
+  padding: 8px 18px;
+  background: var(--accent);
+  color: #fff;
+  border: none;
+  border-radius: 20px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.center-overlay {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 5;
+  cursor: pointer;
+  background: transparent;
+  pointer-events: none;
 }
 
 /* В многоколоночном режиме - естественный размер без фиксированной высоты */
@@ -268,6 +349,87 @@ body.can-hover .media-container.custom-cols:hover, body:not(.can-hover) .media-c
   box-shadow: var(--shadow-md) !important;
 }
 
+/* Выделение карточки, открытой в инспекторе многоколончатого режима */
+.media-container.is-inspected {
+  border-color: var(--accent, #ff3b6b) !important;
+  box-shadow: 0 0 0 2px rgba(var(--accent-rgb, 255, 59, 107), 0.65),
+              0 14px 32px rgba(0, 0, 0, 0.55) !important;
+}
+
+/* Бейдж GIF внутри карточки */
+.gif-label {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  z-index: 11;
+  padding: 2px 8px;
+  background: rgba(8, 10, 16, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 7px;
+  color: rgba(255, 255, 255, 0.92);
+  font-weight: 700;
+  font-size: 0.76rem;
+  letter-spacing: 0.06em;
+  line-height: 1.3;
+  pointer-events: none;
+  user-select: none;
+}
+
+.multi-cols-mode .gif-label {
+  right: 7px;
+  bottom: 7px;
+  padding: 2px 6px;
+  font-size: 0.68rem;
+  border-radius: 6px;
+}
+
+/* На ПК в многоколончатом режиме оверлейные кнопки и нижний скраббер скрыты
+   в покое и плавно появляются только при наведении / фокусе на карточку,
+   чтобы сетка выглядела как чистая галерея без визуального шума. */
+body.can-hover .multi-cols-mode .media-container .fullscreen-btn,
+body.can-hover .multi-cols-mode .media-container .sound-control-wrapper,
+body.can-hover .multi-cols-mode .media-container .in-card-controls,
+body.can-hover .multi-cols-mode .media-container .gallery-video-controls-wrapper {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.18s var(--ease), transform 0.18s var(--ease),
+              background-color var(--dur) var(--ease), border-color var(--dur) var(--ease);
+}
+
+body.can-hover .multi-cols-mode .media-container:hover .fullscreen-btn,
+body.can-hover .multi-cols-mode .media-container:focus-within .fullscreen-btn,
+body.can-hover .multi-cols-mode .media-container.is-inspected .fullscreen-btn,
+body.can-hover .multi-cols-mode .media-container:hover .sound-control-wrapper,
+body.can-hover .multi-cols-mode .media-container:focus-within .sound-control-wrapper,
+body.can-hover .multi-cols-mode .media-container.is-inspected .sound-control-wrapper,
+body.can-hover .multi-cols-mode .media-container:hover .in-card-controls:not(.hide-controls),
+body.can-hover .multi-cols-mode .media-container:focus-within .in-card-controls:not(.hide-controls),
+body.can-hover .multi-cols-mode .media-container.is-inspected .in-card-controls:not(.hide-controls),
+body.can-hover .multi-cols-mode .media-container:hover .gallery-video-controls-wrapper:not(.hide-controls),
+body.can-hover .multi-cols-mode .media-container:focus-within .gallery-video-controls-wrapper:not(.hide-controls),
+body.can-hover .multi-cols-mode .media-container.is-inspected .gallery-video-controls-wrapper:not(.hide-controls) {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* Когда в многоколончатом режиме показан полный скраббер по наведению,
+   фоновая нижняя полоска и мини-таймер плавно скрываются, чтобы не дублироваться. */
+body.can-hover .multi-cols-mode .media-container:hover:has(.in-card-controls:not(.hide-controls)) .card-ambient-progress,
+body.can-hover .multi-cols-mode .media-container:focus-within:has(.in-card-controls:not(.hide-controls)) .card-ambient-progress,
+body.can-hover .multi-cols-mode .media-container.is-inspected:has(.in-card-controls:not(.hide-controls)) .card-ambient-progress,
+body.can-hover .multi-cols-mode .media-container:hover:has(.in-card-controls:not(.hide-controls)) .card-video-duration-pill,
+body.can-hover .multi-cols-mode .media-container:focus-within:has(.in-card-controls:not(.hide-controls)) .card-video-duration-pill,
+body.can-hover .multi-cols-mode .media-container.is-inspected:has(.in-card-controls:not(.hide-controls)) .card-video-duration-pill {
+  opacity: 0;
+}
+
+.multi-cols-mode .expand-btn {
+  min-height: 34px;
+  padding: 5px 12px;
+  font-size: 0.78rem;
+  bottom: 8px;
+}
+
 /* Обрезка длинных изображений (манга) */
 .media-container.long-truncated {
   height: 400px;
@@ -297,8 +459,13 @@ body.can-hover .media-container.custom-cols:hover, body:not(.can-hover) .media-c
   overflow-x: auto;
   overflow-y: hidden;
   -webkit-overflow-scrolling: touch;
-  scrollbar-width: thin;
-  scrollbar-color: var(--accent) transparent;
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  .media-container.wide-media {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar-thumb-color, var(--accent)) transparent;
+  }
 }
 
 .media-container.wide-media .media-content {
@@ -353,6 +520,8 @@ body.can-hover .media-container.custom-cols:hover, body:not(.can-hover) .media-c
   justify-content: center;
   width: 36px;
   height: 36px;
+  padding: 0;
+  box-sizing: border-box;
   background: rgba(18, 18, 26, 0.72) !important;
   border: 1px solid rgba(255, 255, 255, 0.28) !important;
   border-radius: 50%;
@@ -363,7 +532,7 @@ body.can-hover .media-container.custom-cols:hover, body:not(.can-hover) .media-c
   backdrop-filter: blur(12px) brightness(0.85) contrast(1.1);
   -webkit-backdrop-filter: blur(12px) brightness(0.85) contrast(1.1);
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4), 0 0 0 1px rgba(0, 0, 0, 0.2);
-  transition: all var(--dur) var(--ease);
+  transition: background-color var(--dur) var(--ease), border-color var(--dur) var(--ease), transform var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
 }
 
 .fullscreen-btn svg {
@@ -386,49 +555,60 @@ body.can-hover .fullscreen-btn:hover, body:not(.can-hover) .fullscreen-btn:activ
   transform: scale(0.94);
 }
 
-/* ---------- Оболочка управления звуком ---------- */
+/* ---------- Оболочка управления звуком (GPU-анимация без изменения height) ---------- */
 .sound-control-wrapper {
   position: absolute;
   top: calc(12px + var(--media-radius, 20px) * 0.1);
   right: calc(12px + var(--media-radius, 20px) * 0.1);
   z-index: 10;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
   width: 36px;
   height: 36px;
-  border-radius: 18px;
-  background: rgba(18, 18, 26, 0.72) !important;
-  border: 1px solid rgba(255, 255, 255, 0.28) !important;
-  backdrop-filter: blur(12px) brightness(0.85) contrast(1.1);
-  -webkit-backdrop-filter: blur(12px) brightness(0.85) contrast(1.1);
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4), 0 0 0 1px rgba(0, 0, 0, 0.2);
-  overflow: hidden;
-  transition: height var(--dur-slow) var(--ease-in-out),
-              background var(--dur-slow) var(--ease-in-out),
-              border-color var(--dur-slow) var(--ease-in-out),
-              box-shadow var(--dur-slow) var(--ease-in-out);
+  overflow: visible;
   box-sizing: border-box;
 }
 
-body.can-hover .sound-control-wrapper:hover, body:not(.can-hover) .sound-control-wrapper:active {
+.sound-control-wrapper::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
   height: 130px;
-  background: rgba(18, 18, 26, 0.92) !important;
-  border-color: rgba(255, 255, 255, 0.4) !important;
+  border-radius: 18px;
+  background: rgba(18, 18, 26, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  backdrop-filter: blur(12px) brightness(0.85) contrast(1.1);
+  -webkit-backdrop-filter: blur(12px) brightness(0.85) contrast(1.1);
   box-shadow: 0 8px 26px rgba(0, 0, 0, 0.6);
+  box-sizing: border-box;
+  opacity: 0;
+  pointer-events: none;
+  transform-origin: top center;
+  transform: translate3d(0, 0, 0) scaleY(0.28);
+  transition: transform var(--dur-slow) var(--ease-in-out),
+              opacity var(--dur) var(--ease-in-out);
+  z-index: 0;
+}
+
+body.can-hover .sound-control-wrapper:hover::before {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translate3d(0, 0, 0) scaleY(1);
 }
 
 @media (max-width: 768px), (hover: none) {
-body.can-hover .sound-control-wrapper:hover, body:not(.can-hover) .sound-control-wrapper:active {
-    height: 36px !important;
+  .sound-control-wrapper::before {
+    display: none !important;
   }
-body.can-hover .sound-control-wrapper:hover .sound-volume-slider-container, body:not(.can-hover) .sound-control-wrapper:active .sound-volume-slider-container {
+  body.can-hover .sound-control-wrapper:hover .sound-volume-slider-container,
+  body:not(.can-hover) .sound-control-wrapper:active .sound-volume-slider-container {
     opacity: 0 !important;
     pointer-events: none !important;
-    transform: translateY(-8px) scale(0.9) !important;
+    transform: translate3d(0, -8px, 0) scale(0.9) !important;
   }
-body.can-hover .sound-control-wrapper:hover .sound-toggle-btn, body:not(.can-hover) .sound-control-wrapper:active .sound-toggle-btn {
-    transform: translateY(0) !important;
+  body.can-hover .sound-control-wrapper:hover .sound-toggle-btn,
+  body:not(.can-hover) .sound-control-wrapper:active .sound-toggle-btn {
+    transform: translate3d(0, 0, 0) !important;
   }
 }
 
@@ -437,6 +617,7 @@ body.can-hover .sound-control-wrapper:hover .sound-toggle-btn, body:not(.can-hov
   position: absolute;
   top: 8px;
   left: 0;
+  z-index: 2;
   width: 100%;
   height: 76px;
   display: flex;
@@ -444,15 +625,15 @@ body.can-hover .sound-control-wrapper:hover .sound-toggle-btn, body:not(.can-hov
   justify-content: center;
   opacity: 0;
   pointer-events: none;
-  transform: translateY(-8px) scale(0.9);
+  transform: translate3d(0, -8px, 0) scale(0.9);
   transition: opacity var(--dur) var(--ease-in-out),
               transform var(--dur) var(--ease-in-out);
 }
 
-body.can-hover .sound-control-wrapper:hover .sound-volume-slider-container, body:not(.can-hover) .sound-control-wrapper:active .sound-volume-slider-container {
+body.can-hover .sound-control-wrapper:hover .sound-volume-slider-container {
   opacity: 1;
   pointer-events: auto;
-  transform: translateY(0) scale(1);
+  transform: translate3d(0, 0, 0) scale(1);
 }
 
 /* Вертикальный ползунок громкости */
@@ -496,7 +677,7 @@ body.can-hover .sound-volume-slider::-webkit-slider-thumb:hover, body:not(.can-h
   transition: transform var(--dur-fast) var(--ease);
 }
 
-/* Кнопка звука (значок): при наведении смещается сверху вниз */
+/* Кнопка звука (значок): при наведении плавно смещается вниз по GPU */
 .sound-toggle-btn {
   position: absolute;
   top: 0;
@@ -507,10 +688,13 @@ body.can-hover .sound-volume-slider::-webkit-slider-thumb:hover, body:not(.can-h
   justify-content: center !important;
   width: 100% !important;
   height: 100% !important;
-  max-height: 36px;
-  background: transparent;
-  border: none;
+  max-height: 44px;
+  background: rgba(18, 18, 26, 0.72) !important;
+  border: 1px solid rgba(255, 255, 255, 0.28) !important;
   border-radius: 50%;
+  backdrop-filter: blur(12px) brightness(0.85) contrast(1.1);
+  -webkit-backdrop-filter: blur(12px) brightness(0.85) contrast(1.1);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4), 0 0 0 1px rgba(0, 0, 0, 0.2);
   color: #ffffff !important;
   cursor: pointer;
   outline: none;
@@ -518,8 +702,9 @@ body.can-hover .sound-volume-slider::-webkit-slider-thumb:hover, body:not(.can-h
   margin: 0 !important;
   box-sizing: border-box;
   transition: transform var(--dur-slow) var(--ease-in-out),
-              color var(--transition-speed, 0.2s) var(--ease),
-              background var(--transition-speed, 0.2s) var(--ease);
+              opacity var(--dur) var(--ease),
+              background-color var(--dur) var(--ease),
+              border-color var(--dur) var(--ease);
 }
 
 .sound-toggle-btn svg {
@@ -535,8 +720,13 @@ body.can-hover .sound-volume-slider::-webkit-slider-thumb:hover, body:not(.can-h
   filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.6));
 }
 
-body.can-hover .sound-control-wrapper:hover .sound-toggle-btn, body:not(.can-hover) .sound-control-wrapper:active .sound-toggle-btn {
-  transform: translateY(90px);
+body.can-hover .sound-control-wrapper:hover .sound-toggle-btn {
+  transform: translate3d(0, 94px, 0);
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }
 
 body.can-hover .sound-toggle-btn:hover, body:not(.can-hover) .sound-toggle-btn:active {
@@ -617,8 +807,15 @@ body.can-hover .sound-toggle-btn:hover svg, body:not(.can-hover) .sound-toggle-b
   font-size: 1.05rem;
   cursor: pointer;
   overflow: hidden;
-  transition: all var(--dur) var(--ease);
+  transition: background-color var(--dur) var(--ease), border-color var(--dur) var(--ease), color var(--dur) var(--ease), transform var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
   flex-shrink: 0;
+}
+
+@media (hover: none), (pointer: coarse), (max-width: 768px) {
+  .like-btn {
+    width: 44px;
+    height: 44px;
+  }
 }
 
 .like-btn svg {
@@ -709,12 +906,76 @@ body.can-hover .like-btn.liked:hover, body:not(.can-hover) .like-btn.liked:activ
   text-shadow: 0 0 8px var(--accent-glow);
 }
 
-/* ---------- Раскрывающаяся информация (стеклянная панель) ---------- */
+/* ---------- Единая выдвижная панель деталей карточки ---------- */
+.media-details-drawer {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-rows: 0fr;
+  width: min(100%, var(--forced-width, 100%));
+  max-width: var(--forced-max-width, 680px);
+  margin: calc(-1 * var(--grid-row-gap, var(--media-gap, 24px))) auto 0;
+  opacity: 0;
+  pointer-events: none;
+  contain: layout style;
+  transition: grid-template-rows 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+              margin-top 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+              margin-bottom 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+              opacity 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.media-details-drawer[hidden] {
+  display: none !important;
+}
+
+.media-details-drawer.is-open {
+  grid-template-rows: 1fr;
+  margin-top: calc(10px - var(--grid-row-gap, var(--media-gap, 24px)));
+  margin-bottom: var(--grid-row-gap, var(--media-gap, 24px));
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.media-details-drawer.is-closing {
+  pointer-events: none;
+}
+
+.media-details-drawer-inner {
+  min-height: 0;
+  overflow: hidden;
+  transform: translate3d(0, -10px, 0);
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.media-details-drawer.is-open > .media-details-drawer-inner {
+  transform: translate3d(0, 0, 0);
+}
+
+.media-details-drawer.is-open > .media-details-drawer-inner,
+.media-details-drawer.is-closing > .media-details-drawer-inner {
+  will-change: transform, opacity;
+}
+
+.media-details-drawer-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  box-sizing: border-box;
+  border-radius: var(--media-radius, 20px);
+  background: linear-gradient(180deg, rgba(16, 18, 30, 0.96) 0%, rgba(10, 12, 20, 0.98) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  box-shadow: var(--shadow-md), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  color: var(--light);
+  font-size: 1rem;
+  text-align: left;
+}
+
+/* ---------- Раскрывающаяся информация (модульные субкарточки) ---------- */
 .media-extra-info {
-  grid-column: 1 / -1; /* на всю ширину сетки */
+  grid-column: 1 / -1;
   margin-top: 8px;
   margin-bottom: 16px;
-  padding: 24px;
+  padding: 22px 24px;
   background: var(--dark);
   opacity: 1;
   border: 1px solid var(--glass-border);
@@ -725,61 +986,283 @@ body.can-hover .like-btn.liked:hover, body:not(.can-hover) .like-btn.liked:activ
   font-size: 1rem;
   text-align: left;
   box-shadow: var(--shadow-md), var(--glass-highlight);
-  /* Анимации открытия/закрытия задают классы .is-opening/.is-closing
-     (см. ниже и _animateShowInfoBlock / _animateHideInfoBlock в gallery.js) */
 }
 
 .media-extra-info[hidden] {
   display: none !important;
 }
 
-.media-extra-info.is-closing,
-.media-source-block.is-closing {
-  transition: height var(--card-transition-speed, 300ms) var(--ease),
-              margin var(--card-transition-speed, 300ms) var(--ease),
-              padding var(--card-transition-speed, 300ms) var(--ease),
-              transform var(--card-transition-speed, 300ms) var(--ease),
-              opacity var(--card-transition-speed, 300ms) var(--ease);
-  pointer-events: none;
+.media-details-drawer .media-extra-info:not([hidden]) {
+  display: contents !important;
 }
 
-/* ── Открытие инфо-блока: панель ВЫРАСТАЕТ из-под карточки ──
-   Высота, отступы и прозрачность идут от нуля к финальным значениям
-   (стартовые инлайн-значения ставит _beginShowInfoBlock, к финальным
-   доводит _animateShowInfoBlock) — соседние карточки мягко уезжают вниз,
-   а не дёргаются одним кадром. Закрытие зеркальное (.is-closing). */
-.media-extra-info.is-opening,
-.media-source-block.is-opening {
-  transition: height var(--dur-slow) var(--ease),
-              margin var(--dur-slow) var(--ease),
-              padding var(--dur-slow) var(--ease),
-              transform var(--dur-slow) var(--ease),
-              opacity var(--dur) var(--ease-out);
-  pointer-events: none;
+/* Блок «Источник медиафайла» — наверху выезжающей панели */
+.media-details-drawer .media-source-block {
+  order: 1;
+  display: block !important;
+  width: 100%;
+  max-width: none;
+  margin: 0 !important;
+  padding: 14px !important;
+  border-radius: 16px !important;
+  background: rgba(255, 255, 255, 0.035) !important;
+  border: 1px solid rgba(255, 255, 255, 0.09) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }
 
-/* Содержимое панели проявляется лёгким каскадом строк, пока она вырастает */
-@keyframes infoChildIn {
-  from { opacity: 0; transform: translateY(8px); }
-  to   { opacity: 1; transform: translateY(0); }
+body.r34-low-power-mode .media-details-drawer .media-source-block {
+  background: rgba(255, 255, 255, 0.04) !important;
+  border: 1px solid rgba(255, 255, 255, 0.09) !important;
 }
 
-.media-extra-info.is-opening > * {
-  animation: infoChildIn var(--dur-slow) var(--ease) backwards;
+.media-details-drawer .r34-source-header {
+  font-size: 0.69rem !important;
+  margin-top: 0 !important;
+  margin-bottom: 10px !important;
+  color: rgba(255, 255, 255, 0.5) !important;
+  letter-spacing: 0.09em;
 }
 
-.media-extra-info.is-opening > *:nth-child(2) { animation-delay: 45ms; }
-.media-extra-info.is-opening > *:nth-child(3) { animation-delay: 90ms; }
-.media-extra-info.is-opening > *:nth-child(4) { animation-delay: 135ms; }
-.media-extra-info.is-opening > *:nth-child(n + 5) { animation-delay: 180ms; }
+.media-details-drawer .r34-source-row {
+  gap: 8px;
+}
+
+.media-details-drawer .r34-source-link-btn {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 8px;
+  padding: 10px 12px;
+  min-height: 44px;
+  box-sizing: border-box;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05);
+  border-color: rgba(255, 255, 255, 0.1);
+  font-size: 0.82rem;
+  line-height: 1.2;
+}
+
+.media-details-drawer .r34-source-link-btn .link-icon {
+  width: 15px;
+  height: 15px;
+}
+
+.media-details-drawer .r34-source-action-label {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.media-details-drawer .r34-domain-badge {
+  margin-left: auto;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.74rem;
+  padding: 3px 9px;
+}
+
+.media-details-drawer .r34-link-arrow {
+  margin-left: 0;
+  flex-shrink: 0;
+}
+
+.media-details-drawer .r34-source-icon-btn {
+  width: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05);
+  border-color: rgba(255, 255, 255, 0.1);
+}
+
+.media-details-drawer .r34-source-empty-state {
+  min-height: 44px;
+  box-sizing: border-box;
+  border-radius: 12px;
+  padding: 8px 12px;
+  font-size: 0.82rem;
+}
+
+.media-details-drawer .r34-source-plain-text-wrapper {
+  padding: 2px 4px;
+  min-height: 44px;
+  box-sizing: border-box;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  justify-content: center;
+}
+
+.media-details-drawer .r34-source-plain-text {
+  font-size: 0.84rem;
+}
+
+/* Мета-строка: размеры, ID, дата и лайки */
+.media-details-drawer .media-meta {
+  order: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: nowrap;
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+
+.media-details-drawer .media-dimensions {
+  gap: 6px !important;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.7);
+  min-width: 0;
+}
+
+.media-details-drawer .media-dimensions > span:first-child {
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  font-variant-numeric: tabular-nums;
+}
+
+.media-details-drawer .media-id-badge,
+.media-details-drawer .media-date-badge {
+  font-size: 0.74rem !important;
+  padding: 4px 8px !important;
+  border-radius: 8px !important;
+}
+
+.media-details-drawer .media-likes {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.media-details-drawer .media-likes .like-count {
+  margin-left: 0;
+  font-size: 0.92rem;
+}
+
+/* Карточки автора, персонажа и тегов */
+.media-details-drawer .media-authors-group {
+  order: 3;
+}
+
+.media-details-drawer .media-characters-group {
+  order: 4;
+}
+
+.media-details-drawer .media-group-empty {
+  display: none !important;
+}
+
+.media-details-drawer .media-authors-group,
+.media-details-drawer .media-characters-group {
+  padding: 12px 14px !important;
+  margin: 0 !important;
+  border-radius: 16px !important;
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+
+.media-details-drawer .media-authors-group > div:first-child,
+.media-details-drawer .media-characters-group > div:first-child {
+  font-size: 0.7rem !important;
+  font-weight: 700 !important;
+  text-transform: uppercase;
+  letter-spacing: 0.09em;
+  margin-bottom: 8px !important;
+}
+
+.media-details-drawer .media-authors-group .media-tag {
+  background: rgba(45, 212, 191, 0.1);
+  border-color: rgba(45, 212, 191, 0.25);
+  color: #99f6e4;
+}
+
+.media-details-drawer .media-characters-group .media-tag {
+  background: rgba(var(--accent-rgb, 167, 139, 250), 0.12);
+  border-color: rgba(var(--accent-rgb, 167, 139, 250), 0.28);
+  color: #f3e8ff;
+}
+
+.media-details-drawer .media-tags-group {
+  order: 5;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px 14px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+
+.media-details-drawer .media-tags-title {
+  font-size: 0.7rem !important;
+  font-weight: 700 !important;
+  text-transform: uppercase;
+  letter-spacing: 0.09em;
+  color: rgba(255, 255, 255, 0.56) !important;
+  margin: 0 !important;
+  padding: 0;
+}
+
+.media-details-drawer .media-tags-list {
+  gap: 6px;
+  margin-top: 0;
+}
+
+.media-details-drawer .media-tag {
+  font-size: var(--tag-font-size, 0.78rem);
+  padding: 6px 11px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.055);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  color: rgba(255, 255, 255, 0.86);
+}
+
+body.can-hover .media-details-drawer .media-tag:hover {
+  background: rgba(255, 255, 255, 0.13);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.media-details-drawer .media-tag.active-tag {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.media-details-drawer .media-tags-toggle-btn {
+  width: 100%;
+  border-radius: 12px;
+  min-height: 44px;
+  margin-top: 2px;
+}
 
 /* Низкая мощность и «уменьшить движение» — раскрытие без анимаций */
-body.r34-low-power-mode .media-extra-info.is-opening > * { animation: none !important; }
+body.r34-low-power-mode .media-details-drawer,
+body.r34-low-power-mode .media-details-drawer-inner {
+  transition: none !important;
+}
 
 @media (prefers-reduced-motion: reduce) {
-  .media-extra-info.is-opening,
-  .media-source-block.is-opening { transition: none !important; }
-  .media-extra-info.is-opening > * { animation: none !important; }
+  .media-details-drawer,
+  .media-details-drawer-inner {
+    transition: none !important;
+  }
 }
 
 /* ---------- Теги карточки ---------- */
@@ -795,6 +1278,7 @@ body.r34-low-power-mode .media-extra-info.is-opening > * { animation: none !impo
 }
 
 /* Теги появляются только при наведении (если включено в настройках) */
+.r34-tags-hover-only .media-details-drawer .media-tags-list,
 .r34-tags-hover-only .media-extra-info .media-tags-list {
   opacity: 0;
   max-height: 0;
@@ -805,18 +1289,61 @@ body.r34-low-power-mode .media-extra-info.is-opening > * { animation: none !impo
               transform var(--card-transition-speed, 0.3s) var(--ease);
 }
 
-body.can-hover .r34-tags-hover-only .media-extra-info:hover .media-tags-list, body:not(.can-hover) .r34-tags-hover-only .media-extra-info:active .media-tags-list {
+.r34-tags-hover-only .media-details-drawer .media-tags-toggle-btn {
+  opacity: 0;
+  max-height: 0;
+  min-height: 0;
+  padding-top: 0;
+  padding-bottom: 0;
+  margin-top: 0;
+  border-width: 0;
+  overflow: hidden;
+  pointer-events: none;
+  transition: opacity var(--card-transition-speed, 0.3s) var(--ease),
+              max-height var(--card-transition-speed, 0.3s) var(--ease);
+}
+
+body.can-hover .r34-tags-hover-only .media-details-drawer-card:hover .media-tags-list,
+body.can-hover .r34-tags-hover-only .media-extra-info:hover .media-tags-list,
+body:not(.can-hover) .r34-tags-hover-only .media-extra-info:active .media-tags-list {
   opacity: 1;
   max-height: 1000px;
   transform: translateY(0);
 }
 
+body.can-hover .r34-tags-hover-only .media-details-drawer-card:hover .media-tags-toggle-btn {
+  opacity: 1;
+  max-height: 60px;
+  min-height: 44px;
+  padding: 7px 14px;
+  margin-top: 2px;
+  border-width: 1px;
+  pointer-events: auto;
+}
+
+.r34-tags-hover-only .media-details-drawer .media-tags-title,
 .r34-tags-hover-only .media-extra-info .media-tags-title {
   opacity: 0.3;
   transition: opacity var(--card-transition-speed, 0.3s) var(--ease);
 }
 
-body.can-hover .r34-tags-hover-only .media-extra-info:hover .media-tags-title, body:not(.can-hover) .r34-tags-hover-only .media-extra-info:active .media-tags-title {
+body.can-hover .r34-tags-hover-only .media-details-drawer-card:hover .media-tags-title,
+body.can-hover .r34-tags-hover-only .media-extra-info:hover .media-tags-title,
+body:not(.can-hover) .r34-tags-hover-only .media-extra-info:active .media-tags-title {
+  opacity: 1;
+}
+
+/* В боковом инспекторе и полноэкранной панели теги всегда видны */
+.r34-tags-hover-only .r34-grid-inspector-body .media-tags-list,
+.r34-tags-hover-only .fullscreen-info-body .media-tags-list {
+  opacity: 1;
+  max-height: none;
+  overflow: visible;
+  transform: none;
+}
+
+.r34-tags-hover-only .r34-grid-inspector-body .media-tags-title,
+.r34-tags-hover-only .fullscreen-info-body .media-tags-title {
   opacity: 1;
 }
 
@@ -835,7 +1362,7 @@ body.can-hover .r34-tags-hover-only .media-extra-info:hover .media-tags-title, b
   line-height: 1.2;
   cursor: pointer;
   user-select: none;
-  transition: all var(--card-transition-speed, 0.2s) var(--ease);
+  transition: background-color var(--card-transition-speed, 0.2s) var(--ease), border-color var(--card-transition-speed, 0.2s) var(--ease), color var(--card-transition-speed, 0.2s) var(--ease);
 }
 
 body.can-hover .media-tag:hover, body:not(.can-hover) .media-tag:active {
@@ -848,6 +1375,48 @@ body.can-hover .media-tag:hover, body:not(.can-hover) .media-tag:active {
   background: var(--accent);
   border-color: var(--accent);
   color: var(--light);
+}
+
+.media-tags-list.is-tags-collapsed .media-tag--collapsed {
+  display: none;
+}
+
+.media-tags-toggle-btn {
+  display: var(--card-tags-display, inline-flex);
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 10px;
+  padding: 7px 14px;
+  background: rgba(var(--accent-rgb, 255, 59, 107), 0.1);
+  border: 1px solid rgba(var(--accent-rgb, 255, 59, 107), 0.28);
+  border-radius: 999px;
+  color: var(--light);
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease), transform var(--dur-fast) var(--ease);
+}
+
+body.can-hover .media-tags-toggle-btn:hover,
+body:not(.can-hover) .media-tags-toggle-btn:active {
+  background: rgba(var(--accent-rgb, 255, 59, 107), 0.2);
+  border-color: var(--accent);
+}
+
+.media-tags-toggle-chevron {
+  transition: transform var(--dur) var(--ease);
+}
+
+.media-tags-toggle-btn.is-expanded .media-tags-toggle-chevron {
+  transform: rotate(180deg);
+}
+
+.fullscreen-info-body .media-tags-toggle-btn {
+  width: 100%;
+  margin-top: 8px;
+  font-size: 0.78rem;
+  padding: 6px 12px;
 }
 
 /* Обёртка видеоконтролов внутри карточки */
@@ -874,8 +1443,7 @@ body.can-hover .media-tag:hover, body:not(.can-hover) .media-tag:active {
   max-width: 500px;
   margin: 60px auto 90px;
   padding: 44px 60px;
-  background: var(--dark);
-  opacity: 0.6;
+  background: rgba(14, 16, 23, 0.88);
   border: 1px solid var(--accent);
   border-radius: var(--radius-xl, 28px);
   backdrop-filter: blur(20px);
@@ -885,36 +1453,36 @@ body.can-hover .media-tag:hover, body:not(.can-hover) .media-tag:active {
     inset 0 1px 0 var(--glass-highlight);
   overflow: hidden;
   text-align: center;
-  transition: all var(--dur-slow) var(--ease);
+  transition: border-color var(--dur-slow) var(--ease), box-shadow var(--dur-slow) var(--ease);
   /* Один медленный блик (shineLight) вместо трёх параллельных бесконечных
      анимаций: intro + pulseGlow + shineLight давали визуальный шум и
      лишнюю перерисовку одного и того же блока на каждом кадре. */
   animation: endBlockIntro 0.6s var(--ease-bounce) forwards;
 }
 
-/* Блик, пробегающий по блоку */
+/* Блик, пробегающий по блоку через GPU-композитинг (transform вместо left) */
 .end-of-results-block::before {
   content: '';
   position: absolute;
   top: 0;
-  left: -50%;
-  width: 200%;
+  left: 0;
+  width: 100%;
   height: 100%;
   background: linear-gradient(
     to right,
     rgba(255, 255, 255, 0) 0%,
-    rgba(255, 255, 255, 0.04) 50%,
+    rgba(255, 255, 255, 0.05) 50%,
     rgba(255, 255, 255, 0) 100%
   );
-  transform: skewX(-25deg);
+  transform: translate3d(-120%, 0, 0) skewX(-25deg);
   animation: shineLight 6s infinite var(--ease-in-out);
   pointer-events: none;
 }
 
 @keyframes shineLight {
-  0%   { left: -150%; }
-  50%  { left: 150%; }
-  100% { left: 150%; }
+  0%   { transform: translate3d(-120%, 0, 0) skewX(-25deg); }
+  50%  { transform: translate3d(120%, 0, 0) skewX(-25deg); }
+  100% { transform: translate3d(120%, 0, 0) skewX(-25deg); }
 }
 
 @keyframes endBlockIntro {
@@ -961,7 +1529,7 @@ body.can-hover .media-tag:hover, body:not(.can-hover) .media-tag:active {
 .end-of-results-subtitle {
   max-width: 320px;
   margin: 0;
-  color: rgba(255, 255, 255, 0.45);
+  color: rgba(255, 255, 255, 0.72);
   font-size: 0.88rem;
   letter-spacing: 0.5px;
   line-height: 1.5;
@@ -995,24 +1563,16 @@ body.can-hover .media-tag:hover, body:not(.can-hover) .media-tag:active {
   backdrop-filter: blur(var(--card-bg-blur, 14px));
   -webkit-backdrop-filter: blur(var(--card-bg-blur, 14px));
   box-shadow: 0 12px 30px rgba(0, 0, 0, 0.4);
-  /* Открытие/закрытие: .is-opening / .is-closing (см. инфо-блок выше) */
   transition: background var(--card-transition-speed, 300ms) var(--ease),
               border-color var(--card-transition-speed, 300ms) var(--ease),
               border-radius var(--card-transition-speed, 300ms) var(--ease),
-              margin-bottom var(--card-transition-speed, 300ms) var(--ease),
               box-shadow var(--card-transition-speed, 300ms) var(--ease);
 }
 
+/* Стили .media-source-block внутри .media-details-drawer описаны выше рядом с панелью деталей */
+
 .media-source-block[hidden] {
   display: none !important;
-}
-
-.media-source-block.is-closing {
-  transition: height var(--card-transition-speed, 300ms) var(--ease),
-              margin var(--card-transition-speed, 300ms) var(--ease),
-              padding var(--card-transition-speed, 300ms) var(--ease),
-              opacity var(--card-transition-speed, 300ms) var(--ease);
-  pointer-events: none;
 }
 
 .r34-source-header {
@@ -1057,39 +1617,23 @@ body.can-hover .media-tag:hover, body:not(.can-hover) .media-tag:active {
 .r34-source-plain-text-wrapper {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 14px 16px;
-  background: rgba(255, 255, 255, 0.02);
-  border: 1px solid rgba(255, 255, 255, 0.06);
-  border-radius: 16px;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03), 0 4px 15px rgba(0, 0, 0, 0.15);
-  transition: border-color var(--dur) var(--ease), background-color var(--dur) var(--ease);
-}
-
-body.can-hover .r34-source-plain-text-wrapper:hover, body:not(.can-hover) .r34-source-plain-text-wrapper:active {
-  background: rgba(255, 255, 255, 0.03);
-  border-color: rgba(255, 255, 255, 0.12);
-}
-
-
-
-.r34-source-plain-text-container {
-  display: flex;
-  align-items: center;
-  padding: 10px 14px;
-  background: rgba(0, 0, 0, 0.22);
-  border: 1px solid rgba(255, 255, 255, 0.04);
-  border-radius: 10px;
-  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.4);
+  justify-content: center;
+  min-height: 44px;
+  box-sizing: border-box;
+  padding: 2px 4px;
+  background: transparent;
+  border: none;
+  box-shadow: none;
 }
 
 .r34-source-plain-text {
   color: var(--light, #e2e8f0);
-  font-size: 0.92rem;
-  font-family: 'JetBrains Mono', 'Fira Code', 'Consolas', monospace;
-  line-height: 1.5;
-  word-break: break-all;
-  letter-spacing: -0.2px;
+  font-size: 0.88rem;
+  font-family: var(--site-font);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  user-select: text;
 }
 
 /* Кнопка-ссылка на источник */
@@ -1119,7 +1663,7 @@ body.can-hover .r34-source-plain-text-wrapper:hover, body:not(.can-hover) .r34-s
   cursor: pointer;
   overflow: hidden;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-  transition: all var(--card-transition-speed, 300ms) var(--ease);
+  transition: background-color var(--card-transition-speed, 300ms) var(--ease), border-color var(--card-transition-speed, 300ms) var(--ease), color var(--card-transition-speed, 300ms) var(--ease), transform var(--card-transition-speed, 300ms) var(--ease), box-shadow var(--card-transition-speed, 300ms) var(--ease);
 }
 
 /* Spotlight, следящий за курсором */
@@ -1195,7 +1739,7 @@ body.can-hover .r34-source-link-btn:hover svg.link-icon, body:not(.can-hover) .r
   letter-spacing: 0.5px;
   text-transform: lowercase;
   box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.4);
-  transition: all var(--card-transition-speed, 300ms) var(--ease);
+  transition: background-color var(--card-transition-speed, 300ms) var(--ease), border-color var(--card-transition-speed, 300ms) var(--ease), color var(--card-transition-speed, 300ms) var(--ease), box-shadow var(--card-transition-speed, 300ms) var(--ease);
 }
 
 body.can-hover .r34-source-link-btn:hover .r34-domain-badge, body:not(.can-hover) .r34-source-link-btn:active .r34-domain-badge {
@@ -1227,14 +1771,14 @@ body.can-hover .r34-source-link-btn:hover .r34-link-arrow, body:not(.can-hover) 
 .profile-fav-desc { color: rgba(255,255,255,0.65); max-width: 600px; margin-bottom: 24px; font-size: 1rem; line-height: 1.5; }
 .profile-fav-count { color: rgba(255,255,255,0.5); max-width: 600px; margin-bottom: 16px; font-size: 0.9rem; font-weight: 600; }
 
-.gallery-empty-msg { color: rgba(255,255,255,0.4); padding: 40px; font-size: 1.1rem; }
+.gallery-empty-msg { grid-column: 1 / -1; text-align: center; max-width: 600px; margin: 0 auto; color: rgba(255,255,255,0.72); padding: 40px 24px; font-size: 1.05rem; line-height: 1.55; }
 .gallery-empty-msg svg { display: inline-block; vertical-align: middle; filter: drop-shadow(0 0 4px var(--accent-glow)); }
-.gallery-error-msg { color: var(--error, #ff4b4b); padding: 20px; }
-.gallery-loading-msg { color: rgba(255,255,255,0.5); padding: 40px; font-size: 1.1rem; }
+.gallery-error-msg { grid-column: 1 / -1; text-align: center; max-width: 600px; margin: 0 auto; color: var(--error, #ff4b4b); padding: 24px; }
+.gallery-loading-msg { grid-column: 1 / -1; text-align: center; max-width: 600px; margin: 0 auto; color: rgba(255,255,255,0.68); padding: 40px 24px; font-size: 1.05rem; }
 
 /* Media Meta Badges */
-.media-id-badge { opacity: 0.8; font-weight: normal; font-size: 0.85em; color: var(--accent, #a78bfa); background: rgba(var(--accent-rgb, 167, 139, 250), 0.12); padding: 2px 6px; border-radius: var(--radius-xs); border: 1px solid rgba(var(--accent-rgb, 167, 139, 250), 0.2); white-space: nowrap; cursor: pointer; transition: all var(--transition-speed, 0.2s) var(--ease); }
-.media-id-badge:hover { opacity: 1; filter: brightness(1.2); }
+.media-id-badge { opacity: 0.8; font-weight: normal; font-size: 0.85em; color: var(--accent, #a78bfa); background: rgba(var(--accent-rgb, 167, 139, 250), 0.12); padding: 2px 6px; border-radius: var(--radius-xs); border: 1px solid rgba(var(--accent-rgb, 167, 139, 250), 0.2); white-space: nowrap; cursor: pointer; transition: opacity var(--transition-speed, 0.2s) var(--ease), filter var(--transition-speed, 0.2s) var(--ease); }
+body.can-hover .media-id-badge:hover, body:not(.can-hover) .media-id-badge:active { opacity: 1; filter: brightness(1.2); }
 .media-date-badge { opacity: 0.8; font-weight: normal; font-size: 0.85em; color: #38bdf8; background: rgba(56, 189, 248, 0.1); padding: 2px 6px; border-radius: var(--radius-xs); border: 1px solid rgba(56, 189, 248, 0.2); white-space: nowrap; display: inline-flex; align-items: center; gap: 4px; }
 
 /* ============================================================
@@ -1245,23 +1789,17 @@ body.can-hover .r34-source-link-btn:hover .r34-link-arrow, body:not(.can-hover) 
    наличии IntersectionObserver, иначе карточки просто видимы.
    ============================================================ */
 @keyframes cardReveal {
-  0%   { opacity: 0; transform: translateY(22px) scale(0.98); }
-  60%  { opacity: 1; transform: translateY(-3px) scale(1.004); }
+  0%   { opacity: 0; transform: translateY(12px) scale(0.99); }
   100% { opacity: 1; transform: translateY(0) scale(1); }
 }
 
-/* Скрыта ТОЛЬКО пока не revealed: :not() гарантирует, что после
-   появления hover-трансформации снова работают (специфичность
-   не перекрывает их, т.к. селектор перестаёт совпадать). */
 .media-container.card-reveal:not(.card-revealed) {
   opacity: 0;
-  transform: translateY(22px) scale(0.98);
+  transform: translateY(12px) scale(0.99);
 }
 
-/* backwards — во время задержки (стаггера) держит первый кадр (скрыто),
-   после завершения откат к базовым стилям (видимость + рабочий hover). */
 .media-container.card-revealed {
-  animation: cardReveal 0.6s var(--ease) var(--reveal-delay, 0ms) backwards;
+  animation: cardReveal 0.28s var(--ease) var(--reveal-delay, 0ms) backwards;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1358,7 +1896,7 @@ body.can-hover .r34-source-link-btn:hover .r34-link-arrow, body:not(.can-hover) 
   cursor: pointer;
   overflow: hidden;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-  transition: all var(--card-transition-speed, 300ms) var(--ease);
+  transition: background-color var(--card-transition-speed, 300ms) var(--ease), border-color var(--card-transition-speed, 300ms) var(--ease), color var(--card-transition-speed, 300ms) var(--ease), transform var(--card-transition-speed, 300ms) var(--ease), box-shadow var(--card-transition-speed, 300ms) var(--ease);
 }
 
 .r34-source-icon-btn svg {
@@ -1397,13 +1935,12 @@ body:not(.can-hover) .r34-source-icon-btn:active svg {
   .r34-source-row > .r34-source-empty-state {
     flex: 1 1 130px;
   }
-  /* Три кнопки на телефоне компактнее: иначе строка со ссылкой и доменом
-     не помещается по ширине. */
+  /* Три кнопки на телефоне: минимум 44x44px под палец */
   .r34-source-icon-btn {
-    width: 36px;
-    min-width: 36px;
+    width: 44px;
+    min-width: 44px;
     height: auto;
-    min-height: 36px;
+    min-height: 44px;
   }
 
   /* Длинная подпись рядом с доменом не помещалась и уезжала на вторую
@@ -1435,4 +1972,455 @@ body:not(.can-hover) .r34-source-icon-btn:active svg {
   .r34-link-arrow {
     margin-left: auto;
   }
+
+  .media-details-drawer .r34-source-link-btn {
+    padding: 9px 10px;
+  }
+
+  .media-details-drawer .r34-source-link-btn .link-icon {
+    display: inline-flex;
+  }
+
+  .media-details-drawer .r34-source-action-label {
+    display: none;
+  }
+
+  .media-details-drawer .r34-domain-badge {
+    margin-left: 0;
+    flex: 0 1 auto;
+  }
+
+  .media-details-drawer .r34-link-arrow {
+    margin-left: auto;
+  }
 }
+
+/* ============================================================
+   ИНСПЕКТОР ПОСТА В МНОГОКОЛОНЧАТОМ РЕЖИМЕ
+   На ПК (≥ 769px): неблокирующая боковая панель справа — клик по любой
+   другой карточке сразу переключает инспектор на неё без закрытия.
+   На телефоне (≤ 768px): bottom-sheet со шторкой и жестом смахивания.
+   ============================================================ */
+.r34-grid-inspector-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 9600;
+  background: rgba(4, 5, 10, 0.62);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.26s var(--ease);
+}
+
+.r34-grid-inspector-backdrop[hidden] {
+  display: none !important;
+}
+
+@media (hover: none), (pointer: coarse), (max-width: 768px) {
+  .r34-grid-inspector-backdrop.visible {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
+.r34-grid-inspector {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: auto;
+  z-index: 9700;
+  width: min(100vw, 420px);
+  max-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: linear-gradient(180deg, rgba(16, 18, 30, 0.96) 0%, rgba(10, 12, 20, 0.98) 100%);
+  backdrop-filter: blur(26px) saturate(1.25);
+  -webkit-backdrop-filter: blur(26px) saturate(1.25);
+  border-left: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: -18px 0 50px rgba(0, 0, 0, 0.65);
+  transform: translate3d(100%, 0, 0);
+  transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: transform;
+  touch-action: pan-y;
+}
+
+.r34-grid-inspector[hidden] {
+  display: none !important;
+}
+
+.r34-grid-inspector.is-open {
+  transform: translate3d(0, 0, 0);
+}
+
+.r34-grid-inspector-handle {
+  display: none;
+  justify-content: center;
+  align-items: center;
+  padding: 10px 0 4px;
+  flex-shrink: 0;
+  cursor: grab;
+  touch-action: none;
+}
+
+.r34-grid-inspector-handle::before {
+  content: '';
+  width: 40px;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.28);
+}
+
+.r34-grid-inspector-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 18px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.025);
+  flex-shrink: 0;
+}
+
+.r34-inspector-preview {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  flex: 1;
+}
+
+.r34-inspector-thumb-btn {
+  position: relative;
+  flex-shrink: 0;
+  width: 50px;
+  height: 50px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 12px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.05);
+  cursor: pointer;
+  transition: border-color var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease);
+}
+
+body.can-hover .r34-inspector-thumb-btn:hover {
+  border-color: var(--accent, #ff3b6b);
+  transform: scale(1.04);
+}
+
+.r34-inspector-thumb-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.r34-inspector-thumb-badge {
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.78);
+  color: #fff;
+  font-size: 0.56rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  line-height: 1.2;
+}
+
+.r34-inspector-title-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.r34-inspector-kicker {
+  font-size: 0.96rem;
+  font-weight: 700;
+  color: #fff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.r34-inspector-submeta {
+  font-size: 0.78rem;
+  color: rgba(255, 255, 255, 0.58);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.r34-inspector-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.r34-inspector-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: rgba(255, 255, 255, 0.86);
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease);
+}
+
+body.can-hover .r34-inspector-icon-btn:hover,
+body:not(.can-hover) .r34-inspector-icon-btn:active {
+  background: rgba(var(--accent-rgb, 255, 59, 107), 0.18);
+  border-color: var(--accent, #ff3b6b);
+  color: #fff;
+}
+
+.r34-inspector-icon-btn:active {
+  transform: scale(0.94);
+}
+
+.r34-grid-inspector-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: 16px 18px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* Внутри инспектора .media-extra-info растворяется в flex-контейнере тела,
+   не теряя своих DOM-ссылок и обработчиков событий (если вернуться в 1 колонку) */
+.r34-grid-inspector-body .media-extra-info:not([hidden]) {
+  display: contents !important;
+}
+
+.r34-grid-inspector-body .media-meta {
+  order: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+
+.r34-grid-inspector-body .media-dimensions {
+  gap: 6px !important;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.7);
+  min-width: 0;
+}
+
+.r34-grid-inspector-body .media-dimensions > span:first-child {
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  font-variant-numeric: tabular-nums;
+}
+
+.r34-grid-inspector-body .media-id-badge,
+.r34-grid-inspector-body .media-date-badge {
+  font-size: 0.74rem !important;
+  padding: 4px 8px !important;
+  border-radius: 8px !important;
+}
+
+.r34-grid-inspector-body .media-source-block {
+  order: 2;
+  display: block !important;
+  width: 100%;
+  max-width: none;
+  margin: 0 !important;
+  padding: 14px !important;
+  border-radius: 16px !important;
+  background: rgba(255, 255, 255, 0.035) !important;
+  border: 1px solid rgba(255, 255, 255, 0.09) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+.r34-grid-inspector-body .r34-source-header {
+  font-size: 0.69rem !important;
+  margin-top: 0 !important;
+  margin-bottom: 10px !important;
+  color: rgba(255, 255, 255, 0.5) !important;
+}
+
+.r34-grid-inspector-body .r34-source-row {
+  gap: 8px;
+}
+
+.r34-grid-inspector-body .r34-source-link-btn {
+  flex-wrap: nowrap;
+  gap: 8px;
+  padding: 10px 12px;
+  min-height: 44px;
+  box-sizing: border-box;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05);
+  border-color: rgba(255, 255, 255, 0.1);
+  font-size: 0.82rem;
+}
+
+.r34-grid-inspector-body .r34-source-action-label {
+  display: none;
+}
+
+.r34-grid-inspector-body .r34-domain-badge {
+  margin-left: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.74rem;
+  padding: 3px 9px;
+}
+
+.r34-grid-inspector-body .r34-link-arrow {
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.r34-grid-inspector-body .r34-source-icon-btn {
+  width: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05);
+  border-color: rgba(255, 255, 255, 0.1);
+}
+
+.r34-grid-inspector-body .r34-source-empty-state {
+  min-height: 44px;
+  box-sizing: border-box;
+  border-radius: 12px;
+  padding: 8px 12px;
+  font-size: 0.82rem;
+}
+
+.r34-grid-inspector-body .r34-source-plain-text {
+  font-size: 0.82rem;
+}
+
+.r34-grid-inspector-body .media-authors-group {
+  order: 3;
+}
+
+.r34-grid-inspector-body .media-characters-group {
+  order: 4;
+}
+
+.r34-grid-inspector-body .media-tags-group {
+  order: 5;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px 14px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+
+.r34-grid-inspector-body .media-group-empty {
+  display: none !important;
+}
+
+.r34-grid-inspector-body .media-authors-group,
+.r34-grid-inspector-body .media-characters-group {
+  padding: 12px 14px !important;
+  margin: 0 !important;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.r34-grid-inspector-body .media-authors-group > div:first-child,
+.r34-grid-inspector-body .media-characters-group > div:first-child {
+  font-size: 0.7rem !important;
+  font-weight: 700 !important;
+  text-transform: uppercase;
+  letter-spacing: 0.09em;
+  margin-bottom: 8px !important;
+}
+
+.r34-grid-inspector-body .media-authors-group .media-tag {
+  background: rgba(45, 212, 191, 0.1);
+  border-color: rgba(45, 212, 191, 0.25);
+  color: #99f6e4;
+}
+
+.r34-grid-inspector-body .media-characters-group .media-tag {
+  background: rgba(var(--accent-rgb, 167, 139, 250), 0.12);
+  border-color: rgba(var(--accent-rgb, 167, 139, 250), 0.28);
+  color: #f3e8ff;
+}
+
+.r34-grid-inspector-body .media-tags-title {
+  font-size: 0.7rem !important;
+  font-weight: 700 !important;
+  text-transform: uppercase;
+  letter-spacing: 0.09em;
+  color: rgba(255, 255, 255, 0.56) !important;
+  margin: 0 !important;
+  padding: 0;
+}
+
+.r34-grid-inspector-body .media-tags-list {
+  gap: 6px;
+  margin-top: 0;
+}
+
+.r34-grid-inspector-body .media-tag {
+  font-size: var(--tag-font-size, 0.78rem);
+  padding: 6px 11px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.055);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  color: rgba(255, 255, 255, 0.86);
+}
+
+.r34-grid-inspector-body .media-tag.active-tag {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.r34-grid-inspector-body .media-tags-toggle-btn {
+  width: 100%;
+  border-radius: 12px;
+  min-height: 44px;
+  margin-top: 2px;
+}
+
+body.r34-low-power-mode .r34-grid-inspector,
+body.r34-low-power-mode .r34-grid-inspector-backdrop {
+  transition: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .r34-grid-inspector,
+  .r34-grid-inspector-backdrop {
+    transition: none !important;
+  }
+}
+

@@ -43,6 +43,7 @@
   height: 46px;              /* без высоты кружок выходил овальным: 46×48 */
   border-radius: 50%;
 }
+.r34-dev-panel.is-collapsed .r34-dev-tabs,
 .r34-dev-panel.is-collapsed .r34-dev-body,
 .r34-dev-panel.is-collapsed .r34-dev-tools,
 .r34-dev-panel.is-collapsed .r34-dev-subtitle {
@@ -66,6 +67,22 @@
 .r34-dev-panel.is-collapsed .r34-dev-title {
   font-size: 10px;
   letter-spacing: 0.5px;
+}
+
+/* Автоматическое приглушение поверх открытых модальных окон */
+.r34-dev-panel.is-modal-muted.is-collapsed {
+  left: auto !important;
+  top: auto !important;
+  right: 12px !important;
+  bottom: 12px !important;
+  opacity: 0.44;
+  border-color: rgba(255, 255, 255, 0.16);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+.r34-dev-panel.is-modal-muted.is-collapsed:hover,
+.r34-dev-panel.is-modal-muted.is-collapsed:active {
+  opacity: 0.96;
 }
 
 /* ── Заголовок ── */
@@ -147,13 +164,19 @@
   padding: 6px 9px 8px;
   overflow-y: auto;
   overscroll-behavior: contain;
-  scrollbar-width: thin;
+}
+@supports not selector(::-webkit-scrollbar) {
+  .r34-dev-body {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar-thumb-color, rgba(255, 255, 255, 0.18)) transparent;
+  }
 }
 .r34-dev-body::-webkit-scrollbar {
-  width: 6px;
+  width: min(var(--scrollbar-width, 8px), 6px);
+  height: min(var(--scrollbar-width, 8px), 6px);
 }
 .r34-dev-body::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.18);
+  background: var(--scrollbar-thumb-color, rgba(255, 255, 255, 0.18));
   border-radius: 3px;
 }
 
@@ -222,16 +245,31 @@
   color: var(--text-muted, rgba(244, 246, 251, 0.45));
 }
 
+/* ── Вкладки для мобильного вида (на ПК скрыты) ── */
+.r34-dev-tabs {
+  display: none;
+}
+
 /* ── Кнопки действий ── */
 .r34-dev-tools {
-  /* Сетка 2×2, а не flex-wrap: при переносе четвёртая кнопка уезжала
-     отдельной строкой во всю ширину и выглядела как главная. */
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
   padding: 6px 9px 8px;
   border-top: 1px solid rgba(255, 255, 255, 0.08);
   background: rgba(255, 255, 255, 0.02);
+}
+
+.r34-dev-tools-secondary {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+}
+
+.r34-dev-tools-divider {
+  height: 1px;
+  background: rgba(255, 255, 255, 0.1);
+  margin: 1px 0;
 }
 
 .r34-dev-action {
@@ -254,11 +292,11 @@
   transform: scale(0.97);
 }
 .r34-dev-action--primary {
+  background: rgba(var(--accent-rgb, 255, 59, 107), 0.14);
   border-color: rgba(var(--accent-rgb, 255, 59, 107), 0.5);
-  color: var(--accent-alt, #ff5e8c);
-  /* Пятая кнопка не должна висеть в половинке строки: перезагрузка
-     занимает всю ширину и остаётся главным действием. */
-  grid-column: 1 / -1;
+  color: #fff;
+  font-weight: 700;
+  padding: 6px 8px;
 }
 
 /* Результат самопроверки — те же строки, что и метрики, но с ✓/✕. */
@@ -290,27 +328,82 @@
   .r34-dev-panel {
     left: 8px;
     right: 8px;
-    bottom: 8px;
+    bottom: calc(64px + env(safe-area-inset-bottom, 0px));
     width: auto;
     max-height: 46vh;
     border-radius: 14px 14px 12px 12px;
   }
 
   /* Свёрнутая панель на телефоне — круглая кнопка слева внизу,
-     над нижней навигацией, но не поверх неё. */
+     над нижней навигацией, с учётом нижнего выреза iOS. */
   .r34-dev-panel.is-collapsed {
     width: 44px;
     height: 44px;
     left: 8px;
     right: auto;
-    bottom: 78px;
+    bottom: calc(74px + env(safe-area-inset-bottom, 0px));
+  }
+  .r34-dev-panel.is-modal-muted.is-collapsed {
+    left: auto !important;
+    right: 12px !important;
+    bottom: calc(14px + env(safe-area-inset-bottom, 0px)) !important;
   }
   .r34-dev-panel.is-collapsed .r34-dev-head {
     height: 44px;
   }
 
   .r34-dev-head {
-    padding: 9px 10px;
+    padding: 8px 10px;
+  }
+  .r34-dev-tabs {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px;
+    padding: 6px 10px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    background: rgba(255, 255, 255, 0.02);
+  }
+  .r34-dev-tab {
+    appearance: none;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    background: rgba(255, 255, 255, 0.04);
+    color: rgba(244, 246, 251, 0.72);
+    border-radius: 7px;
+    min-height: 42px;
+    padding: 6px 6px;
+    font: inherit;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .r34-dev-tab.is-active {
+    background: rgba(var(--accent-rgb, 255, 59, 107), 0.18);
+    border-color: rgba(var(--accent-rgb, 255, 59, 107), 0.55);
+    color: #fff;
+  }
+  .r34-dev-panel[data-dev-active-tab="metrics"] .r34-dev-group[data-dev-group]:not([data-dev-group="metrics"]),
+  .r34-dev-panel[data-dev-active-tab="metrics"] .r34-dev-selftest[data-dev-group] {
+    display: none !important;
+  }
+  .r34-dev-panel[data-dev-active-tab="network"] .r34-dev-group[data-dev-group]:not([data-dev-group="network"]),
+  .r34-dev-panel[data-dev-active-tab="network"] .r34-dev-selftest[data-dev-group] {
+    display: none !important;
+  }
+  .r34-dev-panel[data-dev-active-tab="logs"] .r34-dev-group[data-dev-group]:not([data-dev-group="logs"]) {
+    display: none !important;
+  }
+  .r34-dev-panel[data-dev-active-tab="logs"] .r34-dev-group[data-dev-group="logs"] {
+    margin-top: 0;
+    padding-top: 0;
+    border-top: none;
+  }
+  .r34-dev-panel[data-dev-active-tab="network"] .r34-dev-group[data-dev-group="network"]:first-of-type {
+    margin-top: 0;
+    padding-top: 0;
+    border-top: none;
   }
   .r34-dev-body {
     padding: 8px 10px 10px;
@@ -319,14 +412,25 @@
     padding: 8px 10px 10px;
   }
   .r34-dev-action {
+    min-height: 40px;
     padding: 7px 6px;
     font-size: 11px;
   }
-  /* Крупнее цели: пальцем в 10px кнопку не попасть. */
+  .r34-dev-action--primary {
+    min-height: 44px;
+    padding: 9px 12px;
+  }
+  /* Крупнее цели: пальцем в 10px кнопку не попасть (визуально 34px, зона 44px). */
   .r34-dev-btn {
-    width: 26px;
-    height: 26px;
-    font-size: 13px;
+    position: relative;
+    width: 34px;
+    height: 34px;
+    font-size: 14px;
+  }
+  .r34-dev-btn::after {
+    content: '';
+    position: absolute;
+    inset: -5px;
   }
 }
 

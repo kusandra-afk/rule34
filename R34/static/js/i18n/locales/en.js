@@ -5,9 +5,9 @@
  * i18n layer translates text nodes and selected attributes at runtime.
  */
 
-import { EXTRA } from './en-recovered.js';
-import { UI } from './en-ui.js';
-import { DYNAMIC } from './en-dynamic.js';
+import { EXTRA } from './en-recovered.js?v=1.0.4';
+import { UI } from './en-ui.js?v=1.0.4';
+import { DYNAMIC } from './en-dynamic.js?v=1.0.4';
 
 const PART1 = [
     ["${c * r} деталей (${c}x${r})", "${c * r} pieces (${c}x${r})"],
@@ -69,6 +69,7 @@ const PART1 = [
     ["-10 сек", "-10 sec"],
     ["1 результат", "1 result"],
     ["10с", "10s"], ["15с", "15s"], ["2с", "2s"], ["30с", "30s"],
+    ["1м", "1m"], ["2м", "2m"], ["5м", "5m"],
     ["1м (60с)", "1m (60s)"], ["2м (120с)", "2m (120s)"], ["5м (300с)", "5m (300s)"],
     ["API устал", "API is tired"],
     ["ID не найден!", "ID not found!"],
@@ -151,7 +152,7 @@ const PART1 = [
     ["Комната защищена паролем — введите его.", "This room is password protected — enter it."],
     ["Комната не найдена или недоступна.", "Room not found or unavailable."],
     ["Лимит постов за запрос", "Posts per request"], ["Лучшее время", "Best time"],
-    ["Медиа слишком высокое!", "Media is too tall!"], ["Мини-игра", "Mini game"],
+    ["Медиа слишком высокое!", "Media is too tall!"], ["Метрики", "Metrics"], ["Мини-игра", "Mini game"],
     ["Минимальное число секунд:", "Minimum duration (seconds):"], ["Мобильная навигация", "Mobile navigation"],
     ["Мультиплеер", "Multiplayer"], ["Наверх", "Back to top"], ["Найти", "Search"],
     ["Настольный пазл", "Jigsaw puzzle"], ["Настройки", "Settings"],
@@ -192,14 +193,17 @@ const PART1 = [
     ["Режим для слабых устройств", "Low-end device mode"], ["Режим разработчика", "Developer mode"],
     ["Результаты гонки", "Race results"], ["Рекорд", "Record"], ["Решено пазлов:", "Puzzles solved:"],
     ["Рядом с экраном", "Near the viewport"], ["Сбросить все настройки", "Reset all settings"],
-    ["Сбросить настройки", "Reset settings"], ["Свернуть", "Collapse"], ["Светлая тема", "Light theme"],
+    ["Сбросить настройки", "Reset settings"], ["Сбросить оформление", "Reset appearance"],
+    ["Сбросить стили", "Reset styles"], ["Сбросить параметры API", "Reset API settings"],
+    ["Сбросить настройки API", "Reset API settings"], ["Сбросить API", "Reset API"],
+    ["Свернуть", "Collapse"], ["Светлая тема", "Light theme"],
     ["Свой логотип (Заголовок)", "Custom logo (title)"], ["Свой фон (CSS)", "Custom background (CSS)"],
     ["Сетка & Карточки", "Grid & cards"], ["Синхронизация через Turso", "Turso sync"],
     ["Скопировано!", "Copied!"], ["Скопировать как CSS", "Copy as CSS"], ["Сортировка медиа", "Media sorting"],
     ["Сплошной темный", "Solid dark"], ["Стандарт (Розовый)", "Default (Pink)"],
     ["Стандартное поведение", "Default behavior"], ["Стилизация и эффекты карточек", "Card styling and effects"],
     ["Стиль шапки поиска", "Search header style"], ["Стоп скролл", "Stop scrolling"],
-    ["Только GIF", "GIF only"], ["Точно удалить?", "Really delete?"], ["Удалить", "Delete"],
+    ["Тесты/Лог", "Tests/Log"], ["Только GIF", "GIF only"], ["Точно удалить?", "Really delete?"], ["Удалить", "Delete"],
     ["Укажите URL и Token", "Enter the URL and token"], ["Успешный ответ от Turso!", "Turso responded successfully!"],
     ["Фильтр мин. длительности видео", "Minimum video duration filter"],
     ["Фон интерфейса", "Interface background"], ["Фон модальных окон", "Modal window background"],
@@ -349,6 +353,7 @@ const PART13 = [
     ["Источник", "Source"],
     ["Нажмите на поиск", "Tap search"],
     ["для загрузки медиа", "to load media"],
+    ["Показать все теги", "Show all tags"],
 ];
 
 export const EN = Object.fromEntries(

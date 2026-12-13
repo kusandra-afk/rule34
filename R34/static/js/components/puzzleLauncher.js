@@ -3,12 +3,11 @@ import { lockPageScroll, releasePageScroll } from '../backgroundPause.js';
  * Puzzle Game Launcher & Menu Component
  */
 
-import { PuzzleGame } from './puzzleGame.js?v=2.5.10';
-import { PuzzleOnlineManager } from './puzzleOnline.js?v=2.5.6';
+import { PuzzleGame } from './puzzleGame.js?v=2.5.17';
+import { PuzzleOnlineManager } from './puzzleOnline.js?v=2.5.8';
 import { loadResume, clearResume } from '../puzzle/resume.js';
 import { icon } from '../icons.js';
 import { getSavedExcludedTags } from '../init/initServerSync.js';
-import { openGameChoiceModal } from '../modals/gameChoiceModal.js';
 
 export function startPuzzleGame() {
     // Check if video tag is in active tags before starting puzzle
@@ -299,79 +298,92 @@ export function startPuzzleGame() {
 
         const menuModal = document.createElement('div');
         menuModal.id = 'puzzle-mode-menu-modal';
-        menuModal.className = 'game-overlay open pz-overlay';
+        menuModal.className = 'game-overlay open pz-overlay pz-overlay--shell';
         menuModal.setAttribute('role', 'dialog');
         menuModal.setAttribute('aria-modal', 'true');
-        menuModal.setAttribute('aria-label', 'Puzzle menu');
-
-        menuModal.innerHTML = `
-            <div class="game-header game-header--pz-sm">
-                <button class="pz-back" id="pzMenuBackBtn" title="Назад к выбору игр">
-                    ${icon('arrowLeft', { size: 18 })}
-                </button>
-                <div class="game-title-group">
-                    <div class="game-logo-icon game-logo-icon-puzzle">${icon('puzzle', { size: 20 })}</div>
-                    <h2 class="game-app-title">Пазлы</h2>
-                </div>
-                <button class="game-close-btn" id="pzMenuCloseBtn" title="Закрыть">${icon('x', { size: 18 })}</button>
-            </div>
-        `;
+        menuModal.setAttribute('aria-labelledby', 'pzMenuModalTitle');
 
         const card = document.createElement('div');
-        card.className = 'game-card pz-menu-card';
+        card.className = 'game-card pz-modal-shell pz-shell--menu';
 
-        // Раньше это был один заголовок и две почти одинаковые плашки: сходу
-        // нельзя было понять, чем онлайн отличается от одиночной игры, кроме
-        // жёлтой нашлёпки «Бета». Теперь у каждого режима есть короткое
-        // пояснение, что внутри, и подписанное действие внизу карточки.
         card.innerHTML = `
-            <div class="pz-hero">
-                <span class="game-hero-badge game-badge-gradient-primary">Интерактивная мини-игра</span>
-                <h1 class="game-menu-title pz-hero-title">Соберите картинку из элементов</h1>
-                <p class="pz-hero-desc">Пазл собирается из картинки, выбранной в галерее. Играйте сами или позовите друзей в общую комнату.</p>
-            </div>
-
-            <div class="pz-modes">
-                <button type="button" class="pz-mode pz-mode--solo" id="pzStartSoloBtn">
-                    <div class="pz-mode-head">
-                        <span class="pz-mode-icon">${icon('gamepad', { size: 22 })}</span>
-                        <span class="pz-mode-titles">
-                            <span class="pz-mode-title">Одиночный режим</span>
-                            <span class="pz-mode-sub">Без сети и таймера</span>
-                        </span>
+            <div class="pz-modal-header">
+                <div class="pz-modal-header-main">
+                    <button type="button" class="pz-icon-btn" id="pzMenuBackBtn" title="Назад к выбору игр" aria-label="Назад к выбору игр">
+                        ${icon('arrowLeft', { size: 18 })}
+                    </button>
+                    <div class="pz-hero-badge" aria-hidden="true">
+                        ${icon('puzzle', { size: 22 })}
                     </div>
-                    <p class="pz-mode-desc">Собирайте пазлы в своём темпе из любого выбранного арта в галерее.</p>
-                    <div class="pz-mode-meta">
-                        <span class="pz-mode-chip">Решено пазлов: <span id="pzSolvedCountValue">${solvedCount}</span></span>
+                    <div class="pz-title-group">
+                        <h2 id="pzMenuModalTitle" class="pz-modal-title">Пазлы</h2>
+                        <p class="pz-modal-subtitle">Соберите картинку из элементов</p>
                     </div>
-                    <span class="pz-mode-cta">
-                        <span>Играть</span>
-                        ${icon('arrowRight', { size: 16 })}
-                    </span>
-                </button>
-
-                <button type="button" class="pz-mode pz-mode--online" id="pzStartMultiplayerBtn">
-                    <div class="pz-mode-head">
-                        <span class="pz-mode-icon">${icon('users', { size: 22 })}</span>
-                        <span class="pz-mode-titles">
-                            <span class="pz-mode-title">Онлайн режим</span>
-                            <span class="pz-mode-sub">С друзьями</span>
-                        </span>
-                        <span class="pz-mode-badge">Бета</span>
-                    </div>
-                    <p class="pz-mode-desc">Создайте комнату и соревнуйтесь в скорости или собирайте один пазл вместе.</p>
-                    <div class="pz-mode-meta">
-                        <span class="pz-mode-chip">До 8 игроков</span>
-                        <span class="pz-mode-chip">Вход по коду</span>
-                    </div>
-                    <span class="pz-mode-cta">
-                        <span>Создать комнату</span>
-                        ${icon('arrowRight', { size: 16 })}
-                    </span>
+                </div>
+                <button type="button" class="pz-close-btn" id="pzMenuCloseBtn" title="Закрыть" aria-label="Закрыть">
+                    ${icon('x', { size: 18 })}
                 </button>
             </div>
 
-            <div id="pzKeyWarningTag" class="game-warning-tag">Нужен ключ Metered — он вводится в меню игр</div>
+            <div class="pz-modal-body custom-scroll">
+                <section class="pz-section" id="pzModesSection">
+                    <p class="pz-section-title">Выберите режим</p>
+                    <div class="pz-modes">
+                        <button type="button" class="pz-mode pz-mode--solo" id="pzStartSoloBtn">
+                            <div class="pz-mode-head">
+                                <span class="pz-mode-icon">${icon('gamepad', { size: 22 })}</span>
+                                <span class="pz-mode-titles">
+                                    <span class="pz-mode-head-line">
+                                        <span class="pz-mode-title">Одиночный режим</span>
+                                    </span>
+                                    <span class="pz-mode-sub">Без сети и таймера</span>
+                                </span>
+                            </div>
+                            <p class="pz-mode-desc">Собирайте пазлы в своём темпе из любого выбранного арта в галерее.</p>
+                            <div class="pz-mode-foot">
+                                <div class="pz-mode-meta">
+                                    <span class="pz-mode-chip">Решено пазлов: <span id="pzSolvedCountValue">${solvedCount}</span></span>
+                                </div>
+                                <span class="pz-mode-cta">
+                                    <span class="pz-mode-cta-label">Играть</span>
+                                    ${icon('chevronRight', { size: 16 })}
+                                </span>
+                            </div>
+                        </button>
+
+                        <button type="button" class="pz-mode pz-mode--online" id="pzStartMultiplayerBtn">
+                            <div class="pz-mode-head">
+                                <span class="pz-mode-icon">${icon('users', { size: 22 })}</span>
+                                <span class="pz-mode-titles">
+                                    <span class="pz-mode-head-line">
+                                        <span class="pz-mode-title">Онлайн режим</span>
+                                        <span class="pz-mode-badge">Бета</span>
+                                    </span>
+                                    <span class="pz-mode-sub">С друзьями</span>
+                                </span>
+                            </div>
+                            <p class="pz-mode-desc">Создайте комнату и соревнуйтесь в скорости или собирайте один пазл вместе.</p>
+                            <div class="pz-mode-foot">
+                                <div class="pz-mode-meta">
+                                    <span class="pz-mode-chip">До 8 игроков</span>
+                                    <span class="pz-mode-chip">Вход по коду</span>
+                                </div>
+                                <span class="pz-mode-cta">
+                                    <span class="pz-mode-cta-label">Создать комнату</span>
+                                    ${icon('chevronRight', { size: 16 })}
+                                </span>
+                            </div>
+                        </button>
+                    </div>
+                </section>
+
+                <p class="pz-intro-note">Пазл собирается из картинки, выбранной в галерее. Играйте сами или позовите друзей в общую комнату.</p>
+
+                <div id="pzKeyWarningTag" class="pz-warning-box">
+                    <span class="pz-warning-icon" aria-hidden="true">${icon('key', { size: 15 })}</span>
+                    <span>Нужен ключ Metered — он вводится в меню игр</span>
+                </div>
+            </div>
         `;
 
         menuModal.appendChild(card);
@@ -385,20 +397,23 @@ export function startPuzzleGame() {
             const placed = total > 0
                 ? resumeSnapshot.tiles.filter(tile => Number.isInteger(tile.pos) && tile.pos < total).length
                 : 0;
+            const pct = total > 0 ? Math.min(100, Math.round((placed / total) * 100)) : 0;
             const resumeBar = document.createElement('button');
             resumeBar.type = 'button';
             resumeBar.className = 'pz-resume';
             resumeBar.id = 'pzResumeBtn';
             resumeBar.innerHTML = `
-                <span class="pz-resume-icon">${icon('play', { size: 18 })}</span>
+                <span class="pz-resume-icon" aria-hidden="true">${icon('play', { size: 18 })}</span>
                 <span class="pz-resume-text">
                     <b>Продолжить пазл</b>
                     <small>${placed} из ${total} деталей уже на месте</small>
+                    <span class="pz-resume-progress" aria-hidden="true"><span class="pz-resume-progress-fill" style="width:${pct}%"></span></span>
                 </span>
-                <span class="pz-resume-cta">Продолжить ${icon('arrowRight', { size: 14 })}</span>
+                <span class="pz-resume-cta"><span class="pz-resume-cta-text">Продолжить</span> ${icon('chevronRight', { size: 16 })}</span>
             `;
-            const modesGrid = card.querySelector('.pz-modes');
-            if (modesGrid) card.insertBefore(resumeBar, modesGrid);
+            const bodyEl = card.querySelector('.pz-modal-body');
+            const modesSection = card.querySelector('#pzModesSection');
+            if (bodyEl && modesSection) bodyEl.insertBefore(resumeBar, modesSection);
             resumeBar.onclick = () => {
                 closeMenu();
                 startResumeGame(resumeSnapshot);
@@ -408,15 +423,25 @@ export function startPuzzleGame() {
         // ленту, пока оно открыто.
         lockPageScroll();
 
+        let isClosing = false;
+        const onEscClose = (e) => {
+            if (e.key === 'Escape') {
+                e.preventDefault();
+                closeMenu();
+            }
+        };
+        document.addEventListener('keydown', onEscClose);
 
         const closeMenu = () => {
-            menuModal.style.animation = 'pzFadeOut 0.2s ease-out';
-            card.style.animation = 'pzSlideDown 0.2s cubic-bezier(0.4, 0, 0.2, 1)';
+            if (isClosing) return;
+            isClosing = true;
+            document.removeEventListener('keydown', onEscClose);
+            menuModal.style.animation = 'pzFadeOut 0.18s ease-out forwards';
             if (multiCheckInterval) clearInterval(multiCheckInterval);
             setTimeout(() => {
                 menuModal.remove();
                 releasePageScroll();
-            }, 200);
+            }, 180);
         };
 
         menuModal.querySelector('#pzMenuCloseBtn').onclick = closeMenu;
@@ -424,7 +449,9 @@ export function startPuzzleGame() {
         if (backBtn) {
             backBtn.onclick = () => {
                 closeMenu();
-                openGameChoiceModal(startPuzzleGame);
+                import('../modals/gameChoiceModal.js').then(({ openGameChoiceModal }) => {
+                    openGameChoiceModal(startPuzzleGame);
+                });
             };
         }
         menuModal.onclick = (e) => {
@@ -443,7 +470,7 @@ export function startPuzzleGame() {
 
             const initialEligible = getEligiblePosts();
             if (initialEligible.length === 0) {
-                btn.innerHTML = `<div class="puzzle-loader-spinner puzzle-loader-spinner-light"></div> <span class="puzzle-loader-text">Загрузка галереи...</span>`;
+                btn.innerHTML = `<div class="pz-mode-loading"><div class="puzzle-loader-spinner puzzle-loader-spinner-light"></div> <span class="puzzle-loader-text">Загрузка галереи...</span></div>`;
                 btn.disabled = true;
                 showPuzzleToast("В галерее пусто, автоматически подгружаем картинки для пазла...", 4000);
                 (async () => {
@@ -467,7 +494,7 @@ export function startPuzzleGame() {
                     }
                 })();
             } else {
-                btn.innerHTML = `<div class="puzzle-loader-spinner puzzle-loader-spinner-light"></div> <span class="puzzle-loader-text">Поиск пазла...</span>`;
+                btn.innerHTML = `<div class="pz-mode-loading"><div class="puzzle-loader-spinner puzzle-loader-spinner-light"></div> <span class="puzzle-loader-text">Поиск пазла...</span></div>`;
                 btn.disabled = true;
                 setTimeout(() => {
                     const post = getUnsolvedPost(null);
@@ -488,17 +515,13 @@ export function startPuzzleGame() {
         const updateMultiBtnState = () => {
             const key = localStorage.getItem('gameMeteredKey') || localStorage.getItem('hlMeteredKey');
             if (!key) {
-                multiBtn.style.opacity = '0.5';
-                multiBtn.style.filter = 'grayscale(1)';
-                multiBtn.style.cursor = 'not-allowed';
-                multiBtn.style.pointerEvents = 'none';
+                multiBtn.classList.add('is-disabled');
+                multiBtn.setAttribute('aria-disabled', 'true');
                 multiBtn.title = 'Требуется API Ключ (введите в главном меню выбора игры)';
-                if (warningTag) warningTag.style.display = 'block';
+                if (warningTag) warningTag.style.display = 'flex';
             } else {
-                multiBtn.style.opacity = '1';
-                multiBtn.style.filter = 'none';
-                multiBtn.style.cursor = 'pointer';
-                multiBtn.style.pointerEvents = 'auto';
+                multiBtn.classList.remove('is-disabled');
+                multiBtn.removeAttribute('aria-disabled');
                 multiBtn.title = '';
                 if (warningTag) warningTag.style.display = 'none';
             }
@@ -513,7 +536,7 @@ export function startPuzzleGame() {
         multiBtn.onclick = (e) => {
             const key = localStorage.getItem('gameMeteredKey') || localStorage.getItem('hlMeteredKey');
             if (!key) {
-                alert('Для онлайн-игры необходимо указать API Ключ Metered.ca в главном меню выбора игр.');
+                showPuzzleToast('Для онлайн-игры необходимо указать API Ключ Metered.ca в главном меню выбора игр.', 4000);
                 return;
             }
             
@@ -559,7 +582,7 @@ export function startPuzzleGame() {
 
             const initialEligible = getEligiblePosts();
             if (initialEligible.length === 0) {
-                btn.innerHTML = `<div class="puzzle-loader-spinner" style="width:16px;height:16px;border-width:2px;border-top-color:#000;border-right-color:transparent;border-radius:50%;animation:pzSpin 1s linear infinite;display:inline-block;vertical-align:middle;"></div> <span style="vertical-align:middle;margin-left:8px;color:#000;">Загрузка галереи...</span>`;
+                btn.innerHTML = `<div class="pz-mode-loading"><div class="puzzle-loader-spinner puzzle-loader-spinner-light"></div> <span class="puzzle-loader-text">Загрузка галереи...</span></div>`;
                 btn.disabled = true;
                 showPuzzleToast("В галерее пусто, автоматически подгружаем картинки для пазла...", 4000);
                 (async () => {

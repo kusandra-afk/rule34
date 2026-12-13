@@ -20,7 +20,9 @@ const OVERLAY_SELECTOR = [
     '.puzzle-overlay',
     '.puzzle-completed-modal',
     '.puzzle-stats-modal',
+    '.puzzle-stats-modal-overlay.open',
     '.puzzle-lib-modal-overlay.open',
+    '.puzzle-lightbox-overlay.open',
     '.game-choice-modal-overlay',
     '.instr-modal-overlay',
     '#settings-modal.open'
@@ -58,6 +60,10 @@ function pauseBackgroundMedia() {
 
     document.querySelectorAll('.media-container img[data-is-gif="true"]').forEach(img => {
         if (typeof img.pauseGif !== 'function') return;
+        const isPlaying = (typeof img.isGifPlaying === 'function')
+            ? img.isGifPlaying()
+            : (img.dataset.gifPlaying === 'true' || (typeof img.src === 'string' && /\.gif$/i.test(img.src)));
+        if (!isPlaying) return;
         try {
             img.pauseGif();
             pausedGifs.add(img);

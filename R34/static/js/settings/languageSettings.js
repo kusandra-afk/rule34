@@ -5,8 +5,8 @@
  * controls; the main i18n observer continues to translate dynamically added UI.
  */
 
-import { getLanguage, setLanguage, applyLanguage } from '../i18n/i18n.js';
-import { EN } from '../i18n/locales/en.js';
+import { getLanguage, setLanguage, applyLanguage } from '../i18n/i18n.js?v=1.0.4';
+import { EN } from '../i18n/locales/en.js?v=1.0.4';
 import { saveSettingsToServer } from '../init/initServerSync.js';
 
 const EXTRA_EN = [
@@ -83,6 +83,36 @@ const EXTRA_EN = [
     ['Очистить', 'Clear'],
     ['Ваш экран слишком мал для', 'Your screen is too small for'],
     ['колонок — сейчас доступно максимум', 'columns — the current maximum is'],
+    ['Поиск и лента', 'Search & Feed'],
+    ['Плеер и экран', 'Player & Screen'],
+    ['Оформление', 'Appearance'],
+    ['CSS-редактор', 'CSS Editor'],
+    ['Система и отладка', 'System & Debug'],
+    ['Поиск по настройкам...', 'Search settings...'],
+    ['Очистить поиск', 'Clear search'],
+    ['Ничего не найдено', 'Nothing found'],
+    ['Разделы настроек', 'Settings categories'],
+    ['Редактор стилей и токенов (CSS)', 'Styles & Tokens Editor (CSS)'],
+    ['Предпросмотр', 'Preview'],
+    ['Показать превью', 'Show preview'],
+    ['Скрыть превью', 'Hide preview'],
+    ['Развернуть', 'Expand'],
+    ['Внешние генераторы', 'External generators'],
+    ['Поиск переменных (accent, radius, font)...', 'Search variables (accent, radius, font)...'],
+    ['Поиск CSS-переменных', 'Search CSS variables'],
+    ['Скопировать как CSS', 'Copy as CSS'],
+    ['Наведи или нажми', 'Hover or tap'],
+    ['Тест плавности (наведи или нажми)', 'Smoothness test (hover or tap)'],
+    ['Отображение и поиск', 'Display & Search'],
+    ['Метрики', 'Metrics'],
+    ['Сеть', 'Network'],
+    ['Тесты/Лог', 'Tests/Log'],
+    ['Копировать', 'Copy'],
+    ['Тест', 'Test'],
+    ['Глубокий тест', 'Deep test'],
+    ['1м', '1m'],
+    ['2м', '2m'],
+    ['5м', '5m'],
 ];
 
 Object.assign(EN, Object.fromEntries(EXTRA_EN));
@@ -146,7 +176,11 @@ function installMobileSettingsFixes() {
         style.textContent = `
             @media (max-width: 900px) {
                 #results,
-                #results.multi-cols-mode { gap: var(--media-gap, 16px) !important; }
+                #results.multi-cols-mode {
+                    column-gap: var(--media-gap, 16px) !important;
+                    row-gap: 0 !important;
+                    --grid-row-gap: var(--media-gap, 16px);
+                }
                 .media-container {
                     border-radius: var(--media-radius, 16px) !important;
                     border-width: var(--card-border-width, 1px) !important;

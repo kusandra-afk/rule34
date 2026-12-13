@@ -4,7 +4,7 @@
 
 import { BaseOnlineEngine } from '../multiplayer.js';
 import { OnlineSync } from '../puzzle/onlineSync.js';
-import { OnlineUI } from '../puzzle/onlineUI.js?v=2.5.4';
+import { OnlineUI } from '../puzzle/onlineUI.js?v=2.5.7';
 import { rememberScroll } from '../scrollState.js?v=2.5.6';
 import { saveRoomSession, loadRoomSession, clearRoomSession } from '../puzzle/session.js';
 
@@ -131,69 +131,82 @@ export class PuzzleOnlineManager extends BaseOnlineEngine {
 
     // --- ROOM CREATION & JOINING ---
     async createRoom(options = {}) {
-        this.gameMode = options.mode || 'race';
-        let initialPost = this.game.post;
-
-        if (!initialPost) {
-            if (window.gallery) {
-                const isFavActive = window.gallery.isFavoritesActive;
-                const posts = Array.isArray(isFavActive ? window.gallery.favoritesPosts : window.gallery.currentPosts) 
-                    ? (isFavActive ? window.gallery.favoritesPosts : window.gallery.currentPosts) 
-                    : [];
-                const isVideo = p => p.file_url && (p.file_url.endsWith('.webm') || p.file_url.endsWith('.mp4'));
-                const allowLong = localStorage.getItem('r34_puzzle_allow_long_images') === 'true';
-                const isTooTall = p => {
-                    if (allowLong) return false;
-                    return p.width && p.height && (p.height / p.width > 2.8);
-                };
-                let eligible = posts.filter(p => !isVideo(p) && !isTooTall(p));
-                let solvedIds = [];
-                try { solvedIds = JSON.parse(localStorage.getItem('r34_solved_puzzles') || '[]'); } catch (e) {}
-                let unsolved = eligible.filter(p => p && p.id && !solvedIds.includes(p.id));
-                if (unsolved.length > 0) {
-                    initialPost = unsolved[Math.floor(Math.random() * unsolved.length)];
-                } else if (eligible.length > 0) {
-                    initialPost = eligible[Math.floor(Math.random() * eligible.length)];
-                }
-            }
-        }
-
-        let ratio = 1.0;
-        if (initialPost && initialPost.width && initialPost.height && initialPost.width > 0 && initialPost.height > 0) {
-            ratio = initialPost.width / initialPost.height;
-        }
-        const allowLong = localStorage.getItem('r34_puzzle_allow_long_images') === 'true';
-        const initialAspectRatio = allowLong ? Math.max(0.05, Math.min(20.0, ratio)) : Math.max(0.4, Math.min(1.8, ratio));
-        if (this.game) {
-            this.game.aspectRatio = initialAspectRatio;
-        }
-
-        // ntfy.sh молча превращает сообщение в файл-вложение, если тело
-        // превышает ~4096 байт, а наш парсер такое вложение не читает
-        // (JSON.parse падает на тексте "You received a file..."). Полный
-        // объект поста с rule34 (особенно tag_info — по записи на каждый
-        // тег) легко перебивает этот лимит, поэтому в roomData уходит
-        // только то, что реально нужно для рендера пазла на другой стороне.
-        const minimalPost = initialPost ? {
-            id: initialPost.id,
-            width: initialPost.width,
-            height: initialPost.height,
-            sample_url: initialPost.sample_url,
-            preview_url: initialPost.preview_url,
-            file_url: initialPost.file_url
-        } : null;
-
-        const roomData = {
-            mode: this.gameMode,
-            targetPieces: options.targetPieces || 36,
-            maxPlayers: options.maxPlayers || 8,
-            post: minimalPost,
-            postUrl: initialPost ? (initialPost.sample_url || initialPost.preview_url || initialPost.file_url) : '',
-            aspectRatio: initialAspectRatio,
-            seamsSeed: Math.floor(Math.random() * 1000000000)
-        };
+        if (this._creatingRoom) return;
+        this._creatingRoom = true;
+        this.renderSyncScreen('Создание комнаты...', 'Подключаемся к серверу комнат...');
 
         try {
+            this.gameMode = options.mode || 'race';
+            let initialPost = this.game ? this.game.post : null;
+
+            if (!initialPost) {
+                if (window.gallery) {
+                    const isFavActive = window.gallery.isFavoritesActive;
+                    const posts = Array.isArray(isFavActive ? window.gallery.favoritesPosts : window.gallery.currentPosts)
+                        ? (isFavActive ? window.gallery.favoritesPosts : window.gallery.currentPosts)
+                        : [];
+                    const isVideo = p => p.file_url && (p.file_url.endsWith('.webm') || p.file_url.endsWith('.mp4'));
+                    const allowLong = localStorage.getItem('r34_puzzle_allow_long_images') === 'true';
+                    const isTooTall = p => {
+                        if (allowLong) return false;
+                        return p.width && p.height && (p.height / p.width > 2.8);
+                    };
+                    let eligible = posts.filter(p => !isVideo(p) && !isTooTall(p));
+                    let solvedIds = [];
+                    try { solvedIds = JSON.parse(localStorage.getItem('r34_solved_puzzles') || '[]'); } catch (e) {}
+                    let unsolved = eligible.filter(p => p && p.id && !solvedIds.includes(p.id));
+                    if (unsolved.length > 0) {
+                        initialPost = unsolved[Math.floor(Math.random() * unsolved.length)];
+                    } else if (eligible.length > 0) {
+                        initialPost = eligible[Math.floor(Math.random() * eligible.length)];
+                    }
+                }
+            }
+
+            let ratio = 1.0;
+            if (initialPost && initialPost.width && initialPost.height && initialPost.width > 0 && initialPost.height > 0) {
+                ratio = initialPost.width / initialPost.height;
+            }
+            const allowLong = localStorage.getItem('r34_puzzle_allow_long_images') === 'true';
+            const initialAspectRatio = allowLong ? Math.max(0.05, Math.min(20.0, ratio)) : Math.max(0.4, Math.min(1.8, ratio));
+            if (this.game) {
+                if (!this.game.post && initialPost) this.game.post = initialPost;
+                this.game.aspectRatio = initialAspectRatio;
+            }
+
+            // ntfy.sh молча превращает сообщение в файл-вложение, если тело
+            // превышает ~4096 байт, а наш парсер такое вложение не читает
+            // (JSON.parse падает на тексте "You received a file..."). Полный
+            // объект поста с rule34 (особенно tag_info — по записи на каждый
+            // тег) легко перебивает этот лимит, поэтому в roomData уходит
+            // только то, что реально нужно для рендера пазла на другой стороне.
+            const minimalPost = initialPost ? {
+                id: initialPost.id,
+                width: initialPost.width,
+                height: initialPost.height,
+                sample_url: initialPost.sample_url,
+                preview_url: initialPost.preview_url,
+                file_url: initialPost.file_url
+            } : null;
+
+            const postUrl = initialPost
+                ? (/\.gif(\?|$)/i.test(initialPost.file_url || '')
+                    ? initialPost.file_url
+                    : (/\.gif(\?|$)/i.test(initialPost.sample_url || '')
+                        ? initialPost.sample_url
+                        : (initialPost.sample_url || initialPost.preview_url || initialPost.file_url)))
+                : '';
+
+            const roomData = {
+                mode: this.gameMode,
+                targetPieces: options.targetPieces || 36,
+                maxPlayers: options.maxPlayers || 8,
+                post: minimalPost,
+                postUrl,
+                aspectRatio: initialAspectRatio,
+                seamsSeed: Math.floor(Math.random() * 1000000000)
+            };
+
             const success = await super.createRoom(roomData, options.password || '');
             if (success) {
                 saveRoomSession({
@@ -205,15 +218,28 @@ export class PuzzleOnlineManager extends BaseOnlineEngine {
                     roomSetup: roomData
                 });
                 this.renderLobbyUI();
+            } else if (success === null) {
+                // Отменено пользователем на экране подключения
+                return;
             } else {
                 this.showToast('Не удалось создать комнату. Попробуйте ещё раз.', 'danger');
                 this.renderLobbySetupUI();
             }
         } catch (err) {
             console.error('[PuzzleOnline] Room creation failed:', err);
-            const friendlyMsg = (err instanceof TypeError) ? 'Не удалось создать комнату. Проверьте соединение.' : ((err && err.message) || 'Не удалось создать комнату. Проверьте соединение.');
+            const errMsg = err && err.message ? err.message : '';
+            const errType = err && err.type ? err.type : '';
+            const friendlyMsg = (errMsg === 'peer_broker_timeout' || errType === 'network' || errType === 'socket-error' || errType === 'server-error')
+                ? 'Сервер комнат не отвечает. Проверьте интернет или VPN и попробуйте снова.'
+                : errType === 'unavailable-id'
+                    ? 'Свободный код комнаты занят, попробуйте ещё раз.'
+                    : (err instanceof TypeError)
+                        ? 'Не удалось создать комнату. Проверьте соединение.'
+                        : (errMsg || 'Не удалось создать комнату. Проверьте соединение.');
             this.showToast(friendlyMsg, 'danger');
             this.renderLobbySetupUI();
+        } finally {
+            this._creatingRoom = false;
         }
     }
 
@@ -221,7 +247,9 @@ export class PuzzleOnlineManager extends BaseOnlineEngine {
         this.renderSyncScreen('Подключение...', `Подключаемся к комнате ${code}...`);
         try {
             const success = await super.joinRoom(code, password);
-            if (!success) {
+            if (success === null) {
+                return;
+            } else if (!success) {
                 this.showToast('Не удалось подключиться к комнате.', 'danger');
                 this.renderLobbySetupUI();
             } else {
@@ -342,7 +370,16 @@ export class PuzzleOnlineManager extends BaseOnlineEngine {
             this.game.seamsSeed = seamsSeed;
             
             if (post) {
-                await this.game.loadPostAndStart(post, targetPieces, roomData.postUrl || (post.sample_url || post.file_url || post.preview_url || ''));
+                const preferredUrl = /\.gif(\?|$)/i.test(post.file_url || '')
+                    ? post.file_url
+                    : (/\.gif(\?|$)/i.test(post.sample_url || '')
+                        ? post.sample_url
+                        : (post.sample_url || post.file_url || post.preview_url || ''));
+                const isPostGif = /\.gif(\?|$)/i.test(preferredUrl);
+                const effectiveUrl = (isPostGif && roomData.postUrl && !/\.gif(\?|$)/i.test(roomData.postUrl))
+                    ? preferredUrl
+                    : (roomData.postUrl || preferredUrl);
+                await this.game.loadPostAndStart(post, targetPieces, effectiveUrl);
             } else {
                 this.game.initPuzzle();
             }
@@ -463,7 +500,11 @@ export class PuzzleOnlineManager extends BaseOnlineEngine {
 
         if (nextPost) {
             this.roomData.post = nextPost;
-            this.roomData.postUrl = nextPost.sample_url || nextPost.preview_url || nextPost.file_url || '';
+            this.roomData.postUrl = /\.gif(\?|$)/i.test(nextPost.file_url || '')
+                ? nextPost.file_url
+                : (/\.gif(\?|$)/i.test(nextPost.sample_url || '')
+                    ? nextPost.sample_url
+                    : (nextPost.sample_url || nextPost.preview_url || nextPost.file_url || ''));
             const ratio = (nextPost.width && nextPost.height) ? nextPost.width / nextPost.height : 1;
             this.roomData.aspectRatio = Math.max(0.4, Math.min(1.8, ratio));
             this.roomData.seamsSeed = Math.floor(Math.random() * 1000000000);
@@ -710,7 +751,8 @@ export class PuzzleOnlineManager extends BaseOnlineEngine {
         return true;
     }
 
-    leaveRoom() {
+    leaveRoom(opts = {}) {
+        const keepGame = !!opts.keepGame;
         clearRoomSession();
         if (this._coopStateTimer) {
             clearInterval(this._coopStateTimer);
@@ -721,7 +763,7 @@ export class PuzzleOnlineManager extends BaseOnlineEngine {
         const prevRoomId = this.roomId;
 
         this.broadcast({ type: 'LEAVE', playerId: this.playerId });
-        
+
         super.leaveRoom();
 
         this.inGame = false;
@@ -731,12 +773,16 @@ export class PuzzleOnlineManager extends BaseOnlineEngine {
         if (hud) hud.remove();
 
         if (this.game) {
-            const gameRef = this.game;
-            this.game.isOnline = false;
-            this.game.onlineManager = null;
-            this.game = null;
-            
-            gameRef.destroy();
+            if (keepGame) {
+                this.game.isOnline = false;
+            } else {
+                const gameRef = this.game;
+                this.game.isOnline = false;
+                this.game.onlineManager = null;
+                this.game = null;
+
+                gameRef.destroy();
+            }
         }
 
         if (prevRoomId) {

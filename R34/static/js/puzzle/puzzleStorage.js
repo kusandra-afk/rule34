@@ -5,10 +5,17 @@ export class PuzzleStorage {
     // puzzleUI.js (строки 171 и 266) — теперь все считают через неё.
     static getVariantPieces(variant) {
         if (!variant || typeof variant !== 'object') return 0;
-        if (variant.targetPieces) return variant.targetPieces;
         if (variant.cols && variant.rows) return variant.cols * variant.rows;
         if (variant.size) return variant.size * variant.size;
+        if (variant.targetPieces) return variant.targetPieces;
         return 0;
+    }
+
+    // Целевое количество деталей для перезапуска того же пресета сетки.
+    static getVariantTargetPieces(variant) {
+        if (!variant || typeof variant !== 'object') return 0;
+        if (variant.targetPieces) return variant.targetPieces;
+        return PuzzleStorage.getVariantPieces(variant);
     }
 
     // Сколько деталей у варианта по размеру сетки (для подписи "N×M").
@@ -28,42 +35,117 @@ export class PuzzleStorage {
         return isNaN(d.getTime()) ? null : d;
     }
 
+    static getPuzzleId(puzzle) {
+        return String(puzzle?.postId || puzzle?.id || puzzle?.post?.id || '');
+    }
+
+    static getLaunchPost(puzzle) {
+        const pid = PuzzleStorage.getPuzzleId(puzzle);
+        const existingPost = puzzle?.post && typeof puzzle.post === 'object' ? puzzle.post : null;
+        const imgUrl = PuzzleStorage.getPuzzleImageUrl(puzzle);
+        if (existingPost && existingPost.id && (existingPost.sample_url || existingPost.file_url || existingPost.preview_url)) {
+            return existingPost;
+        }
+        const numericId = /^\d+$/.test(pid) ? Number(pid) : pid;
+        return {
+            ...(existingPost || {}),
+            id: existingPost?.id || numericId,
+            width: existingPost?.width || puzzle?.width || 1000,
+            height: existingPost?.height || puzzle?.height || 1000,
+            sample_url: existingPost?.sample_url || imgUrl || '',
+            file_url: existingPost?.file_url || imgUrl || '',
+            preview_url: existingPost?.preview_url || imgUrl || ''
+        };
+    }
+
+    static getBestVariant(puzzle) {
+        const variants = Array.isArray(puzzle?.variants) ? puzzle.variants : [];
+        let best = null;
+        for (const v of variants) {
+            const pieces = PuzzleStorage.getVariantPieces(v);
+            if (pieces <= 0) continue;
+            const time = Number(v.time);
+            const moves = Number(v.moves);
+            if (!best) {
+                best = v;
+                continue;
+            }
+            const bestTime = Number(best.time);
+            const bestMoves = Number(best.moves);
+            if (time >= 0 && (bestTime < 0 || time < bestTime || (time === bestTime && moves < bestMoves))) {
+                best = v;
+            }
+        }
+        return best;
+    }
+
     // Удаление пазла: сервер помечает is_deleted=1 (tombstone), физически
     // запись стирается только через PUZZLES_PURGE_DAYS. UI просто убирает
     // карточку из активного списка. Возвращает новый активный список.
     static async deletePuzzle(puzzle, completedPuzzles) {
-        const pid = String(puzzle?.postId || puzzle?.id || puzzle?.post?.id || '');
+        const pid = PuzzleStorage.getPuzzleId(puzzle);
         if (!pid) {
             console.warn('[Puzzle Library] deletePuzzle: no post id');
             return completedPuzzles;
         }
-        const next = (completedPuzzles || []).filter(p =>
-            String(p.postId || p.id || p.post?.id) !== pid
-        );
         await PuzzleStorage._postAction('delete', pid);
-        return next;
+        return (completedPuzzles || []).filter(p =>
+            PuzzleStorage.getPuzzleId(p) !== pid
+        );
+    }
+
+    // Пакетное удаление выбранных пазлов в корзину.
+    // Запросы идут последовательно, чтобы серверные read-modify-write не перезаписали друг друга.
+    static async deleteMany(puzzlesToDelete, completedPuzzles) {
+        const ids = Array.from(new Set(
+            (puzzlesToDelete || []).map(p => PuzzleStorage.getPuzzleId(p)).filter(Boolean)
+        ));
+        if (!ids.length) return completedPuzzles || [];
+        const deletedIds = new Set();
+        for (const pid of ids) {
+            await PuzzleStorage._postAction('delete', pid);
+            deletedIds.add(pid);
+        }
+        return (completedPuzzles || []).filter(p => !deletedIds.has(PuzzleStorage.getPuzzleId(p)));
     }
 
     // Восстановление из «корзины»: снимает is_deleted. Возвращает свежий список
     // активных пазлов, перечитанный с сервера.
     static async restorePuzzle(puzzle) {
-        const pid = String(puzzle?.postId || puzzle?.id || puzzle?.post?.id || '');
+        const pid = PuzzleStorage.getPuzzleId(puzzle);
         if (!pid) return null;
         await PuzzleStorage._postAction('restore', pid);
         return PuzzleStorage.fetchActive();
     }
 
+    // Пакетное восстановление выбранных пазлов из корзины.
+    static async restoreMany(puzzlesToRestore) {
+        const ids = Array.from(new Set(
+            (puzzlesToRestore || []).map(p => PuzzleStorage.getPuzzleId(p)).filter(Boolean)
+        ));
+        if (!ids.length) return [];
+        for (const pid of ids) {
+            await PuzzleStorage._postAction('restore', pid);
+        }
+        return PuzzleStorage.fetchActive();
+    }
+
+    // Восстановить все пазлы из корзины.
+    static async restoreAll(trashList) {
+        return PuzzleStorage.restoreMany(trashList);
+    }
+
     // Общий POST-хелпер для delete/restore.
     static async _postAction(action, postId) {
-        try {
-            await fetch('/api/puzzle-completed', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ action, postId })
-            });
-        } catch (e) {
-            console.error(`[Puzzle Library] failed to ${action} on server:`, e);
+        const resp = await fetch('/api/puzzle-completed', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action, postId })
+        });
+        if (!resp.ok) {
+            throw new Error(`HTTP ${resp.status} while ${action} ${postId}`);
         }
+        return true;
     }
 
     // Перечитывает активные пазлы с сервера (после restore/clear).
@@ -131,23 +213,24 @@ export class PuzzleStorage {
         const post = puzzleGame.post;
         if (!post) return puzzleGame.imgUrl || puzzleGame.displayUrl || '';
 
-        // Для GIF-файлов используем file_url (оригинал с анимацией), для остальных - sample_url
-        const isGif = (post.file_url || '').toLowerCase().endsWith('.gif');
-        if (isGif) {
-            return post.file_url || post.sample_url || post.preview_url || puzzleGame.imgUrl || puzzleGame.displayUrl || '';
-        }
+        // Для GIF-файлов используем оригинальный .gif (обычно file_url), для остальных - sample_url
+        if (/\.gif(\?|$)/i.test(post.file_url || '')) return post.file_url;
+        if (/\.gif(\?|$)/i.test(post.sample_url || '')) return post.sample_url;
 
         return post.sample_url || post.file_url || post.preview_url || puzzleGame.imgUrl || puzzleGame.displayUrl || '';
     }
 
     static getPuzzleImageUrl(puzzle) {
-        const post = puzzle?.post;
+        const post = puzzle?.post || puzzle?.postData;
         if (!post) return puzzle?.imageUrl || puzzle?.thumbnail || '';
 
-        // Для GIF-файлов используем file_url (оригинал с анимацией), для остальных - sample_url
-        const isGif = (post.file_url || '').toLowerCase().endsWith('.gif');
+        const isGif = /\.gif(\?|$)/i.test(post.file_url || '') || /\.gif(\?|$)/i.test(post.sample_url || '');
         if (isGif) {
-            return puzzle?.imageUrl || puzzle?.thumbnail || post.file_url || post.sample_url || post.preview_url || '';
+            if (/\.gif(\?|$)/i.test(puzzle?.imageUrl || '')) return puzzle.imageUrl;
+            if (/\.gif(\?|$)/i.test(puzzle?.thumbnail || '')) return puzzle.thumbnail;
+            if (/\.gif(\?|$)/i.test(post.file_url || '')) return post.file_url;
+            if (/\.gif(\?|$)/i.test(post.sample_url || '')) return post.sample_url;
+            return post.file_url || post.sample_url || post.preview_url || puzzle?.imageUrl || puzzle?.thumbnail || '';
         }
 
         return puzzle?.imageUrl || puzzle?.thumbnail || post.sample_url || post.file_url || post.preview_url || '';
@@ -162,9 +245,12 @@ export class PuzzleStorage {
             const post = await fetchPostById(String(postId));
             if (!post) return '';
 
-            // Для GIF-файлов используем file_url (оригинал с анимацией), для остальных - sample_url
-            const isGif = (post.file_url || '').toLowerCase().endsWith('.gif');
-            const resolved = isGif ? (post.file_url || post.sample_url || post.preview_url || '') : (post.sample_url || post.file_url || post.preview_url || '');
+            // Для GIF-файлов используем оригинальный .gif (file_url), для остальных - sample_url
+            const resolved = /\.gif(\?|$)/i.test(post.file_url || '')
+                ? post.file_url
+                : (/\.gif(\?|$)/i.test(post.sample_url || '')
+                    ? post.sample_url
+                    : (post.sample_url || post.file_url || post.preview_url || ''));
 
             if (resolved) {
                 puzzle.imageUrl = resolved;
@@ -235,12 +321,17 @@ export class PuzzleStorage {
             };
             completedPuzzles.push(puzzleEntry);
         } else {
+            const stableImageUrl = PuzzleStorage.getStableImageUrl(puzzleGame);
             if (currentPostId && !puzzleEntry.postId) {
                 puzzleEntry.postId = currentPostId;
                 puzzleEntry.id = currentPostId;
             }
             if (puzzleGame.post && !puzzleEntry.post) {
                 puzzleEntry.post = puzzleGame.post;
+            }
+            if (puzzleGame.isGif && /\.gif(\?|$)/i.test(stableImageUrl)) {
+                if (!/\.gif(\?|$)/i.test(puzzleEntry.imageUrl || '')) puzzleEntry.imageUrl = stableImageUrl;
+                if (!/\.gif(\?|$)/i.test(puzzleEntry.thumbnail || '')) puzzleEntry.thumbnail = stableImageUrl;
             }
         }
         let variant = puzzleEntry.variants.find(v => (v.cols === puzzleGame.cols && v.rows === puzzleGame.rows) || v.targetPieces === puzzleGame.targetPieces || v.size === puzzleGame.targetPieces || v.size === puzzleGame.cols);

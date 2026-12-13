@@ -406,7 +406,7 @@ def load_my_favorites():
                         # of the old raw-post format is what actually distinguishes the formats.
                         OLD_FORMAT_MARKER_KEYS = ('tags', 'file_url', 'sample_url', 'preview_url', 'score', 'rating')
                         looks_old = bool(data) and isinstance(data[0], dict) and any(k in data[0] for k in OLD_FORMAT_MARKER_KEYS)
-                        if data and isinstance(data[0], dict) and 'id' in data[0] and not looks_old:
+                        if data == [] or (isinstance(data[0], dict) and 'id' in data[0] and not looks_old):
                             purged, changed = purge_old_deleted_favorites(data)
                             if changed:
                                 print(f'[Favorites Purge] Removed {len(data) - len(purged)} tombstoned favorite(s) older than {FAVORITES_PURGE_DAYS} days (local)')
@@ -995,19 +995,24 @@ def enrich_puzzles_with_post_data(optimized_puzzles):
             enriched.append(puzzle)
     return enriched
 
-def check_is_favorited(user_id, post_id):
+def check_is_favorited(user_id, post_id, api_key=None, use_cache=True):
     pid_str = str(post_id)
     cache_key = f"{user_id}:{pid_str}"
     now = time.time()
-    with CACHE_LOCK:
-        if cache_key in favorite_cache:
-            is_fav, ts = favorite_cache[cache_key]
-            if now - ts < FAVORITE_CACHE_TTL:
-                return is_fav
+    if use_cache:
+        with CACHE_LOCK:
+            if cache_key in favorite_cache:
+                is_fav, ts = favorite_cache[cache_key]
+                if now - ts < FAVORITE_CACHE_TTL:
+                    return is_fav
+
+    if not api_key:
+        _, api_key = get_saved_api_key()
 
     try:
         fav_url = f"https://rule34.xxx/index.php?page=favorites&s=view&id={user_id}"
-        headers = {'User-Agent': REAL_USER_AGENT, 'Cookie': f'user_id={user_id}'}
+        cookie_val = f'user_id={user_id}; pass_hash={api_key}; api_key={api_key}' if api_key else f'user_id={user_id}'
+        headers = {'User-Agent': REAL_USER_AGENT, 'Cookie': cookie_val}
         resp = session.get(fav_url, headers=headers, timeout=10)
         if resp.status_code == 200:
             html = resp.text
@@ -1020,7 +1025,11 @@ def check_is_favorited(user_id, post_id):
         print('Error in check_is_favorited HTML:', e)
 
     try:
-        url = f"https://api.rule34.xxx/index.php?page=dapi&s=post&q=index&tags=fav:{user_id}&json=1"
+        url = f"https://api.rule34.xxx/index.php?page=dapi&s=post&q=index&tags=fav:{user_id}&json=1&limit=1000"
+        if user_id:
+            url += f"&user_id={user_id}"
+        if api_key:
+            url += f"&api_key={api_key}"
         headers = {'User-Agent': REAL_USER_AGENT}
         resp = session.get(url, headers=headers, timeout=10)
         if resp.status_code == 200:

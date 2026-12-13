@@ -1,7 +1,7 @@
 /**
  * UI для онлайн-режима "Больше / Меньше".
  */
-import { OnlineUI } from '../puzzle/onlineUI.js';
+import { showToast } from '../utils/toast.js';
 import { prettifyTag } from './guessGame.js';
 import { icon } from '../icons.js';
 import { localeTag } from '../i18n/i18n.js';
@@ -46,7 +46,7 @@ async function classifyEntry(entry) {
 
 export class GuessOnlineUI {
     static showToast(msg, type, iconName) {
-        OnlineUI.showToast(msg, type, iconName);
+        showToast(msg, type, iconName);
     }
 
     static getModal() {
@@ -109,44 +109,44 @@ export class GuessOnlineUI {
 
         card.innerHTML = `
             <div class="game-header game-header--static">
-                <button class="game-back-btn" id="gzBackBtn" style="background:none;border:none;color:#fff;cursor:pointer;padding:8px;border-radius:12px;">←</button>
+                <button class="pz-back" id="gzBackBtn" title="Назад к выбору режима">${icon('arrowLeft', { size: 18 })}</button>
                 <div class="game-title-group">
-                    <div class="game-logo-icon" style="background: linear-gradient(135deg, #10b981 0%, #059669 100%);">⚖️</div>
+                    <div class="game-logo-icon guess-logo">
+                        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18"/><path d="M5 7h14"/><path d="M5 7 2 14h6z"/><path d="M19 7l-3 7h6z"/><path d="M8 21h8"/></svg>
+                    </div>
                     <h2 class="game-app-title">Больше / Меньше<span class="game-title-suffix"> — Онлайн</span></h2>
                 </div>
                 <button class="game-close-btn" id="gzCloseBtn">${icon('x', { size: 18 })}</button>
             </div>
             <div class="game-menu-container" style="gap:20px;">
                 <h1 class="game-menu-title" style="font-size:1.6rem;">Мультиплеерные Комнаты</h1>
-                <div class="game-form-box">
-                    <div class="game-form-field">
-                        <label class="game-form-label">Твоё имя:</label>
+                <div class="game-form-box guess-lobby-box">
+                    <div class="game-form-field guess-lobby-nick">
+                        <label class="game-form-label" for="gzNickInput">Твоё имя:</label>
                         <input type="text" id="gzNickInput" class="game-input" value="${escapeHtml(onlineMgr.playerName)}" maxlength="20">
                     </div>
 
-                    <hr class="game-form-divider">
-
-                    <div class="game-form-group">
-                        <label class="game-form-label">Присоединиться к комнате:</label>
-                        <div class="game-form-row">
-                            <input type="text" id="gzJoinCodeInput" class="game-input game-code-input" placeholder="5-значный код" maxlength="5">
-                            <button class="game-btn-primary" id="gzJoinBtn" style="min-width:auto;padding:10px 18px;">→ Войти</button>
-                        </div>
-                        <input type="password" id="gzJoinPasswordInput" class="game-input" placeholder="Пароль комнаты (если задан)" style="margin-top:8px;" autocomplete="new-password">
-                    </div>
-
-                    <hr class="game-form-divider">
-
-                    <div class="game-form-group">
-                        <label class="game-form-label">Создать новую комнату:</label>
-                        <div style="display:flex;flex-direction:column;gap:8px;text-align:left;">
-                            <label class="game-form-label" style="font-size:0.85rem;">Очков до победы:</label>
-                            <div class="game-category-pills" id="gzTargetScorePills">
-                                ${TARGET_SCORE_OPTIONS.map((v, i) => `<div class="game-cat-pill ${i === 0 ? 'active' : ''}" data-score="${v}">${v}</div>`).join('')}
+                    <div class="guess-lobby-columns">
+                        <div class="game-form-group guess-lobby-pane guess-lobby-pane--join">
+                            <label class="game-form-label" for="gzJoinCodeInput">Присоединиться к комнате:</label>
+                            <div class="game-form-row">
+                                <input type="text" id="gzJoinCodeInput" class="game-input game-code-input" placeholder="5-значный код" maxlength="5">
+                                <button class="game-btn-primary" id="gzJoinBtn" style="min-width:auto;padding:10px 18px;">→ Войти</button>
                             </div>
+                            <input type="password" id="gzJoinPasswordInput" class="game-input" placeholder="Пароль комнаты (если задан)" autocomplete="new-password">
                         </div>
-                        <input type="password" id="gzCreatePasswordInput" class="game-input" placeholder="Пароль комнаты (необязательно)" autocomplete="new-password">
-                        <button id="gzCreateBtn" class="game-btn-primary game-create-btn">✨ Создать Комнату</button>
+
+                        <div class="game-form-group guess-lobby-pane guess-lobby-pane--create">
+                            <label class="game-form-label">Создать новую комнату:</label>
+                            <div style="display:flex;flex-direction:column;gap:8px;text-align:left;">
+                                <label class="game-form-label" style="font-size:0.85rem;">Очков до победы:</label>
+                                <div class="game-category-pills" id="gzTargetScorePills">
+                                    ${TARGET_SCORE_OPTIONS.map((v, i) => `<div class="game-cat-pill ${i === 0 ? 'active' : ''}" data-score="${v}">${v}</div>`).join('')}
+                                </div>
+                            </div>
+                            <input type="password" id="gzCreatePasswordInput" class="game-input" placeholder="Пароль комнаты (необязательно)" autocomplete="new-password">
+                            <button id="gzCreateBtn" class="game-btn-primary game-create-btn">✨ Создать Комнату</button>
+                        </div>
                     </div>
                 </div>
             </div>

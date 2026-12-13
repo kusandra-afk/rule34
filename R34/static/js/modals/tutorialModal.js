@@ -1,38 +1,39 @@
 /**
  * Tutorial / Onboarding Modal controller
  */
+import { openManagedModal, closeManagedModal, syncModalScrollLock } from './modalManager.js';
 
 export function checkAndRemoveModalOpenClass() {
-    const activeModal = document.querySelector('#settings-modal.open, #tutorial-modal.open, .puzzle-overlay, .puzzle-completed-modal, .puzzle-stats-modal');
-    if (!activeModal) {
-        document.body.classList.remove('modal-open');
-        document.documentElement.classList.remove('modal-open');
-    }
+    syncModalScrollLock();
 }
 
 export function initTutorialModal() {
     const tutorialModal = document.getElementById('tutorial-modal');
     const openTutorialBtn = document.getElementById('openTutorialBtn');
     const tutorialGotItBtn = document.getElementById('tutorialGotItBtn');
-
-    function showTutorial() {
-        if (tutorialModal) {
-            document.body.classList.add('modal-open');
-            document.documentElement.classList.add('modal-open');
-            tutorialModal.classList.add('open');
-        }
-    }
+    const tutorialCloseBtn = document.getElementById('tutorialCloseBtn');
 
     function closeTutorial() {
-        if (tutorialModal) {
-            tutorialModal.classList.remove('open');
-            localStorage.setItem('r34_onboarding_shown', 'true');
-            checkAndRemoveModalOpenClass();
-        }
+        if (!tutorialModal || !tutorialModal.classList.contains('open')) return;
+        tutorialModal.classList.remove('open');
+        localStorage.setItem('r34_onboarding_shown', 'true');
+        closeManagedModal(tutorialModal);
+    }
+
+    function showTutorial() {
+        if (!tutorialModal) return;
+        tutorialModal.classList.add('open');
+        openManagedModal({
+            element: tutorialModal,
+            focusContainer: tutorialModal.querySelector('.settings-modal-card') || tutorialModal,
+            onClose: closeTutorial,
+            initialFocus: tutorialCloseBtn || tutorialGotItBtn
+        });
     }
 
     if (openTutorialBtn) openTutorialBtn.addEventListener('click', showTutorial);
     if (tutorialGotItBtn) tutorialGotItBtn.addEventListener('click', closeTutorial);
+    if (tutorialCloseBtn) tutorialCloseBtn.addEventListener('click', closeTutorial);
 
     if (tutorialModal) {
         tutorialModal.addEventListener('click', (e) => {
@@ -51,3 +52,4 @@ export function initTutorialModal() {
 
     return { showTutorial, closeTutorial };
 }
+

@@ -1,6 +1,6 @@
 import { StorageManager } from '../storage.js';
 import { getMaxAllowedColumns } from '../utils.js';
-import { OnlineUI } from '../puzzle/onlineUI.js';
+import { showToast } from '../utils/toast.js';
 
 export class FavoritesManager {
     static async syncFavorites(gallery) {
@@ -50,6 +50,7 @@ export class FavoritesManager {
     }
 
     static showFavoritesView(gallery, resetPage = false) {
+        if (typeof gallery._closeGridInspector === 'function') gallery._closeGridInspector(true);
         gallery.isFavoritesActive = true;
         if (gallery.resultsDiv) gallery.resultsDiv.style.display = 'none';
         
@@ -70,6 +71,7 @@ export class FavoritesManager {
     }
 
     static showGalleryView(gallery) {
+        if (typeof gallery._closeGridInspector === 'function') gallery._closeGridInspector(true);
         gallery.isFavoritesActive = false;
         
         // Restore data-gallery-cols to body!
@@ -174,7 +176,7 @@ export class FavoritesManager {
         updateFavColsUI(activeFavCols);
 
         // Ширина экрана могла измениться (поворот телефона, ресайз окна) —
-        // держим disabled-состояние кнопок актуальным, пока открыт "Избранное".
+        // обновляем класс недоступности (не disabled), чтобы клик всё ещё показывал тост.
         if (!gallery._favColsResizeBound) {
             gallery._favColsResizeBound = true;
             window.addEventListener('resize', () => {
@@ -184,7 +186,7 @@ export class FavoritesManager {
                 liveGroup.querySelectorAll('.fav-col-btn').forEach(btn => {
                     const dataCols = btn.getAttribute('data-cols');
                     const exceedsScreen = parseInt(dataCols, 10) > maxAllowed;
-                    btn.disabled = exceedsScreen;
+                    btn.classList.toggle('col-btn-unavailable', exceedsScreen);
                     btn.title = exceedsScreen ? `При такой ширине экрана отображается не больше ${maxAllowed} колонок` : '';
                 });
             });
@@ -200,12 +202,13 @@ export class FavoritesManager {
                     // Недоступная кнопка не выбирается — только тост.
                     if (btn.classList.contains('col-btn-unavailable')) {
                         const maxAllowed = getMaxAllowedColumns();
-                        OnlineUI.showToast(`Ваш экран слишком мал для ${num} колонок — сейчас доступно максимум ${maxAllowed}`, 'warning');
+                        showToast(`Ваш экран слишком мал для ${num} колонок — сейчас доступно максимум ${maxAllowed}`, 'warning');
                         return;
                     }
                     StorageManager.setItem('r34_favorites_cols', num.toString());
                     updateFavColsUI(num);
-                    const subGrid = container.querySelector('div[style*="display: grid"]');
+                    if (typeof gallery._closeGridInspector === 'function') gallery._closeGridInspector(true);
+                    const subGrid = container.querySelector('.favorites-subgrid');
                     if (subGrid) {
                         const favCols = FavoritesManager.getDisplayedFavoritesColumns(gallery);
                         subGrid.style.gridTemplateColumns = `repeat(${favCols}, minmax(0, 1fr))`;
@@ -225,32 +228,47 @@ export class FavoritesManager {
         async function loadFavs() {
             try {
                 const countText = document.getElementById('profileCountText');
-                
+                if (typeof gallery._destroyVideoPlayersIn === 'function') {
+                    gallery._destroyVideoPlayersIn(container);
+                }
                 container.innerHTML = `<div class="gallery-loading-msg">Загрузка избранного...</div>`;
                 if (countText) {
                     countText.textContent = 'Загрузка...';
                 }
-                const resp = await fetch('/api/my-favorites');
-                if (resp.ok) {
-                    const data = await resp.json();
-                    if (data.ok && Array.isArray(data.favorites)) {
-                        gallery.favoritesPosts = data.favorites;
-                        gallery.favoritesPosts.forEach(post => {
-                            if (post && post.id) {
-                                StorageManager.setItem(`liked_${post.id}`, 'true');
-                            }
-                        });
-                        renderGrid.call(gallery);
+                const resp = await fetch('/api/my-favorites', { credentials: 'same-origin' });
+                const data = await resp.json().catch(() => null);
+                if (resp.ok && data && data.ok && Array.isArray(data.favorites)) {
+                    gallery.favoritesPosts = data.favorites;
+                    gallery.favoritesPosts.forEach(post => {
+                        if (post && post.id) {
+                            StorageManager.setItem(`liked_${post.id}`, 'true');
+                        }
+                    });
+                    renderGrid.call(gallery);
+                } else {
+                    const errMsg = (data && data.error) || `HTTP ${resp.status}`;
+                    if (countText) {
+                        countText.textContent = 'Ошибка загрузки';
                     }
+                    container.innerHTML = `<div class="gallery-error-msg">Ошибка загрузки избранного: ${errMsg}</div>`;
                 }
             } catch (e) {
                 console.error('Failed to load profile favorites:', e);
+                const countText = document.getElementById('profileCountText');
+                if (countText) {
+                    countText.textContent = 'Ошибка загрузки';
+                }
                 container.innerHTML = `<div class="gallery-error-msg">Ошибка загрузки избранного</div>`;
             }
         }
 
         function renderGrid() {
             const countText = document.getElementById('profileCountText');
+            if (typeof gallery._closeGridInspector === 'function') gallery._closeGridInspector(true);
+            gallery.openedInfoIndex = null;
+            if (typeof gallery._destroyVideoPlayersIn === 'function') {
+                gallery._destroyVideoPlayersIn(container);
+            }
             // Update count text
             if (countText) {
                 countText.textContent = `Всего постов в избранном: ${gallery.favoritesPosts.length}`;
@@ -269,24 +287,37 @@ export class FavoritesManager {
                 if (gallery.r34ResultsCount) gallery.updateCountDisplay();
                 container.innerHTML = '';
                 const subGrid = document.createElement('div');
+                subGrid.className = 'favorites-subgrid';
                 subGrid.style.display = 'grid';
                 const favCols = FavoritesManager.getDisplayedFavoritesColumns(gallery);
                 subGrid.style.gridTemplateColumns = `repeat(${favCols}, minmax(0, 1fr))`;
                 subGrid.classList.toggle('multi-cols-mode', favCols >= 2);
-                subGrid.style.gap = 'var(--media-gap, 16px)';
+                subGrid.style.columnGap = 'var(--media-gap, 16px)';
+                subGrid.style.rowGap = '0';
+                subGrid.style.setProperty('--grid-row-gap', 'var(--media-gap, 16px)');
                 subGrid.style.width = '100%';
 
                 if (!gallery.observer) {
                     const isMobile = window.innerWidth < 900 || /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent);
+                    const rootMargin = typeof gallery.getObserverRootMargin === 'function'
+                        ? gallery.getObserverRootMargin()
+                        : (isMobile ? '120px' : '300px');
                     gallery.observer = new window.IntersectionObserver(gallery.handleIntersection.bind(gallery), {
                         root: null,
-                        rootMargin: isMobile ? '120px' : '300px',
+                        rootMargin,
                         threshold: 0.01
                     });
                     
                     gallery._playbackObserver = new window.IntersectionObserver(gallery.handlePlaybackIntersection.bind(gallery), {
                         root: null,
                         threshold: 0.7
+                    });
+                }
+                if (!gallery._virtualObserver && scrollMode !== 'pagination') {
+                    gallery._virtualObserver = new window.IntersectionObserver(gallery.handleVirtualIntersection.bind(gallery), {
+                        root: null,
+                        rootMargin: gallery.isLowPowerMode() ? '1200px 0px 1200px 0px' : '2000px 0px 2000px 0px',
+                        threshold: 0
                     });
                 }
 
@@ -377,54 +408,30 @@ export class FavoritesManager {
                                             }
                                         }
                                         
-                                        // Create real card
+                                        // Create real card (details .media-extra-info / .media-source-block
+                                        // are created lazily on click in toggleExtraInfo).
                                         const realCard = gallery.createCard(fullPost, idx);
                                         realCard._post = fullPost;
                                         realCard._isFavoriteCard = true;
+                                        realCard.dataset.fav = '1';
                                         if (favCols >= 2) {
                                             realCard.classList.add('custom-cols');
                                         } else {
                                             realCard.classList.remove('custom-cols');
                                         }
-                                        
-                                        const sourceBlock = gallery.createSourceBlock(fullPost);
-                                        if (sourceBlock) {
-                                            realCard._sourceBlock = sourceBlock;
-                                        }
-                                        
-                                        const extraInfo = gallery.createExtraInfo(fullPost, idx);
-                                        extraInfo._post = fullPost;
-                                        realCard.extraInfo = extraInfo;
-                                        
-                                        // Categorize tags immediately since we have the full data
-                                        gallery.categorizeTagsForCard(extraInfo, idx).catch(err => console.error('Failed to categorize tags for fav:', err));
-                                        
-                                        // Replace in DOM
+
+                                        // Replace placeholder in DOM
                                         const parent = placeholder.parentNode;
                                         if (parent) {
-                                            // Insert realCard, sourceBlock and extraInfo before the placeholder
-                                            parent.insertBefore(realCard, placeholder);
-                                            
-                                            // Insert extraInfo and sourceBlock after the realCard
-                                            if (realCard.nextSibling) {
-                                                parent.insertBefore(extraInfo, realCard.nextSibling);
-                                                if (sourceBlock) {
-                                                    parent.insertBefore(sourceBlock, extraInfo);
-                                                }
-                                            } else {
-                                                parent.appendChild(extraInfo);
-                                                if (sourceBlock) {
-                                                    parent.appendChild(sourceBlock);
-                                                }
-                                            }
-                                            
-                                            // Clean up placeholder
-                                            parent.removeChild(placeholder);
-                                            
+                                            parent.replaceChild(realCard, placeholder);
+
                                             // Observe new realCard
                                             gallery.observer.observe(realCard);
                                             if (gallery._playbackObserver) {
                                                 gallery._playbackObserver.observe(realCard);
+                                            }
+                                            if (scrollMode !== 'pagination' && gallery._virtualObserver) {
+                                                gallery._virtualObserver.observe(realCard);
                                             }
                                         }
                                     }
@@ -480,21 +487,26 @@ export class FavoritesManager {
         const currentPage = gallery.favoritesPage;
         paginationContainer.innerHTML = '';
 
-        const createPageBtn = (pageNum, label, isActive = false) => {
+        const createPageBtn = (pageNum, label, isActive = false, ariaLabel = null) => {
             const btn = document.createElement('button');
             btn.className = isActive ? 'r34-pagination-btn active' : 'r34-pagination-btn';
             btn.textContent = label;
+            btn.type = 'button';
+            btn.setAttribute('aria-label', ariaLabel || `Страница ${pageNum + 1}`);
+            if (isActive) {
+                btn.setAttribute('aria-current', 'page');
+            }
             btn.onclick = () => {
                 if (gallery.favoritesPage === pageNum) return;
                 gallery.favoritesPage = pageNum;
-                window.scrollTo({ top: 0, behavior: 'smooth' });
+                window.scrollTo({ top: 0, behavior: 'auto' });
                 FavoritesManager.renderProfileFavorites(gallery);
             };
             return btn;
         };
 
         if (currentPage > 0) {
-            paginationContainer.appendChild(createPageBtn(currentPage - 1, '«'));
+            paginationContainer.appendChild(createPageBtn(currentPage - 1, '«', false, 'Предыдущая страница'));
         }
 
         let startPage = Math.max(0, currentPage - 2);
@@ -525,7 +537,7 @@ export class FavoritesManager {
         }
 
         if (currentPage < totalPages - 1) {
-            paginationContainer.appendChild(createPageBtn(currentPage + 1, '»'));
+            paginationContainer.appendChild(createPageBtn(currentPage + 1, '»', false, 'Следующая страница'));
         }
     }
 }

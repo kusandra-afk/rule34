@@ -1,6 +1,7 @@
 /**
  * Reusable Promise-based confirmation modal
  */
+import { openManagedModal, closeManagedModal } from './modalManager.js';
 
 export function showConfirmModal(title, message, options = {}) {
     return new Promise((resolve) => {
@@ -17,31 +18,40 @@ export function showConfirmModal(title, message, options = {}) {
 
         if (titleEl) titleEl.textContent = title;
         if (messageEl) messageEl.textContent = message;
-        // Модалка одна на всё приложение — сбрасываем display/текст кнопок
-        // на дефолт при каждом вызове, иначе состояние от hideCancel одного
-        // вызывающего протечёт в следующий, никак не связанный, вызов.
         if (cancelBtn) cancelBtn.style.display = options.hideCancel ? 'none' : '';
         if (confirmBtn) confirmBtn.textContent = options.confirmLabel || 'Подтвердить';
 
         modal.classList.add('open');
 
-        const cleanup = () => {
+        let settled = false;
+        const finish = (result) => {
+            if (settled) return;
+            settled = true;
             modal.classList.remove('open');
             if (cancelBtn) cancelBtn.removeEventListener('click', onCancel);
             if (confirmBtn) confirmBtn.removeEventListener('click', onConfirm);
+            modal.removeEventListener('click', onBackdropClick);
+            closeManagedModal(modal);
+            resolve(result);
         };
 
-        const onCancel = () => {
-            cleanup();
-            resolve(false);
-        };
-
-        const onConfirm = () => {
-            cleanup();
-            resolve(true);
+        const onCancel = () => finish(false);
+        const onConfirm = () => finish(true);
+        const onBackdropClick = (e) => {
+            if (e.target === modal) finish(false);
         };
 
         if (cancelBtn) cancelBtn.addEventListener('click', onCancel);
         if (confirmBtn) confirmBtn.addEventListener('click', onConfirm);
+        modal.addEventListener('click', onBackdropClick);
+
+        openManagedModal({
+            element: modal,
+            focusContainer: modal.querySelector('.confirm-modal-card') || modal,
+            onClose: () => finish(false),
+            initialFocus: () => (!options.hideCancel && cancelBtn) ? cancelBtn : confirmBtn
+        });
     });
 }
+
+

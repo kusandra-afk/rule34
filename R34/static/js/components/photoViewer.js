@@ -11,6 +11,7 @@ export class PhotoViewer {
         this.paused = false;
         this.elapsedBeforePause = 0;
         this._lastProgressValue = null;
+        this._lastFormattedSecond = -1;
     }
 
     start(duration = 10, onFinish) {
@@ -19,6 +20,8 @@ export class PhotoViewer {
         this.onFinish = onFinish;
         this.paused = false;
         this.elapsedBeforePause = 0;
+        this._lastProgressValue = 0;
+        this._lastFormattedSecond = 0;
         if (this.progressBar) {
             this.progressBar.disabled = false;
             this.progressBar.value = 0;
@@ -67,6 +70,8 @@ export class PhotoViewer {
         this.paused = false;
         this.elapsedBeforePause = 0;
         this.startTime = null;
+        this._lastProgressValue = null;
+        this._lastFormattedSecond = -1;
         if (this.progressBar) {
             this.progressBar.value = 0;
             setRangeGradient(this.progressBar);
@@ -79,24 +84,27 @@ export class PhotoViewer {
     update() {
         if (!this.startTime || this.paused) return;
         const elapsed = (performance.now() - this.startTime) / 1000;
+        const clamped = Math.min(this.duration, elapsed);
         if (this.progressBar) {
-            this.progressBar.value = Math.min(this.duration, elapsed);
-            if (this._lastProgressValue !== elapsed) {
+            if (this._lastProgressValue === null || Math.abs(clamped - this._lastProgressValue) >= 0.04 || clamped >= this.duration) {
+                this.progressBar.value = clamped;
                 setRangeGradient(this.progressBar);
-                this._lastProgressValue = elapsed;
+                this._lastProgressValue = clamped;
             }
         }
-        this.updateDisplay();
+        this.updateDisplay(clamped);
         if (elapsed >= this.duration) {
             this.stop();
             if (this.onFinish) this.onFinish();
         }
     }
 
-    updateDisplay() {
-        const elapsed = this.progressBar ? Number(this.progressBar.value) : 0;
-        if (this.timerSpan) {
-            this.timerSpan.textContent = formatTime(elapsed) + ' / ' + formatTime(this.duration);
+    updateDisplay(elapsedOverride) {
+        const elapsed = elapsedOverride !== undefined ? elapsedOverride : (this.progressBar ? Number(this.progressBar.value) : 0);
+        const curSecond = Math.floor(Math.max(0, elapsed));
+        if (this.timerSpan && curSecond !== this._lastFormattedSecond) {
+            this._lastFormattedSecond = curSecond;
+            this.timerSpan.textContent = formatTime(curSecond) + ' / ' + formatTime(this.duration);
         }
     }
 }

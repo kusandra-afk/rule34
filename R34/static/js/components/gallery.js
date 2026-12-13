@@ -1,10 +1,10 @@
 import { formatCount, throttle } from '../utils.js';
 import { localeTag } from '../i18n/i18n.js';
-import { VideoPlayer } from './videoPlayer.js';
+import { VideoPlayer } from './videoPlayer.js?v=2.6.38';
 import { icon } from '../icons.js';
 import { StorageManager } from '../storage.js';
-import { CardComponent } from './cardComponent.js';
-import { FullscreenViewer } from './fullscreenViewer.js';
+import { CardComponent } from './cardComponent.js?v=2.6.36';
+import { FullscreenViewer } from './fullscreenViewer.js?v=2.6.42';
 import { FavoritesManager } from './favoritesManager.js';
 
 export class Gallery {
@@ -36,7 +36,6 @@ export class Gallery {
         this.favoritesPage = 0;
         this.profileResultsDiv = document.getElementById('profile-results');
         this._lowPowerMode = this.isLowPowerMode();
-        this.loadLimitEnabled = localStorage.getItem('r34_load_limit_enabled') === 'true';
         this.preloadMode = localStorage.getItem('r34_preload_mode') || 'near';
 
         // Columns state
@@ -45,17 +44,20 @@ export class Gallery {
         this.currentColumns = parseInt(savedCols, 10) || 1;
         this.isCustomColumns = savedIsCustom;
 
-        // Resize listener for dynamic performance optimization of columns
-        this._resizeRaf = null;
+        // Resize listener: skip vertical-only mobile URL-bar resizes and debounce layout rehydration
+        this._resizeTimer = null;
+        this._lastResizeWidth = window.innerWidth;
         window.addEventListener('resize', () => {
-            if (this._resizeRaf) cancelAnimationFrame(this._resizeRaf);
-            this._resizeRaf = requestAnimationFrame(() => {
-                // Высоты заглушек посчитаны под старую ширину окна/раскладку —
-                // при ресайзе они больше не гарантированно верны, поэтому
-                // сначала возвращаем все заглушки в настоящие карточки.
+            const currentWidth = window.innerWidth;
+            if (currentWidth === this._lastResizeWidth) return;
+            this._lastResizeWidth = currentWidth;
+            this.applyColumnsStyle();
+            if (this._resizeTimer) clearTimeout(this._resizeTimer);
+            this._resizeTimer = setTimeout(() => {
+                this._resizeTimer = null;
                 this.hydrateAllPlaceholders();
                 this.applyColumnsStyle();
-            });
+            }, 140);
         });
 
         if (this.resultsDiv) {
@@ -68,6 +70,17 @@ export class Gallery {
 
         // Sync favorites from Rule34 on load
         this.syncFavorites();
+
+        // Закрываем инспектор многоколончатого режима по Esc (если не открыто модальное окно или fullscreen)
+        this._inspectorKeyHandler = (e) => {
+            if (e.key !== 'Escape') return;
+            if (!this._gridInspector || this._gridInspector.hidden || !this._gridInspector.classList.contains('is-open')) return;
+            if (this.fullscreenContainer) return;
+            if (document.querySelector('.settings-modal.active, .confirm-modal.active, .game-choice-modal.active, #tutorial-modal.active')) return;
+            e.preventDefault();
+            this._closeGridInspector();
+        };
+        document.addEventListener('keydown', this._inspectorKeyHandler);
     }
 
     isLowPowerMode() {
@@ -301,14 +314,17 @@ export class Gallery {
             if (this.fullscreenContainer) {
                 const photoBar = this.fullscreenContainer.querySelector('.photo-controls-bar');
                 if (photoBar) {
-                    photoBar.style.display = autoSlideEnabled ? 'flex' : 'none';
+                    photoBar.style.display = '';
+                    photoBar.classList.toggle('auto-slide-off', !autoSlideEnabled);
                 }
                 const photoPlayBtn = this.fullscreenContainer.querySelector('.photo-bottom-play-btn');
                 if (photoPlayBtn) {
                     if (this._photoViewer.paused) {
-                        photoPlayBtn.innerHTML = `<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z" fill="currentColor"/></svg>`;
+                        photoPlayBtn.setAttribute('aria-label', 'Продолжить слайдшоу');
+                        photoPlayBtn.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor"/></svg>`;
                     } else {
-                        photoPlayBtn.innerHTML = `<svg viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z" fill="currentColor"/></svg>`;
+                        photoPlayBtn.setAttribute('aria-label', 'Пауза слайдшоу');
+                        photoPlayBtn.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z" fill="currentColor"/></svg>`;
                     }
                 }
             }
@@ -326,10 +342,14 @@ export class Gallery {
                 document.body.setAttribute('data-gallery-cols', cols);
             }
             this.resultsDiv.classList.toggle('multi-cols-mode', cols >= 2);
+            if (cols < 2 && !this.isFavoritesActive) {
+                this._closeGridInspector(true);
+            }
         }
     }
 
     setColumns(cols, isCustom = false) {
+        this._closeGridInspector(true);
         this.currentColumns = cols;
         this.isCustomColumns = isCustom;
         StorageManager.setItem('r34_gallery_cols', cols);
@@ -384,12 +404,25 @@ export class Gallery {
                 if (duration > 0) {
                     if (minDuration > 0 && duration < minDuration) {
                         container.style.display = 'none';
+                        if (container._detailsDrawer) {
+                            container._detailsDrawer.classList.remove('is-open', 'is-closing');
+                            container._detailsDrawer.hidden = true;
+                        }
                         if (container.extraInfo) {
                             container.extraInfo.style.display = 'none';
                             container.extraInfo.setAttribute('hidden', 'true');
                         }
                     } else {
                         container.style.display = '';
+                        if (container._detailsDrawer) {
+                            if (this.openedInfoIndex === idx) {
+                                container._detailsDrawer.hidden = false;
+                                container._detailsDrawer.classList.add('is-open');
+                            } else {
+                                container._detailsDrawer.classList.remove('is-open', 'is-closing');
+                                container._detailsDrawer.hidden = true;
+                            }
+                        }
                         if (container.extraInfo) {
                             container.extraInfo.removeAttribute('hidden');
                             if (this.openedInfoIndex === idx) {
@@ -410,19 +443,30 @@ export class Gallery {
         });
     }
 
-    displayResults(posts, realCount) {
-        if (this.resultsDiv) {
-            const videos = this.resultsDiv.querySelectorAll('video');
-            videos.forEach(v => {
+    _destroyVideoPlayersIn(root) {
+        if (!root) return;
+        const videos = root.querySelectorAll('video');
+        videos.forEach(v => {
+            if (v._videoPlayerInstance && typeof v._videoPlayerInstance._destroy === 'function') {
                 try {
-                    v.pause();
-                    v.src = "";
-                    v.load();
+                    v._videoPlayerInstance._destroy();
                 } catch (e) {
-                    // Ignore cleanup issues while swapping gallery content.
+                    console.log('Error destroying VideoPlayer instance:', e);
                 }
-            });
-        }
+            }
+            try {
+                v.pause();
+                v.removeAttribute('src');
+                v.load();
+            } catch (e) {
+                // Ignore cleanup issues while swapping gallery content.
+            }
+        });
+    }
+
+    displayResults(posts, realCount) {
+        this._closeGridInspector(true);
+        this._destroyVideoPlayersIn(this.resultsDiv);
         this.currentPosts = Array.isArray(posts) ? posts : [];
         this.realCount = realCount || this.currentPosts.length;
         this.updateCountDisplay();
@@ -473,6 +517,13 @@ export class Gallery {
 
     renderGallery(append = false, offset = 0) {
         if (!append) {
+            this._closeGridInspector(true);
+            this._renderGeneration = (this._renderGeneration || 0) + 1;
+            if (this._chunkRenderRaf) {
+                cancelAnimationFrame(this._chunkRenderRaf);
+                this._chunkRenderRaf = null;
+            }
+            this._destroyVideoPlayersIn(this.resultsDiv);
             this.resultsDiv.innerHTML = '';
             this._dropPreloadCaches();
             if (this.observer) this.observer.disconnect();
@@ -483,13 +534,10 @@ export class Gallery {
             this._virtualObserver = null;
             if (this._revealObserver) this._revealObserver.disconnect();
             this._revealObserver = null;
-            // Set dynamic columns on initial render with responsive limitations
             this.applyColumnsStyle();
         }
+        const renderGen = this._renderGeneration || 1;
         if (!this.observer) {
-            // Scroll-reveal карточек: отдельный наблюдатель с «узким» rootMargin.
-            // У this.observer запас большой (грузит медиа заранее) — для reveal
-            // нужен момент, когда карточка реально входит в экран.
             this._revealObserver = new window.IntersectionObserver(this._handleReveal.bind(this), {
                 root: null,
                 rootMargin: '0px 0px -30px 0px',
@@ -507,90 +555,69 @@ export class Gallery {
                 threshold: 0.7
             });
 
-            // Виртуализация карточек, которые ушли далеко за пределы экрана
-            // (см. handleVirtualIntersection / _virtualizeCard / _hydrateCard).
-            // Отступ намного больше, чем у this.observer — карточка сначала
-            // выгружает медиа (уже существующая логика), и только когда она
-            // уедет ЕЩЁ дальше, целиком подменяется на лёгкую заглушку.
-            // В режиме слабых устройств карточки сворачиваются в заглушки
-            // раньше: живых карточек в DOM заметно меньше, а значит меньше
-            // декодированных медиа и composited-слоёв.
-            // Запас виртуализации — это НЕ запас предзагрузки медиа (его задаёт
-            // this.observer с куда меньшим отступом). Здесь решается, сколько
-            // пустых, но всё ещё настоящих карточек (с рамкой, тенью и blur-
-            // слоем) висит в DOM вокруг экрана. ±4000px держало больше десятка
-            // экранов карточек, и на длинной ленте это заметный вес в памяти и
-            // GPU. ±2000px достаточно, чтобы карточка гарантированно успела
-            // собраться обратно задолго до того, как её увидит человек.
             this._virtualObserver = new window.IntersectionObserver(this.handleVirtualIntersection.bind(this), {
                 root: null,
                 rootMargin: this.isLowPowerMode() ? '1200px 0px 1200px 0px' : '2000px 0px 2000px 0px',
                 threshold: 0
             });
         }
-        
-        const fragment = document.createDocumentFragment();
-        // Карточки копим и подключаем к наблюдателям ПОСЛЕ вставки в DOM:
-        // иначе первый entry IntersectionObserver приходит, пока элемент ещё
-        // в <fragment> (геометрия 0×0, «не пересекается») — из-за этого
-        // виртуализация ошибочно подменяла видимые карточки заглушкой,
-        // а scroll-reveal не срабатывал.
-        const observeTargets = [];
+
         const posts = this.currentPosts.slice(offset);
         const lowPowerMode = this.isLowPowerMode();
-        // «Ограничить число карточек за раз»: за один проход рендерится не больше
-        // 100 карточек. Это ровно максимум, который отдаёт API Rule34 за один
-        // запрос (см. apiSettings.js), поэтому при первичной загрузке и догрузке
-        // ограничение совпадает с размером одной страницы. Реальный эффект оно
-        // даёт на полной перерисовке накопленной ленты (например, refreshCurrentView
-        // при смене темы): без лимита все накопившиеся за прокрутку посты рисуются
-        // разом, с лимитом — только первые 100, остальное подтягивается дальше.
-        const initialLimit = this.loadLimitEnabled ? 100 : Infinity;
-        const postsToRender = lowPowerMode && !append ? posts.slice(0, 24) : posts.slice(0, initialLimit);
-        postsToRender.forEach((post, idx) => {
-            const index = offset + idx;
-            const container = this.createCard(post, index);
-            fragment.appendChild(container);
-            if (!lowPowerMode) {
-                const sourceBlock = this.createSourceBlock(post);
-                if (sourceBlock) {
-                    container._sourceBlock = sourceBlock;
-                    if (container.style.display === 'none') {
-                        sourceBlock.hidden = true;
-                    }
-                    fragment.appendChild(sourceBlock);
+        const postsToRender = lowPowerMode && !append ? posts.slice(0, 24) : posts;
+
+        const mountChunk = (chunk, startIdxOffset) => {
+            if (!this.resultsDiv || renderGen !== (this._renderGeneration || 1)) return;
+            const fragment = document.createDocumentFragment();
+            const observeTargets = [];
+            chunk.forEach((post, localIdx) => {
+                const idx = startIdxOffset + localIdx;
+                const index = offset + idx;
+                const container = this.createCard(post, index);
+                fragment.appendChild(container);
+                const isAboveFoldInitial = !append && index < 4;
+                if (this._revealObserver && !lowPowerMode && !isAboveFoldInitial) {
+                    container.classList.add('card-reveal');
                 }
-                const extraInfo = this.createExtraInfo(post, index);
-                container.extraInfo = extraInfo;
-                if (container.style.display === 'none') {
-                    extraInfo.style.display = 'none';
-                    extraInfo.setAttribute('hidden', 'true');
-                }
-                fragment.appendChild(extraInfo);
-            }
-            // Scroll-reveal: прячем до появления; подключение к наблюдателю — ниже,
-            // после вставки фрагмента в DOM.
-            // В режиме слабых устройств появление не анимируем вообще: лишний
-            // IntersectionObserver-колбэк на каждую карточку и лишний кадр
-            // «скрыто → видимо» там, где анимация всё равно отключена.
-            if (this._revealObserver && !lowPowerMode) {
-                container.classList.add('card-reveal');
-            }
-            observeTargets.push(container);
-        });
-        if (this.resultsDiv) {
+                observeTargets.push(container);
+            });
             this.resultsDiv.appendChild(fragment);
+            observeTargets.forEach(container => {
+                if (this.observer) this.observer.observe(container);
+                if (this._playbackObserver) this._playbackObserver.observe(container);
+                if (this._virtualObserver) this._virtualObserver.observe(container);
+                if (this._revealObserver) this._revealObserver.observe(container);
+            });
+        };
+
+        const FIRST_BATCH = 12;
+        const CHUNK_SIZE = 16;
+
+        if (postsToRender.length <= 16) {
+            mountChunk(postsToRender, 0);
+            this.updateDeveloperPanel();
+            return;
         }
-        // Подключаем наблюдатели уже к вставленным (разложенным) карточкам —
-        // первый entry теперь отражает реальный лэйаут. Видимая часть сетки
-        // выезжает сразу со стаггером, остальные — при долистывании (scroll-reveal).
-        observeTargets.forEach(container => {
-            this.observer.observe(container);
-            if (this._playbackObserver) this._playbackObserver.observe(container);
-            if (this._virtualObserver) this._virtualObserver.observe(container);
-            if (this._revealObserver) this._revealObserver.observe(container);
-        });
+
+        mountChunk(postsToRender.slice(0, FIRST_BATCH), 0);
         this.updateDeveloperPanel();
+
+        let cursor = FIRST_BATCH;
+        const pump = () => {
+            this._chunkRenderRaf = null;
+            if (renderGen !== (this._renderGeneration || 1)) return;
+            const nextChunk = postsToRender.slice(cursor, cursor + CHUNK_SIZE);
+            if (nextChunk.length > 0) {
+                mountChunk(nextChunk, cursor);
+                cursor += nextChunk.length;
+            }
+            if (cursor < postsToRender.length) {
+                this._chunkRenderRaf = requestAnimationFrame(pump);
+            } else {
+                this.updateDeveloperPanel();
+            }
+        };
+        this._chunkRenderRaf = requestAnimationFrame(pump);
     }
 
     // Scroll-reveal: карточки, вошедшие во вьюпорт одним кадром, выезжают
@@ -602,7 +629,7 @@ export class Gallery {
         for (const entry of entries) {
             if (!entry.isIntersecting) continue;
             const el = entry.target;
-            el.style.setProperty('--reveal-delay', (Math.min(i, 7) * 55) + 'ms');
+            el.style.setProperty('--reveal-delay', (Math.min(i, 4) * 28) + 'ms');
             el.classList.add('card-revealed');
             this._scheduleRevealFinish(el);
             this._revealObserver.unobserve(el);
@@ -610,12 +637,7 @@ export class Gallery {
         }
     }
 
-    /* Снимает reveal-классы после того, как анимация появления отыграла.
-       Пока .card-revealed висит на карточке, правило hover
-       (`animation: var(--hover-animation, none)`) его выключает, а при уходе
-       курсора/пальца анимация cardReveal ЗАПУСКАЕТСЯ ЗАНОВО с нулевого кадра —
-       карточка дёргается при каждом наведении и нажатии. Как только классы
-       сняты (base-состояние карточки само видимое), hover нечего отменять. */
+    /* Снимает reveal-классы после того, как анимация появления отыграла. */
     _scheduleRevealFinish(el) {
         let done = false;
         let timer = null;
@@ -630,10 +652,8 @@ export class Gallery {
             if (e.target === el && e.animationName === 'cardReveal') finish();
         };
         el.addEventListener('animationend', onEnd);
-        // Страховка: при prefers-reduced-motion анимации нет (animationend не
-        // придёт), и на случай прерванной анимации — снимаем по таймеру.
         const delay = parseInt(el.style.getPropertyValue('--reveal-delay'), 10) || 0;
-        timer = setTimeout(finish, delay + 720);
+        timer = setTimeout(finish, delay + 380);
     }
 
     handleIntersection(entries) {
@@ -740,18 +760,15 @@ export class Gallery {
         // это единственная карточка, чьи соседние блоки реально на виду.
         if (idx === this.openedInfoIndex) return;
 
+        const isFav = Boolean(container._isFavoriteCard || container.dataset.fav === '1');
+        const transitionKey = `${isFav ? 'fav' : 'gal'}:${idx}`;
+
         // Гистерезис против дребезга: подмена карточка<->заглушка чуть меняет
-        // итоговую высоту (заглушке высоту фиксирует JS-снимок, а у настоящей
-        // карточки её задаёт CSS aspect-ratio) — этого хватает, чтобы для
-        // карточек прямо на границе rootMargin наблюдатель тут же увидел
-        // повторное пересечение и запустил обратный переход, а тот снова
-        // прямой, и так сотни раз в секунду. Не даём одному и тому же idx
-        // переключаться туда-обратно чаще, чем раз в 400мс — цикл рвётся, а
-        // на настоящий скролл это не влияет (человек столько не успевает).
+        // итоговую высоту — не даём одной карточке переключаться чаще раза в 400мс.
         const nowTs = performance.now();
-        const lastTs = this._virtualTransitionAt.get(idx) || 0;
+        const lastTs = this._virtualTransitionAt.get(transitionKey) || 0;
         if (nowTs - lastTs < 400) return;
-        this._virtualTransitionAt.set(idx, nowTs);
+        this._virtualTransitionAt.set(transitionKey, nowTs);
 
         const height = precomputedHeight != null ? precomputedHeight : container.getBoundingClientRect().height;
 
@@ -764,14 +781,16 @@ export class Gallery {
 
         // Скрытые source/info-блоки карточки не занимают места в раскладке
         // (media-source-block и media-extra-info по умолчанию hidden) — их
-        // можно просто выбросить, toggleExtraInfo пересоздаст их по клику,
-        // как и для только что подгруженных карточек.
+        // можно просто выбросить, toggleExtraInfo пересоздаст их по клику.
+        if (container._detailsDrawer) container._detailsDrawer.remove();
         if (container._sourceBlock) container._sourceBlock.remove();
         if (container.extraInfo) container.extraInfo.remove();
 
         const placeholder = document.createElement('div');
         placeholder.className = 'media-placeholder-slot';
         placeholder.dataset.idx = String(idx);
+        if (isFav) placeholder.dataset.fav = '1';
+        if (container.classList.contains('custom-cols')) placeholder.classList.add('custom-cols');
         placeholder.style.height = height + 'px';
 
         container.replaceWith(placeholder);
@@ -785,17 +804,14 @@ export class Gallery {
             placeholder._hydrateTimer = null;
         }
         const idx = parseInt(placeholder.dataset.idx, 10);
-        // Тот же гистерезис, что и в _virtualizeCard — см. комментарий там.
+        const isFav = placeholder.dataset.fav === '1';
+        const transitionKey = `${isFav ? 'fav' : 'gal'}:${idx}`;
+
+        // Тот же гистерезис, что и в _virtualizeCard.
         const nowTs = performance.now();
-        const lastTs = this._virtualTransitionAt.get(idx) || 0;
+        const lastTs = this._virtualTransitionAt.get(transitionKey) || 0;
         const elapsed = nowTs - lastTs;
         if (elapsed < 400) {
-            // Гистерезис не должен оставлять пустое место на экране. Заглушку,
-            // которую уже видно, собираем сразу: при быстром рывке вверх/вниз
-            // повторного пересечения может не быть, пока она не выйдет за
-            // rootMargin. Остальные повторяем по таймеру — иначе такая
-            // заглушка так и висела бы пустой, пока до неё не долистают и не
-            // уедут обратно.
             const rect = placeholder.getBoundingClientRect();
             const onScreen = rect.bottom > 0 && rect.top < window.innerHeight;
             if (!onScreen) {
@@ -806,19 +822,20 @@ export class Gallery {
                 return;
             }
         }
-        this._virtualTransitionAt.set(idx, nowTs);
+        this._virtualTransitionAt.set(transitionKey, nowTs);
 
-        const post = this.currentPosts[idx];
+        const post = isFav ? this.favoritesPosts?.[idx] : this.currentPosts[idx];
         if (!post) return;
 
         const container = this.createCard(post, idx);
-        // Гидратация происходит далеко за пределами экрана (у виртуализации
-        // rootMargin в 4000px), но карточка создаётся «с нуля» — reveal-класса
-        // у неё нет. После первого же круга «свернул в заглушку → развернул»
-        // появление переставало анимироваться: карточка уже видима, а reveal
-        // для неё больше никогда не срабатывает. Возвращаем тот же цикл, что
-        // и в renderGallery: скрыта → ждёт пересечения с экраном → выезжает.
-        // Наблюдатель снимает класс сам (см. _handleReveal / _scheduleRevealFinish).
+        if (isFav) {
+            container._post = post;
+            container._isFavoriteCard = true;
+            container.dataset.fav = '1';
+            const favCols = FavoritesManager.getDisplayedFavoritesColumns(this);
+            if (favCols >= 2) container.classList.add('custom-cols');
+            else container.classList.remove('custom-cols');
+        }
         const lowPowerMode = this.isLowPowerMode();
         if (this._revealObserver && !lowPowerMode) container.classList.add('card-reveal');
         placeholder.replaceWith(container);
@@ -833,14 +850,13 @@ export class Gallery {
     }
 
     // Высота заглушек считалась при текущей раскладке (ширине окна,
-    // количестве колонок). При ресайзе эти цифры больше не гарантированно
-    // верны — вместо того чтобы гадать новую высоту, просто возвращаем все
-    // заглушки в настоящие карточки, они пересчитаются по новой раскладке
-    // сами, как и остальные карточки на странице.
+    // количестве колонок). При ресайзе возвращаем заглушки в карточки.
     hydrateAllPlaceholders() {
-        if (!this.resultsDiv) return;
-        const placeholders = this.resultsDiv.querySelectorAll('.media-placeholder-slot');
-        placeholders.forEach(el => this._hydrateCard(el));
+        [this.resultsDiv, this.profileResultsDiv].forEach(root => {
+            if (!root) return;
+            const placeholders = root.querySelectorAll('.media-placeholder-slot');
+            placeholders.forEach(el => this._hydrateCard(el));
+        });
     }
 
     unloadMedia(container) {
@@ -916,9 +932,13 @@ export class Gallery {
         const gifLabel = container.querySelectorAll('.gif-label');
         gifLabel.forEach(el => el.remove());
 
+        const ambientEls = container.querySelectorAll('.card-ambient-progress, .card-video-duration-pill');
+        ambientEls.forEach(el => el.remove());
+
         if (!container.querySelector('.media-placeholder')) {
             const idx = parseInt(container.dataset.idx, 10);
-            const post = this.currentPosts[idx];
+            const isFav = Boolean(container._isFavoriteCard || container.dataset.fav === '1' || this.isFavoritesActive);
+            const post = container._post || (isFav ? this.favoritesPosts?.[idx] : this.currentPosts[idx]);
             const isVideo = post ? ['mp4', 'webm', 'mov'].includes((post.file_url?.split('.').pop() || '').toLowerCase()) : false;
             const placeholder = document.createElement('div');
             placeholder.className = 'media-placeholder';
@@ -960,7 +980,7 @@ export class Gallery {
 
     async categorizeTagsForCard(infoEl, index) {
         const postsList = this.isFavoritesActive ? this.favoritesPosts : this.currentPosts;
-        const post = postsList?.[index] || this.currentPosts[index];
+        const post = infoEl?._post || postsList?.[index] || this.currentPosts[index] || this.favoritesPosts?.[index];
         if (!post) return;
         
         infoEl.dataset.categorized = "1";
@@ -1090,244 +1110,575 @@ export class Gallery {
         return 1;
     }
 
-    // Плавно скрывает блок тегов/источника: схлопывает его реальную высоту
-    // (а не только opacity), чтобы карточки снизу подтягивались вверх
-    // синхронно с анимацией, а не прыгали на место только в конце.
-    _animateHideInfoBlock(el) {
-        if (!el || el.hidden) return;
-        // Если блок ещё открывается — останавливаем рост на текущей высоте
-        if (el._openTimer) {
-            clearTimeout(el._openTimer);
-            el._openTimer = null;
+    _ensureDetailsDrawer(container, targetSourceBlock, targetInfo, index) {
+        let drawer = container?._detailsDrawer || null;
+        if (!drawer) {
+            drawer = document.createElement('div');
+            drawer.className = 'media-details-drawer';
+            drawer.hidden = true;
+            const inner = document.createElement('div');
+            inner.className = 'media-details-drawer-inner';
+            const card = document.createElement('div');
+            card.className = 'media-details-drawer-card';
+            inner.appendChild(card);
+            drawer.appendChild(inner);
+            drawer._inner = inner;
+            drawer._card = card;
+            drawer._openToken = 0;
+            if (container) container._detailsDrawer = drawer;
         }
-        el.classList.remove('is-opening');
-        if (el._closeTimer) {
-            clearTimeout(el._closeTimer);
-            el._closeTimer = null;
+        drawer.dataset.idx = String(index);
+        const card = drawer._card || drawer.querySelector('.media-details-drawer-card') || drawer._inner || drawer.querySelector('.media-details-drawer-inner');
+        if (targetSourceBlock) {
+            targetSourceBlock.hidden = false;
+            if (targetSourceBlock.parentElement !== card) card.appendChild(targetSourceBlock);
         }
-        const startHeight = el.offsetHeight;
-        el.style.height = startHeight + 'px';
-        el.style.overflow = 'hidden';
-        el.classList.add('is-closing');
-        // Сдвиг открытия доезжает до нуля вместе со схлопыванием, а не
-        // обрывается (transform входит в transition у .is-closing)
-        el.style.transform = '';
-        void el.offsetHeight; // форсируем reflow, чтобы стартовая высота зафиксировалась до перехода
-        el.style.height = '0px';
-        el.style.marginTop = '0px';
-        el.style.marginBottom = '0px';
-        el.style.paddingTop = '0px';
-        el.style.paddingBottom = '0px';
-        el.style.opacity = '0';
+        if (targetInfo) {
+            targetInfo.hidden = false;
+            targetInfo.style.display = '';
+            if (targetInfo.parentElement !== card) card.appendChild(targetInfo);
+        }
+        return drawer;
+    }
+
+    _closeDetailsDrawer(drawer) {
+        if (!drawer || drawer.hidden) return;
+        drawer._openToken = (Number(drawer._openToken) || 0) + 1;
+        if (drawer._openRaf) {
+            cancelAnimationFrame(drawer._openRaf);
+            drawer._openRaf = null;
+        }
+        if (drawer._closeTimer) {
+            clearTimeout(drawer._closeTimer);
+            drawer._closeTimer = null;
+        }
+        if (drawer._onCloseEnd) {
+            drawer.removeEventListener('transitionend', drawer._onCloseEnd);
+            drawer._onCloseEnd = null;
+        }
+
+        const instant = document.body.classList.contains('r34-low-power-mode')
+            || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+
+        if (instant || !drawer.classList.contains('is-open')) {
+            drawer.classList.remove('is-open', 'is-closing');
+            drawer.hidden = true;
+            return;
+        }
+
+        drawer.classList.add('is-closing');
+        drawer.classList.remove('is-open');
+
         const finish = () => {
+            if (drawer._closeTimer) {
+                clearTimeout(drawer._closeTimer);
+                drawer._closeTimer = null;
+            }
+            if (drawer._onCloseEnd) {
+                drawer.removeEventListener('transitionend', drawer._onCloseEnd);
+                drawer._onCloseEnd = null;
+            }
+            drawer.classList.remove('is-closing');
+            drawer.hidden = true;
+        };
+
+        drawer._onCloseEnd = (e) => {
+            if (e.target === drawer && e.propertyName === 'grid-template-rows') {
+                finish();
+            }
+        };
+        drawer.addEventListener('transitionend', drawer._onCloseEnd);
+        drawer._closeTimer = setTimeout(finish, 420);
+    }
+
+    _openDetailsDrawer(drawer) {
+        if (!drawer) return;
+        if (drawer._closeTimer) {
+            clearTimeout(drawer._closeTimer);
+            drawer._closeTimer = null;
+        }
+        if (drawer._onCloseEnd) {
+            drawer.removeEventListener('transitionend', drawer._onCloseEnd);
+            drawer._onCloseEnd = null;
+        }
+        if (drawer._openRaf) {
+            cancelAnimationFrame(drawer._openRaf);
+            drawer._openRaf = null;
+        }
+
+        drawer.classList.remove('is-closing');
+
+        const instant = document.body.classList.contains('r34-low-power-mode')
+            || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+
+        if (instant) {
+            drawer.hidden = false;
+            drawer.classList.add('is-open');
+            return;
+        }
+
+        const token = (drawer._openToken = (Number(drawer._openToken) || 0) + 1);
+        if (drawer.hidden) {
+            drawer.classList.remove('is-open');
+            drawer.hidden = false;
+        }
+
+        drawer._openRaf = requestAnimationFrame(() => {
+            if (drawer._openToken !== token || drawer.hidden) return;
+            drawer._openRaf = requestAnimationFrame(() => {
+                drawer._openRaf = null;
+                if (drawer._openToken !== token || drawer.hidden) return;
+                drawer.classList.add('is-open');
+            });
+        });
+    }
+
+    _isMultiColumnGrid(parentGrid) {
+        if (!parentGrid) return false;
+        if (parentGrid.classList.contains('multi-cols-mode')) return true;
+        return this.getGridColumnCount(parentGrid) >= 2;
+    }
+
+    _ensureGridInspector() {
+        if (this._gridInspector && this._gridInspector.isConnected) {
+            return this._gridInspector;
+        }
+
+        const backdrop = document.createElement('div');
+        backdrop.className = 'r34-grid-inspector-backdrop';
+        backdrop.hidden = true;
+        backdrop.addEventListener('click', (e) => {
+            e.stopPropagation();
+            this._closeGridInspector();
+        });
+
+        const panel = document.createElement('aside');
+        panel.className = 'r34-grid-inspector';
+        panel.setAttribute('role', 'dialog');
+        panel.setAttribute('aria-label', 'Информация о посте');
+        panel.setAttribute('aria-hidden', 'true');
+        panel.hidden = true;
+
+        const handle = document.createElement('div');
+        handle.className = 'r34-grid-inspector-handle';
+
+        const header = document.createElement('div');
+        header.className = 'r34-grid-inspector-header';
+
+        const preview = document.createElement('div');
+        preview.className = 'r34-inspector-preview';
+
+        const thumbBtn = document.createElement('button');
+        thumbBtn.type = 'button';
+        thumbBtn.className = 'r34-inspector-thumb-btn';
+        thumbBtn.title = 'Открыть на весь экран';
+        thumbBtn.setAttribute('aria-label', 'Открыть на весь экран');
+
+        const thumbImg = document.createElement('img');
+        thumbImg.className = 'r34-inspector-thumb-img';
+        thumbImg.alt = '';
+        thumbImg.decoding = 'async';
+        thumbBtn.appendChild(thumbImg);
+
+        const thumbBadge = document.createElement('span');
+        thumbBadge.className = 'r34-inspector-thumb-badge';
+        thumbBadge.hidden = true;
+        thumbBtn.appendChild(thumbBadge);
+
+        const titleWrap = document.createElement('div');
+        titleWrap.className = 'r34-inspector-title-wrap';
+        const kicker = document.createElement('div');
+        kicker.className = 'r34-inspector-kicker';
+        const submeta = document.createElement('div');
+        submeta.className = 'r34-inspector-submeta';
+        titleWrap.appendChild(kicker);
+        titleWrap.appendChild(submeta);
+
+        preview.appendChild(thumbBtn);
+        preview.appendChild(titleWrap);
+
+        const actions = document.createElement('div');
+        actions.className = 'r34-inspector-actions';
+
+        const fsBtn = document.createElement('button');
+        fsBtn.type = 'button';
+        fsBtn.className = 'r34-inspector-icon-btn r34-inspector-fs-btn';
+        fsBtn.title = 'Открыть на весь экран';
+        fsBtn.setAttribute('aria-label', 'Открыть на весь экран');
+        fsBtn.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg>';
+
+        const closeBtn = document.createElement('button');
+        closeBtn.type = 'button';
+        closeBtn.className = 'r34-inspector-icon-btn r34-inspector-close';
+        closeBtn.title = 'Закрыть';
+        closeBtn.setAttribute('aria-label', 'Закрыть панель');
+        closeBtn.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>';
+        closeBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            this._closeGridInspector();
+        });
+
+        actions.appendChild(fsBtn);
+        actions.appendChild(closeBtn);
+        header.appendChild(preview);
+        header.appendChild(actions);
+
+        const body = document.createElement('div');
+        body.className = 'r34-grid-inspector-body';
+
+        panel.appendChild(handle);
+        panel.appendChild(header);
+        panel.appendChild(body);
+
+        const launchFullscreen = (e) => {
+            e.stopPropagation();
+            const activeIdx = this._inspectorActiveIndex;
+            const activePosts = this._inspectorActivePosts;
+            this._closeGridInspector(true);
+            if (activeIdx !== null && activeIdx !== undefined) {
+                this.openFullscreen(activeIdx, activePosts);
+            }
+        };
+        thumbBtn.addEventListener('click', launchFullscreen);
+        fsBtn.addEventListener('click', launchFullscreen);
+
+        // Жест смахивания вниз на мобильном bottom-sheet
+        let dragStartY = 0;
+        let dragCurrentY = 0;
+        let isDraggingSheet = false;
+        let dragStartTime = 0;
+
+        const isBottomSheetMode = () => window.innerWidth <= 768;
+
+        const resetSheetDrag = () => {
+            if (!isDraggingSheet) return;
+            isDraggingSheet = false;
+            panel.style.transition = '';
+            panel.style.transform = '';
+            backdrop.style.transition = '';
+            backdrop.style.opacity = '';
+        };
+
+        const onTouchStart = (e) => {
+            if (!isBottomSheetMode() || !panel.classList.contains('is-open') || e.touches.length !== 1) return;
+            const fromHeader = e.target.closest('.r34-grid-inspector-handle, .r34-grid-inspector-header');
+            const atBodyTop = body.scrollTop <= 1;
+            if (!fromHeader && !atBodyTop) return;
+            dragStartY = e.touches[0].clientY;
+            dragCurrentY = dragStartY;
+            dragStartTime = performance.now();
+            isDraggingSheet = false;
+        };
+
+        const onTouchMove = (e) => {
+            if (!dragStartY || !isBottomSheetMode() || e.touches.length !== 1) return;
+            const dy = e.touches[0].clientY - dragStartY;
+            if (!isDraggingSheet) {
+                if (dy > 10 && (e.target.closest('.r34-grid-inspector-handle, .r34-grid-inspector-header') || body.scrollTop <= 1)) {
+                    isDraggingSheet = true;
+                    panel.style.transition = 'none';
+                    backdrop.style.transition = 'none';
+                } else if (dy < -8) {
+                    dragStartY = 0;
+                    return;
+                }
+            }
+            if (isDraggingSheet) {
+                dragCurrentY = Math.max(0, dy);
+                if (e.cancelable) e.preventDefault();
+                panel.style.transform = `translate3d(0, ${dragCurrentY}px, 0)`;
+                const ratio = Math.max(0, 1 - dragCurrentY / 280);
+                backdrop.style.opacity = String(ratio);
+            }
+        };
+
+        const onTouchEnd = () => {
+            if (!dragStartY) return;
+            const dy = dragCurrentY;
+            const dt = Math.max(1, performance.now() - dragStartTime);
+            const velocity = dy / dt;
+            dragStartY = 0;
+            dragCurrentY = 0;
+            if (!isDraggingSheet) return;
+            isDraggingSheet = false;
+            panel.style.transition = '';
+            backdrop.style.transition = '';
+            backdrop.style.opacity = '';
+            if (dy > 90 || (dy > 40 && velocity > 0.45)) {
+                panel.style.transform = '';
+                this._closeGridInspector();
+            } else {
+                panel.style.transform = '';
+            }
+        };
+
+        panel.addEventListener('touchstart', onTouchStart, { passive: true });
+        panel.addEventListener('touchmove', onTouchMove, { passive: false });
+        panel.addEventListener('touchend', onTouchEnd, { passive: true });
+        panel.addEventListener('touchcancel', resetSheetDrag, { passive: true });
+
+        document.body.appendChild(backdrop);
+        document.body.appendChild(panel);
+
+        panel._refs = { backdrop, thumbImg, thumbBadge, kicker, submeta, body };
+        this._gridInspector = panel;
+        this._gridInspectorBackdrop = backdrop;
+        this._inspectorToken = 0;
+        return panel;
+    }
+
+    _restoreInspectorBodyNodes() {
+        const panel = this._gridInspector;
+        if (!panel || !panel._refs) return;
+        const { body } = panel._refs;
+        const children = Array.from(body.children);
+        children.forEach((el) => {
             el.hidden = true;
-            el.classList.remove('is-closing');
-            el.style.height = '';
-            el.style.overflow = '';
-            el.style.marginTop = '';
-            el.style.marginBottom = '';
-            el.style.paddingTop = '';
-            el.style.paddingBottom = '';
-            el.style.opacity = '';
-            el.style.transform = '';
-            el._closeTimer = null;
-        };
-        el.addEventListener('transitionend', (e) => {
-            if (e.target === el && e.propertyName === 'height') finish();
-        }, { once: true });
-        el._closeTimer = setTimeout(finish, 400);
+            el.remove();
+        });
     }
 
-    /* Ставит инфо-блок в «нулевое» состояние сразу после показа
-       (hidden = false): высота/отступы/прозрачность — ноль, сдвиг — чуть
-       выше. Блок уже в DOM, но не мелькает в полный размер до старта
-       анимации (в том числе пока готовится содержимое — categorizeTagsForCard).
-       Переходы здесь НЕ включаются — только инлайн-старт. */
-    _beginShowInfoBlock(el) {
-        if (!el) return;
-        if (el._openTimer) {
-            clearTimeout(el._openTimer);
-            el._openTimer = null;
+    _openGridInspector({ index, post, targetContainer, targetSourceBlock, targetInfo, isFav }) {
+        const panel = this._ensureGridInspector();
+        const { backdrop, thumbImg, thumbBadge, kicker, submeta, body } = panel._refs;
+
+        if (panel._closeTimer) {
+            clearTimeout(panel._closeTimer);
+            panel._closeTimer = null;
         }
-        if (el._closeTimer) {
-            clearTimeout(el._closeTimer);
-            el._closeTimer = null;
+        if (panel._openRaf) {
+            cancelAnimationFrame(panel._openRaf);
+            panel._openRaf = null;
         }
-        el.classList.remove('is-opening', 'is-closing');
-        el.style.overflow = 'hidden';
-        el.style.height = '0px';
-        el.style.marginTop = '0px';
-        el.style.marginBottom = '0px';
-        el.style.paddingTop = '0px';
-        el.style.paddingBottom = '0px';
-        el.style.opacity = '0';
-        el.style.transform = 'translateY(-10px)';
+
+        if (this._inspectedCardEl && this._inspectedCardEl !== targetContainer) {
+            this._inspectedCardEl.classList.remove('is-inspected');
+        }
+        this._inspectedCardEl = targetContainer || null;
+        if (this._inspectedCardEl) {
+            this._inspectedCardEl.classList.add('is-inspected');
+        }
+
+        this._restoreInspectorBodyNodes();
+
+        this._inspectorActiveIndex = index;
+        this._inspectorActivePosts = isFav ? this.favoritesPosts : this.currentPosts;
+
+        const ext = (post?.file_url?.split('.').pop() || '').toLowerCase().split('?')[0];
+        const isVideo = ['mp4', 'webm', 'mov'].includes(ext);
+        const isGif = ext === 'gif';
+        const thumbUrl = post?.preview_url || post?.sample_url || post?.file_url || '';
+
+        if (thumbUrl) {
+            thumbImg.src = thumbUrl;
+            thumbImg.hidden = false;
+        } else {
+            thumbImg.removeAttribute('src');
+            thumbImg.hidden = true;
+        }
+        if (isVideo) {
+            thumbBadge.textContent = 'VIDEO';
+            thumbBadge.hidden = false;
+        } else if (isGif) {
+            thumbBadge.textContent = 'GIF';
+            thumbBadge.hidden = false;
+        } else {
+            thumbBadge.hidden = true;
+        }
+
+        kicker.textContent = post?.id ? `Пост #${post.id}` : 'Информация о посте';
+        if (post?.width && post?.height) {
+            const typeLabel = isVideo ? 'Видео' : isGif ? 'GIF' : 'Изображение';
+            submeta.textContent = `${typeLabel} · ${post.width} × ${post.height}`;
+        } else {
+            submeta.textContent = isVideo ? 'Видео' : isGif ? 'GIF' : 'Изображение';
+        }
+
+        if (targetInfo) {
+            targetInfo.hidden = false;
+            targetInfo.style.display = '';
+            body.appendChild(targetInfo);
+        }
+        if (targetSourceBlock) {
+            targetSourceBlock.hidden = false;
+            body.appendChild(targetSourceBlock);
+        }
+        body.scrollTop = 0;
+
+        const instant = document.body.classList.contains('r34-low-power-mode')
+            || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+
+        panel.style.transform = '';
+        panel.setAttribute('aria-hidden', 'false');
+
+        if (panel.hidden) {
+            panel.hidden = false;
+            backdrop.hidden = false;
+            if (instant) {
+                panel.classList.add('is-open');
+                backdrop.classList.add('visible');
+                return;
+            }
+            void panel.offsetWidth;
+            const token = (panel._token = (panel._token || 0) + 1);
+            panel._openRaf = requestAnimationFrame(() => {
+                panel._openRaf = null;
+                if (panel._token !== token) return;
+                panel.classList.add('is-open');
+                backdrop.classList.add('visible');
+            });
+        } else {
+            panel.classList.add('is-open');
+            backdrop.hidden = false;
+            backdrop.classList.add('visible');
+        }
     }
 
-    /* Плавное открытие: замеряем естественную высоту (сняв стартовые
-       инлайн-значения — в одном кадре, без перерисовки) и плавно доводим
-       высоту/отступы/сдвиг/прозрачность до финальных. Панель «вырастает»
-       из-под карточки, соседние карточки уезжают вниз без рывка.
-       Пара к этому — _animateHideInfoBlock (зеркальное закрытие). */
-    _animateShowInfoBlock(el) {
-        if (!el) return;
-        if (el._openTimer) {
-            clearTimeout(el._openTimer);
-            el._openTimer = null;
+    _closeGridInspector(immediate = false) {
+        if (this._inspectedCardEl) {
+            this._inspectedCardEl.classList.remove('is-inspected');
+            this._inspectedCardEl = null;
         }
-        el.style.height = '';
-        el.style.marginTop = '';
-        el.style.marginBottom = '';
-        el.style.paddingTop = '';
-        el.style.paddingBottom = '';
-        el.style.opacity = '';
-        el.style.transform = '';
-        const fullHeight = el.offsetHeight; // естественная высота (box-sizing: border-box → с отступами)
-        const cs = window.getComputedStyle(el);
-        const marginTop = cs.marginTop;
-        const marginBottom = cs.marginBottom;
-        const paddingTop = cs.paddingTop;
-        const paddingBottom = cs.paddingBottom;
-
-        el.style.height = '0px';
-        el.style.marginTop = '0px';
-        el.style.marginBottom = '0px';
-        el.style.paddingTop = '0px';
-        el.style.paddingBottom = '0px';
-        el.style.opacity = '0';
-        el.style.transform = 'translateY(-10px)';
-        void el.offsetHeight; // фиксируем стартовый кадр до включения перехода
-        el.classList.add('is-opening');
-        el.style.height = fullHeight + 'px';
-        el.style.marginTop = marginTop;
-        el.style.marginBottom = marginBottom;
-        el.style.paddingTop = paddingTop;
-        el.style.paddingBottom = paddingBottom;
-        el.style.opacity = '1';
-        el.style.transform = 'translateY(0)';
-
-        const finish = () => {
-            clearTimeout(el._openTimer);
-            el._openTimer = null;
-            el.removeEventListener('transitionend', onEnd);
-            el.classList.remove('is-opening');
-            el.style.height = '';
-            el.style.overflow = '';
-            el.style.marginTop = '';
-            el.style.marginBottom = '';
-            el.style.paddingTop = '';
-            el.style.paddingBottom = '';
-            el.style.opacity = '';
-            el.style.transform = '';
-        };
-        const onEnd = (e) => {
-            if (e.target === el && e.propertyName === 'height') finish();
-        };
-        el.addEventListener('transitionend', onEnd);
-        // Страховка: при prefers-reduced-motion / низкой мощности перехода нет
-        // (transitionend не придёт) — снимаем инлайн-состояние по таймеру
-        el._openTimer = setTimeout(finish, 500);
-    }
-
-    // Отменяет анимацию скрытия (если блок открывают заново, пока он ещё закрывается)
-    _cancelHideInfoBlock(el) {
-        if (!el) return;
-        if (el._closeTimer) {
-            clearTimeout(el._closeTimer);
-            el._closeTimer = null;
+        if (this._inspectorActiveIndex !== null && this._inspectorActiveIndex !== undefined) {
+            if (this.openedInfoIndex === this._inspectorActiveIndex) {
+                this.openedInfoIndex = null;
+            }
+            this._inspectorActiveIndex = null;
+            this._inspectorActivePosts = null;
         }
-        el.classList.remove('is-closing');
-        el.style.height = '';
-        el.style.overflow = '';
-        el.style.marginTop = '';
-        el.style.marginBottom = '';
-        el.style.paddingTop = '';
-        el.style.paddingBottom = '';
-        el.style.opacity = '';
-        el.style.transform = '';
+
+        const panel = this._gridInspector;
+        const backdrop = this._gridInspectorBackdrop;
+        if (!panel) return;
+
+        panel._token = (panel._token || 0) + 1;
+        if (panel._openRaf) {
+            cancelAnimationFrame(panel._openRaf);
+            panel._openRaf = null;
+        }
+        if (panel._closeTimer) {
+            clearTimeout(panel._closeTimer);
+            panel._closeTimer = null;
+        }
+
+        const instant = immediate
+            || document.body.classList.contains('r34-low-power-mode')
+            || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+
+        panel.classList.remove('is-open');
+        panel.setAttribute('aria-hidden', 'true');
+        if (backdrop) backdrop.classList.remove('visible');
+
+        if (instant || panel.hidden) {
+            panel.hidden = true;
+            panel.style.transform = '';
+            if (backdrop) backdrop.hidden = true;
+            this._restoreInspectorBodyNodes();
+            return;
+        }
+
+        panel._closeTimer = setTimeout(() => {
+            panel._closeTimer = null;
+            if (!panel.classList.contains('is-open')) {
+                panel.hidden = true;
+                panel.style.transform = '';
+                if (backdrop) backdrop.hidden = true;
+                this._restoreInspectorBodyNodes();
+            }
+        }, 320);
     }
 
     async toggleExtraInfo(index, targetContainer) {
         const parentGrid = targetContainer ? targetContainer.parentElement : (this.isFavoritesActive ? this.profileResultsDiv : this.resultsDiv);
-        const postsList = this.isFavoritesActive ? this.favoritesPosts : this.currentPosts;
-        const post = postsList?.[index] || null;
+        const isFav = Boolean(targetContainer?._isFavoriteCard || targetContainer?.dataset?.fav === '1' || this.isFavoritesActive);
+        const postsList = isFav ? this.favoritesPosts : this.currentPosts;
+        const post = targetContainer?._post || postsList?.[index] || null;
         let targetInfo = targetContainer ? targetContainer.extraInfo : (parentGrid ? parentGrid.querySelector(`.media-extra-info[data-idx="${index}"]`) : null);
         let targetSourceBlock = targetContainer ? targetContainer._sourceBlock : null;
 
-        if (!targetInfo && post) {
+        if (!targetInfo && post && targetContainer) {
             targetInfo = this.createExtraInfo(post, index);
+            targetInfo._post = post;
             targetContainer.extraInfo = targetInfo;
         }
-        if (!targetSourceBlock && post) {
+        if (!targetSourceBlock && post && targetContainer) {
             targetSourceBlock = this.createSourceBlock(post);
             targetContainer._sourceBlock = targetSourceBlock;
         }
 
+        const isMultiCol = this._isMultiColumnGrid(parentGrid);
+
         if (parentGrid) {
-            parentGrid.querySelectorAll('.media-extra-info').forEach(el => {
-                if (el !== targetInfo) this._animateHideInfoBlock(el);
-            });
-            parentGrid.querySelectorAll('.media-source-block').forEach(el => {
-                if (!targetContainer || el !== targetSourceBlock) this._animateHideInfoBlock(el);
+            parentGrid.querySelectorAll('.media-details-drawer').forEach(el => {
+                if (isMultiCol || el !== targetContainer?._detailsDrawer) {
+                    this._closeDetailsDrawer(el);
+                }
             });
         }
 
+        if (isMultiCol) {
+            const sameOpen = this.openedInfoIndex === index
+                && this._gridInspector
+                && !this._gridInspector.hidden
+                && this._gridInspector.classList.contains('is-open');
+            if (sameOpen) {
+                this._closeGridInspector();
+                this.openedInfoIndex = null;
+                return;
+            }
+
+            this.openedInfoIndex = index;
+            if (targetInfo && targetInfo.dataset.categorized !== "1") {
+                await this.categorizeTagsForCard(targetInfo, index);
+            }
+            if (this.openedInfoIndex === index && post) {
+                this._openGridInspector({
+                    index,
+                    post,
+                    targetContainer,
+                    targetSourceBlock,
+                    targetInfo,
+                    isFav
+                });
+            }
+            return;
+        }
+
+        this._closeGridInspector(true);
+
+        const drawer = (targetContainer || targetInfo || targetSourceBlock)
+            ? this._ensureDetailsDrawer(targetContainer, targetSourceBlock, targetInfo, index)
+            : null;
+
         if (this.openedInfoIndex === index) {
-            if (targetInfo) this._animateHideInfoBlock(targetInfo);
-            if (targetSourceBlock) this._animateHideInfoBlock(targetSourceBlock);
+            if (drawer) this._closeDetailsDrawer(drawer);
             this.openedInfoIndex = null;
         } else {
-            if (targetContainer && parentGrid) {
-                // Заглушки виртуализации (.media-placeholder-slot) занимают такую же
-                // одну ячейку сетки, как обычная карточка — их обязательно нужно
-                // учитывать здесь, иначе при пропуске заглушек в массиве образуются
-                // "дыры", и расчёт конца строки (по номеру позиции) съезжает.
+            if (targetContainer && parentGrid && drawer) {
                 const cards = Array.from(parentGrid.querySelectorAll('.media-container, .media-placeholder-slot'));
                 const cardIndex = cards.indexOf(targetContainer);
                 if (cardIndex !== -1) {
                     const numCols = this.getGridColumnCount(parentGrid);
                     const rowEndIndex = Math.min(cards.length - 1, Math.floor(cardIndex / numCols) * numCols + numCols - 1);
                     const lastCardInRow = cards[rowEndIndex];
-                    
-                    if (targetSourceBlock) {
-                        lastCardInRow.after(targetSourceBlock);
-                        targetSourceBlock.after(targetInfo);
-                    } else if (targetInfo) {
-                        lastCardInRow.after(targetInfo);
+                    if (lastCardInRow) {
+                        lastCardInRow.after(drawer);
                     }
                 }
             }
 
-            if (targetInfo) {
-                this._cancelHideInfoBlock(targetInfo);
-                targetInfo.hidden = false;
-                this._beginShowInfoBlock(targetInfo);
-            }
-            if (targetSourceBlock) {
-                this._cancelHideInfoBlock(targetSourceBlock);
-                targetSourceBlock.hidden = false;
-                this._beginShowInfoBlock(targetSourceBlock);
-            }
             this.openedInfoIndex = index;
-            
+
             if (targetInfo && targetInfo.dataset.categorized !== "1") {
                 await this.categorizeTagsForCard(targetInfo, index);
             }
-            // Раскрытие — ПОСЛЕ подготовки содержимого, чтобы высота
-            // считалась по финальной вёрстке и панель не подстраивалась
-            // второй раз посреди анимации.
-            this._animateShowInfoBlock(targetInfo);
-            this._animateShowInfoBlock(targetSourceBlock);
+
+            if (this.openedInfoIndex === index && drawer) {
+                this._openDetailsDrawer(drawer);
+            }
         }
     }
 
-    // Каждое видео в гриде грузит свои метаданные независимо и в свой момент
-    // времени — если сразу прятать карточку, как только ЕЁ ОДНОЙ видео не
-    // прошло фильтр по длительности, сетка перестраивается заново на каждое
-    // такое видео по отдельности, и соседние карточки одна за другой дёргано
-    // прыгают вверх, пока догружаются остальные. Вместо немедленного
-    // display:none копим такие карточки и прячем все разом одним пакетом —
-    // одна перестройка сетки вместо десятка дёрганых.
     _scheduleHideCard(container, extraInfo) {
         this._pendingDurationHides.push({ container, extraInfo });
         if (this._durationHideFlushTimer) return;
@@ -1337,6 +1688,10 @@ export class Gallery {
             this._durationHideFlushTimer = null;
             batch.forEach(({ container, extraInfo }) => {
                 container.style.display = 'none';
+                if (container._detailsDrawer) {
+                    container._detailsDrawer.classList.remove('is-open', 'is-closing');
+                    container._detailsDrawer.hidden = true;
+                }
                 if (extraInfo) {
                     extraInfo.style.display = 'none';
                     extraInfo.setAttribute('hidden', 'true');
@@ -1372,7 +1727,7 @@ export class Gallery {
         // media again (see .media-unloaded in gallery.css / unloadMedia above).
         container.classList.remove('media-unloaded');
 
-        const existingMedia = container.querySelectorAll('.media-content, .center-play-btn, .gif-label, .gallery-video-controls-wrapper, video');
+        const existingMedia = container.querySelectorAll('.media-content, .center-play-btn, .gif-label, .in-card-controls, .gallery-video-controls-wrapper, .card-ambient-progress, .card-video-duration-pill, video');
         existingMedia.forEach(el => {
             // Defensively destroy any VideoPlayer instance still attached to a
             // leftover <video> here too, in case this container is reloaded
@@ -1561,6 +1916,7 @@ export class Gallery {
 
             const img = document.createElement('img');
             img.className = 'media-content';
+            img.decoding = 'async';
             img.dataset.isGif = 'true';
             
             const staticFallback = post.preview_url || sampleUrl;
@@ -1582,17 +1938,8 @@ export class Gallery {
             container.appendChild(playBtn);
 
             const gifLabel = document.createElement('div');
+            gifLabel.className = 'gif-label';
             gifLabel.textContent = 'GIF';
-            gifLabel.style.position = 'absolute';
-            gifLabel.style.right = '10px';
-            gifLabel.style.bottom = '10px';
-            gifLabel.style.background = 'rgba(0,0,0,0.55)';
-            gifLabel.style.color = '#fff';
-            gifLabel.style.fontWeight = 'bold';
-            gifLabel.style.fontSize = '1em';
-            gifLabel.style.padding = '2px 10px';
-            gifLabel.style.borderRadius = '8px';
-            gifLabel.style.zIndex = '11';
             container.appendChild(gifLabel);
 
             let isPlaying = false;
@@ -1605,6 +1952,7 @@ export class Gallery {
                 playBtn.innerHTML = `<svg viewBox="0 0 24 24" style="margin-left: 3px;"><path d="M8 5v14l11-7z" fill="#fff"/></svg>`;
                 gifLabel.style.display = '';
                 isPlaying = false;
+                img.dataset.gifPlaying = 'false';
 
                 playBtn.style.opacity = '1';
                 playBtn.style.visibility = 'visible';
@@ -1632,6 +1980,7 @@ export class Gallery {
                 playBtn.innerHTML = `<svg viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z" fill="#fff"/></svg>`;
                 gifLabel.style.display = 'none';
                 isPlaying = true;
+                img.dataset.gifPlaying = 'true';
 
                 playBtn.style.opacity = '1';
                 playBtn.style.visibility = 'visible';
@@ -1646,6 +1995,8 @@ export class Gallery {
 
             img.playGif = showGif;
             img.pauseGif = showPreview;
+            img.isGifPlaying = () => isPlaying;
+            img.dataset.gifPlaying = 'false';
 
             const togglePlayGif = (e) => {
                 const rect = img.getBoundingClientRect();
@@ -1653,9 +2004,9 @@ export class Gallery {
                 const clickY = e.clientY - rect.top;
                 const centerX = rect.width / 2;
                 const centerY = rect.height / 2;
-                const isCenterClick = Math.abs(clickX - centerX) < 60 && Math.abs(clickY - centerY) < 60;
+                const isCenterClick = Math.abs(clickX - centerX) < 36 && Math.abs(clickY - centerY) < 36;
 
-                const isPlayClick = e.target.closest('.gif-play-btn') || isCenterClick;
+                const isPlayClick = e.target.closest('.center-play-btn') || e.target.closest('.gif-play-btn') || isCenterClick;
 
                 if (isPlayClick) {
                     if (isPlaying) {
@@ -1821,23 +2172,43 @@ export class Gallery {
     _preloadAdjacent(index) {
         const postsList = this._activeFullscreenPosts || (this.isFavoritesActive ? this.favoritesPosts : this.currentPosts);
         if (!postsList) return;
-        
-        // Find next 15 non-filtered indices
+
+        const isSaveData = localStorage.getItem('r34_save_data') === 'true' || Boolean(navigator.connection?.saveData);
+        const isLowPower = this.isLowPowerMode();
+        const isMobile = window.innerWidth < 768 || /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent);
+        const imgHdEnabled = localStorage.getItem('r34_image_hd_enabled') === 'true' || localStorage.getItem('r34_hd_enabled') === 'true';
+
+        let nextBudget = 8;
+        let prevBudget = 2;
+        let imgBucketLimit = 18;
+        let videoBucketLimit = 4;
+
+        if (isSaveData) {
+            nextBudget = 1;
+            prevBudget = 1;
+            imgBucketLimit = 6;
+            videoBucketLimit = 0;
+        } else if (isLowPower || isMobile) {
+            nextBudget = 3;
+            prevBudget = 1;
+            imgBucketLimit = 10;
+            videoBucketLimit = 2;
+        }
+
         const indicesToPreload = [];
         let nextCount = 0;
         let idx = index + 1;
-        while (idx < postsList.length && nextCount < 15) {
+        while (idx < postsList.length && nextCount < nextBudget) {
             if (!this._isPostFiltered(postsList[idx])) {
                 indicesToPreload.push(idx);
                 nextCount++;
             }
             idx++;
         }
-        
-        // Find previous 3 non-filtered indices
+
         let prevCount = 0;
         idx = index - 1;
-        while (idx >= 0 && prevCount < 3) {
+        while (idx >= 0 && prevCount < prevBudget) {
             if (!this._isPostFiltered(postsList[idx])) {
                 indicesToPreload.push(idx);
                 prevCount++;
@@ -1850,6 +2221,7 @@ export class Gallery {
             if (!p) return;
             const isVideo = ['mp4', 'webm', 'mov'].includes((p.file_url?.split('.').pop() || '').toLowerCase());
             if (isVideo) {
+                if (videoBucketLimit <= 0) return;
                 if (!this._preloadedVideos) this._preloadedVideos = {};
                 if (!this._preloadedVideos[p.file_url]) {
                     const vid = document.createElement('video');
@@ -1863,16 +2235,24 @@ export class Gallery {
                             localStorage.setItem(`r34_duration_${p.id}`, d.toString());
                         }
                     });
-                    this._rememberPreload('_preloadedVideos', p.file_url, vid, 6);
+                    this._rememberPreload('_preloadedVideos', p.file_url, vid, videoBucketLimit);
                 }
             } else {
-                const url = p.sample_url || p.file_url;
+                const isGif = /\.gif(\?|#|$)/i.test(p.file_url || '');
+                const url = isGif
+                    ? (p.file_url || p.sample_url || p.preview_url)
+                    : isSaveData
+                        ? (p.preview_url || p.sample_url || p.file_url)
+                        : imgHdEnabled
+                            ? (p.file_url || p.sample_url || p.preview_url)
+                            : (p.sample_url || p.file_url || p.preview_url);
                 if (url) {
                     if (!this._preloadedImages) this._preloadedImages = {};
                     if (!this._preloadedImages[url]) {
                         const img = new Image();
+                        img.decoding = 'async';
                         img.src = url;
-                        this._rememberPreload('_preloadedImages', url, img, 30);
+                        this._rememberPreload('_preloadedImages', url, img, imgBucketLimit);
                     }
                 }
             }
@@ -1880,6 +2260,7 @@ export class Gallery {
     }
 
     openFullscreen(index, customPostsList) {
+        this._closeGridInspector(true);
         this.fullscreenViewer.openFullscreen(index, customPostsList);
     }
 

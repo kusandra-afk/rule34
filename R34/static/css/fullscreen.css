@@ -2,8 +2,9 @@
     position: fixed;
     top: 0;
     left: 0;
-    width: 100vw;
+    width: 100%;
     height: 100vh;
+    height: 100dvh;
     background: var(--modal-bg, rgba(10, 12, 23, 0.93));
     z-index: 50000;
     display: flex;
@@ -15,8 +16,9 @@
 
 .fullscreen-media-wrapper {
     position: relative;
-    width: 100vw;
+    width: 100%;
     height: 100vh;
+    height: 100dvh;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -27,8 +29,9 @@
     position: absolute;
     left: 0;
     top: 0;
-    width: 100vw;
+    width: 100%;
     height: 100vh;
+    height: 100dvh;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -62,20 +65,22 @@
 }
 
 @keyframes swipeEnterFromLeft {
-    from { transform: translateX(-100vw); opacity: 0; }
+    from { transform: translateX(-100%); opacity: 0; }
     to { transform: translateX(0); opacity: 1; }
 }
 
 @keyframes swipeEnterFromRight {
-    from { transform: translateX(100vw); opacity: 0; }
+    from { transform: translateX(100%); opacity: 0; }
     to { transform: translateX(0); opacity: 1; }
 }
 
 .media-slide .media-content {
-    width: 100vw;
+    width: 100%;
     height: 100vh;
-    max-width: 100vw;
+    height: 100dvh;
+    max-width: 100%;
     max-height: 100vh;
+    max-height: 100dvh;
     object-fit: contain;
     display: block;
     margin: 0 auto;
@@ -108,11 +113,65 @@
     border: 1px solid var(--glass-border);
     box-sizing: border-box;
     pointer-events: auto;
-    backdrop-filter: blur(var(--header-backdrop-filter, 20px));
-    -webkit-backdrop-filter: blur(var(--header-backdrop-filter, 20px));
+    backdrop-filter: var(--header-backdrop-filter, blur(20px));
+    -webkit-backdrop-filter: var(--header-backdrop-filter, blur(20px));
     outline: none !important;
     box-shadow: var(--shadow-lg) !important;
     transition: opacity var(--dur-slow) var(--ease-in-out), transform var(--dur-slow) var(--ease-in-out), visibility var(--dur-slow);
+}
+
+.media-slide .photo-controls-bar.fullscreen.auto-slide-off {
+    left: auto;
+    right: 30px;
+    bottom: 30px;
+    transform: none;
+    width: auto;
+    min-width: 0;
+    max-width: none;
+    padding: 0;
+    gap: 0;
+    justify-content: flex-end;
+    background: transparent;
+    border: none;
+    border-radius: 999px;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    box-shadow: none !important;
+    transition: right 0.32s cubic-bezier(0.16, 1, 0.3, 1), opacity var(--dur-slow) var(--ease-in-out), transform var(--dur-slow) var(--ease-in-out), visibility var(--dur-slow);
+}
+
+.media-slide .photo-controls-bar.fullscreen.auto-slide-off .photo-bottom-play-btn,
+.media-slide .photo-controls-bar.fullscreen.auto-slide-off .photo-progress,
+.media-slide .photo-controls-bar.fullscreen.auto-slide-off .photo-timer {
+    display: none !important;
+}
+
+.media-slide .photo-controls-bar.fullscreen.auto-slide-off .fullscreen-hd-btn {
+    min-width: 44px;
+    height: 44px;
+    padding: 0 14px;
+    border-radius: 999px;
+    background: var(--glass-bg, rgba(255, 255, 255, 0.08));
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    border: 1px solid var(--glass-border, rgba(255, 255, 255, 0.15));
+    box-shadow: var(--shadow-sm, 0 4px 12px rgba(0, 0, 0, 0.3));
+}
+
+body.can-hover .media-slide .photo-controls-bar.fullscreen.auto-slide-off .fullscreen-hd-btn:hover,
+body:not(.can-hover) .media-slide .photo-controls-bar.fullscreen.auto-slide-off .fullscreen-hd-btn:active {
+    background: var(--glass-bg-strong, rgba(255, 255, 255, 0.18));
+    border-color: var(--accent, #ff3b6b);
+    color: #fff;
+    transform: scale(1.05);
+    box-shadow: 0 0 15px var(--accent-glow, rgba(255, 59, 107, 0.4));
+}
+
+.media-slide .photo-controls-bar.fullscreen.auto-slide-off .fullscreen-hd-btn.loaded {
+    background: linear-gradient(135deg, var(--accent) 0%, var(--accent-alt) 100%);
+    border-color: transparent;
+    color: #fff;
+    box-shadow: 0 0 14px rgba(var(--accent-rgb), 0.45);
 }
 
 /* Auto-hide контролов с плавным fade */
@@ -125,14 +184,14 @@
     border: none;
     outline: none;
     cursor: pointer;
-    width: 32px;
-    height: 32px;
+    width: 38px;
+    height: 38px;
     border-radius: 50%;
     display: flex;
     align-items: center;
     justify-content: center;
     color: var(--text-muted);
-    transition: all var(--transition-speed, 0.2s) var(--ease);
+    transition: color var(--transition-speed, 0.2s) var(--ease), background-color var(--transition-speed, 0.2s) var(--ease), transform var(--transition-speed, 0.2s) var(--ease);
     padding: 0;
     flex-shrink: 0;
 }
@@ -155,16 +214,24 @@ body.can-hover .photo-bottom-play-btn:hover, body:not(.can-hover) .photo-bottom-
     border: none;
     outline: none;
     cursor: pointer;
-    width: 32px;
-    height: 32px;
+    width: 38px;
+    height: 38px;
     border-radius: 50%;
     display: flex;
     align-items: center;
     justify-content: center;
     color: var(--text-muted);
-    transition: all var(--transition-speed, 0.2s) var(--ease);
+    transition: color var(--transition-speed, 0.2s) var(--ease), background-color var(--transition-speed, 0.2s) var(--ease), transform var(--transition-speed, 0.2s) var(--ease);
     padding: 0;
     flex-shrink: 0;
+}
+@media (hover: none), (pointer: coarse), (max-width: 700px) {
+    .video-bottom-play-btn,
+    .photo-bottom-play-btn,
+    .video-bottom-sound-btn {
+        width: 44px;
+        height: 44px;
+    }
 }
 body.can-hover .video-bottom-sound-btn:hover, body:not(.can-hover) .video-bottom-sound-btn:active {
     color: var(--light);
@@ -186,7 +253,7 @@ body.can-hover .video-bottom-sound-btn:hover, body:not(.can-hover) .video-bottom
     background: var(--glass-bg-strong);
     appearance: none;
     cursor: pointer;
-    transition: all var(--dur) var(--ease-in-out);
+    transition: width var(--dur) var(--ease-in-out), opacity var(--dur) var(--ease-in-out), margin-left var(--dur) var(--ease-in-out);
     outline: none;
     margin: 0;
     flex-shrink: 0;
@@ -224,6 +291,21 @@ body.can-hover .media-slide .video-progress:hover,
 body:not(.can-hover) .media-slide .video-progress:active,
 body.can-hover .media-slide .photo-progress:hover, body:not(.can-hover) .media-slide .photo-progress:active {
   height: 6px;
+}
+
+@media (hover: none), (pointer: coarse), (max-width: 700px) {
+  .media-slide .video-progress,
+  .media-slide .photo-progress {
+    box-sizing: border-box;
+    height: 28px;
+    padding: 12px 0;
+    background-clip: content-box !important;
+    background-origin: content-box !important;
+  }
+  body:not(.can-hover) .media-slide .video-progress:active,
+  body:not(.can-hover) .media-slide .photo-progress:active {
+    height: 28px;
+  }
 }
 
 .media-slide .video-progress::-webkit-slider-runnable-track,
@@ -310,6 +392,9 @@ body.can-hover .media-slide .photo-progress:hover::-webkit-slider-thumb, body:no
     z-index: 52000;
     width: 44px;
     height: 44px;
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
     background: var(--glass-bg);
     backdrop-filter: blur(8px);
     -webkit-backdrop-filter: blur(8px);
@@ -320,7 +405,7 @@ body.can-hover .media-slide .photo-progress:hover::-webkit-slider-thumb, body:no
     align-items: center;
     justify-content: center;
     color: var(--text-muted);
-    transition: all var(--dur) var(--ease-in-out);
+    transition: background-color var(--dur) var(--ease-in-out), border-color var(--dur) var(--ease-in-out), color var(--dur) var(--ease-in-out), transform var(--dur) var(--ease-in-out), box-shadow var(--dur) var(--ease-in-out), opacity var(--dur) var(--ease);
     outline: none;
     box-shadow: var(--shadow-sm);
 }
@@ -356,7 +441,7 @@ body.can-hover .fullscreen-close-btn:hover, body:not(.can-hover) .fullscreen-clo
     font-size: 12px;
     font-weight: 700;
     letter-spacing: 0.5px;
-    transition: all var(--transition-speed, 0.2s) var(--ease);
+    transition: background-color var(--transition-speed, 0.2s) var(--ease), border-color var(--transition-speed, 0.2s) var(--ease), color var(--transition-speed, 0.2s) var(--ease), transform var(--transition-speed, 0.2s) var(--ease), box-shadow var(--transition-speed, 0.2s) var(--ease);
     outline: none;
     white-space: nowrap;
     display: flex;
@@ -391,6 +476,9 @@ body.can-hover .fullscreen-hd-btn:hover, body:not(.can-hover) .fullscreen-hd-btn
     z-index: 52000;
     width: 44px;
     height: 44px;
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
     background: var(--glass-bg, rgba(255, 255, 255, 0.08));
     backdrop-filter: blur(8px);
     -webkit-backdrop-filter: blur(8px);
@@ -401,7 +489,7 @@ body.can-hover .fullscreen-hd-btn:hover, body:not(.can-hover) .fullscreen-hd-btn
     align-items: center;
     justify-content: center;
     color: var(--text-muted, rgba(255, 255, 255, 0.85));
-    transition: all var(--dur) var(--ease-in-out);
+    transition: background-color var(--dur) var(--ease-in-out), border-color var(--dur) var(--ease-in-out), color var(--dur) var(--ease-in-out), transform var(--dur) var(--ease-in-out), opacity var(--dur) var(--ease-in-out), visibility var(--dur) var(--ease-in-out), box-shadow var(--dur) var(--ease-in-out);
     outline: none;
     box-shadow: var(--shadow-sm, 0 4px 12px rgba(0,0,0,0.3));
 }
@@ -433,21 +521,179 @@ body.can-hover .fullscreen-info-toggle-btn:hover, body:not(.can-hover) .fullscre
     stroke-linejoin: round;
 }
 
+/* Кнопка входа в панорамный (VR) просмотр — рядом с крестиком слева сверху */
+.fullscreen-vr-btn {
+    position: absolute;
+    top: 30px;
+    left: 142px;
+    z-index: 52000;
+    width: 44px;
+    height: 44px;
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(255, 255, 255, 0.08);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    border-radius: 50%;
+    color: rgba(255, 255, 255, 0.85);
+    cursor: pointer;
+    outline: none;
+    box-shadow: var(--shadow-sm, 0 4px 12px rgba(0,0,0,0.3));
+    transition: background-color var(--dur) var(--ease-in-out), border-color var(--dur) var(--ease-in-out), color var(--dur) var(--ease-in-out), transform var(--dur) var(--ease-in-out), box-shadow var(--dur) var(--ease-in-out), opacity var(--dur) var(--ease);
+}
+.fullscreen-vr-btn svg {
+    width: 20px;
+    height: 20px;
+}
+body.can-hover .fullscreen-vr-btn:hover, body:not(.can-hover) .fullscreen-vr-btn:active {
+    background: rgba(255, 255, 255, 0.18);
+    border-color: var(--accent, #ff3b6b);
+    color: #fff;
+    transform: scale(1.05);
+    box-shadow: 0 0 15px rgba(var(--accent-rgb), 0.4);
+}
+
+/* ============================================================
+   Кнопка скачивания текущего медиа
+   Стоит в одном ряду с крестиком (слева) и «i» (справа):
+   левее «i», чтобы не перекрывать ни то, ни другое.
+   ============================================================ */
+.fullscreen-download-btn {
+    position: absolute;
+    top: 30px;
+    right: 88px;
+    z-index: 52000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+    background: var(--glass-bg, rgba(255, 255, 255, 0.08));
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    border: 1px solid var(--glass-border, rgba(255, 255, 255, 0.15));
+    border-radius: 50%;
+    color: var(--light, #fff);
+    cursor: pointer;
+    outline: none;
+    box-shadow: var(--shadow-sm, 0 4px 12px rgba(0,0,0,0.3));
+    transition: background var(--transition-speed, 0.2s) var(--ease),
+                border-color var(--transition-speed, 0.2s) var(--ease),
+                transform var(--transition-speed, 0.2s) var(--ease),
+                box-shadow var(--transition-speed, 0.2s) var(--ease),
+                right 0.32s cubic-bezier(0.16, 1, 0.3, 1),
+                opacity var(--dur) var(--ease);
+}
+body.can-hover .fullscreen-download-btn:hover,
+body:not(.can-hover) .fullscreen-download-btn:active {
+    background: var(--glass-bg-strong, rgba(255, 255, 255, 0.18));
+    border-color: var(--accent, #ff3b6b);
+    transform: scale(1.05);
+    box-shadow: 0 0 15px var(--accent-glow, rgba(255, 59, 107, 0.4));
+}
+.fullscreen-download-btn svg {
+    width: 18px;
+    height: 18px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+/* Настольные кнопки навигации Влево / Вправо (только для устройств с курсором) */
+.fullscreen-nav-btn {
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    z-index: 51500;
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    border: 1px solid var(--glass-border, rgba(255, 255, 255, 0.16));
+    background: var(--glass-bg, rgba(16, 18, 28, 0.68));
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    color: var(--text-muted, rgba(255, 255, 255, 0.85));
+    display: none;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    box-shadow: var(--shadow-sm, 0 4px 14px rgba(0, 0, 0, 0.4));
+    transition: background-color var(--dur) var(--ease), border-color var(--dur) var(--ease), color var(--dur) var(--ease), transform var(--dur) var(--ease), opacity var(--dur) var(--ease), right 0.32s cubic-bezier(0.16, 1, 0.3, 1);
+    outline: none;
+}
+
+body.can-hover .fullscreen-nav-btn {
+    display: flex;
+}
+
+.fullscreen-nav-btn--prev {
+    left: 24px;
+}
+
+.fullscreen-nav-btn--next {
+    right: 24px;
+}
+
+@media (min-width: 701px) {
+    .media-fullscreen-container:has(.fullscreen-info-drawer.open) .fullscreen-nav-btn--next,
+    .media-fullscreen-container:has(.fullscreen-info-drawer.open) .fullscreen-download-btn {
+        right: calc(min(100%, 440px) + 24px);
+    }
+}
+
+.fullscreen-nav-btn svg {
+    width: 22px;
+    height: 22px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.3;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+body.can-hover .fullscreen-nav-btn:not(:disabled):hover {
+    background: var(--glass-bg-strong, rgba(255, 255, 255, 0.18));
+    border-color: var(--accent, #ff3b6b);
+    color: var(--light, #fff);
+    transform: translateY(-50%) scale(1.06);
+}
+
+.fullscreen-nav-btn:active:not(:disabled) {
+    transform: translateY(-50%) scale(0.95);
+}
+
+.fullscreen-nav-btn:disabled {
+    opacity: 0.25;
+    cursor: default;
+    pointer-events: none;
+}
+
 /* Выдвижная панель с тегами и источником в полноэкранном режиме (справа налево) */
 .fullscreen-info-drawer {
     position: absolute;
     top: 0;
     right: 0;
     left: auto;
-    width: 100vw;
+    width: 100%;
     height: 100vh;
+    height: 100dvh;
     max-width: 440px;
-    background: rgba(13, 15, 26, 0.94);
-    backdrop-filter: blur(24px);
-    -webkit-backdrop-filter: blur(24px);
-    border-left: 1px solid rgba(255, 255, 255, 0.12);
+    background: linear-gradient(180deg, rgba(16, 18, 30, 0.96) 0%, rgba(10, 12, 20, 0.97) 100%);
+    backdrop-filter: blur(26px);
+    -webkit-backdrop-filter: blur(26px);
+    border-left: 1px solid rgba(255, 255, 255, 0.11);
     border-right: none;
-    box-shadow: -12px 0 40px rgba(0, 0, 0, 0.6);
+    box-shadow: -16px 0 48px rgba(0, 0, 0, 0.68);
     z-index: 51000;
     transform: translate3d(100%, 0, 0);
     will-change: transform;
@@ -457,45 +703,62 @@ body.can-hover .fullscreen-info-toggle-btn:hover, body:not(.can-hover) .fullscre
     touch-action: pan-y;
 }
 
+@media (min-width: 701px) {
+    .media-fullscreen-container:has(.fullscreen-info-drawer.open) .media-slide .gallery-video-controls-wrapper,
+    .media-fullscreen-container:has(.fullscreen-info-drawer.open) .media-slide .photo-controls-bar.fullscreen {
+        left: calc((100vw - min(100vw, 440px)) / 2);
+        max-width: calc(100vw - min(100vw, 440px) - 48px);
+        transition: left 0.32s cubic-bezier(0.16, 1, 0.3, 1), max-width 0.32s cubic-bezier(0.16, 1, 0.3, 1), opacity var(--dur-slow) var(--ease-in-out);
+    }
+    .media-fullscreen-container:has(.fullscreen-info-drawer.open) .media-slide .photo-controls-bar.fullscreen.auto-slide-off {
+        left: auto;
+        right: calc(min(100%, 440px) + 24px);
+        max-width: none;
+        transition: right 0.32s cubic-bezier(0.16, 1, 0.3, 1), opacity var(--dur-slow) var(--ease-in-out);
+    }
+}
+
 .fullscreen-info-header {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 24px 22px 18px;
+    padding: 20px 20px 16px;
     border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    background: rgba(255, 255, 255, 0.02);
     flex-shrink: 0;
 }
 
 .fullscreen-info-title {
-    font-size: 1.15rem;
+    font-size: 1.05rem;
     font-weight: 700;
     color: #fff;
     display: flex;
     align-items: center;
     gap: 10px;
-    letter-spacing: 0.3px;
+    letter-spacing: 0.2px;
 }
 
 .fullscreen-info-title svg {
     color: var(--accent, #ff3b6b);
+    filter: drop-shadow(0 0 8px rgba(var(--accent-rgb, 255, 59, 107), 0.35));
 }
 
 .fullscreen-info-close {
-    background: rgba(255, 255, 255, 0.08);
+    background: rgba(255, 255, 255, 0.07);
     border: 1px solid rgba(255, 255, 255, 0.12);
     border-radius: 50%;
-    width: 34px;
-    height: 34px;
+    width: 40px;
+    height: 40px;
     display: flex;
     align-items: center;
     justify-content: center;
-    color: rgba(255, 255, 255, 0.7);
+    color: rgba(255, 255, 255, 0.8);
     cursor: pointer;
-    transition: all var(--transition-speed, 0.2s) var(--ease);
+    transition: background-color var(--transition-speed, 0.2s) var(--ease), color var(--transition-speed, 0.2s) var(--ease), border-color var(--transition-speed, 0.2s) var(--ease);
 }
 
 body.can-hover .fullscreen-info-close:hover, body:not(.can-hover) .fullscreen-info-close:active {
-    background: rgba(255, 255, 255, 0.15);
+    background: rgba(255, 255, 255, 0.14);
     color: #fff;
     border-color: var(--accent, #ff3b6b);
 }
@@ -503,168 +766,282 @@ body.can-hover .fullscreen-info-close:hover, body:not(.can-hover) .fullscreen-in
 .fullscreen-info-body {
     flex: 1;
     overflow-y: auto;
+    overscroll-behavior: contain;
     -webkit-overflow-scrolling: touch;
-    padding: 18px 20px 30px;
+    padding: 16px 18px 28px;
     display: flex;
     flex-direction: column;
-    gap: 18px;
+    gap: 12px;
 }
 
-.fullscreen-info-body .media-extra-info {
-    display: block !important;
-    background: transparent !important;
-    border: none !important;
-    box-shadow: none !important;
-    padding: 0 !important;
-    margin: 0 !important;
+.fullscreen-meta-card {
+    padding: 12px 14px;
+    border-radius: 16px;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
 }
 
-.fullscreen-info-body .media-source-block {
-    display: block !important;
-    margin-top: 6px;
-}
-
-/* ============================================================
-   Блок информации в панели полноэкранного режима.
-   Сюда вставляется тот же .media-extra-info, что и под карточкой
-   в галерее, но он рассчитан на широкую карточку: мета-строка из
-   разноцветных бейджей в одну линию, секции с разными цветами
-   заголовков и десятки одинаковых чипов подряд. В колонке ~340px
-   это выглядело тесно и разнородно. Ниже — правила только для
-   панели, карточки в сетке они не трогают.
-   ============================================================ */
-
-/* Пустые «Автор»/«Персонаж» не занимают две строки ради слова «нету» */
-.fullscreen-info-body .media-group-empty {
-    display: none !important;
-}
-
-/* Мета-строка: разрешение, ID и дата — спокойный ряд, а не три
-   разноцветных бейджа; лайк отделён и остаётся единственным акцентом */
 .fullscreen-info-body .media-meta {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 10px;
-    flex-wrap: wrap;
-    padding-bottom: 14px;
-    margin-bottom: 2px;
-    border-bottom: 1px solid var(--glass-border);
+    flex-wrap: nowrap;
+    padding: 0;
+    margin: 0;
+    border: none;
 }
 
 .fullscreen-info-body .media-dimensions {
-    gap: 8px !important;
+    gap: 6px !important;
     font-size: 0.78rem;
-    color: rgba(255, 255, 255, 0.55);
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.68);
+    min-width: 0;
+}
+
+.fullscreen-info-body .media-dimensions > span:first-child {
+    padding: 4px 8px;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    font-variant-numeric: tabular-nums;
 }
 
 .fullscreen-info-body .media-id-badge,
 .fullscreen-info-body .media-date-badge {
-    background: rgba(255, 255, 255, 0.06) !important;
+    background: rgba(255, 255, 255, 0.05) !important;
     border: 1px solid rgba(255, 255, 255, 0.1) !important;
-    color: rgba(255, 255, 255, 0.6) !important;
-    font-size: 0.72rem !important;
-    padding: 3px 8px !important;
-    border-radius: 6px !important;
+    color: rgba(255, 255, 255, 0.78) !important;
+    font-size: 0.74rem !important;
+    padding: 4px 8px !important;
+    border-radius: 8px !important;
 }
 
-/* Заголовки секций — один стиль на все три, вместо бирюзового,
-   розового и серого вперемешку */
-.fullscreen-info-body .media-authors-group > div:first-child,
-.fullscreen-info-body .media-characters-group > div:first-child,
-.fullscreen-info-body .media-tags-title {
-    font-size: 0.68rem !important;
+.fullscreen-info-body .media-id-badge {
+    color: var(--accent, #ff3b6b) !important;
+    background: rgba(var(--accent-rgb, 255, 59, 107), 0.12) !important;
+    border-color: rgba(var(--accent-rgb, 255, 59, 107), 0.25) !important;
+}
+
+.fullscreen-info-body .media-likes {
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0;
+    border-radius: 0;
+    background: transparent;
+    border: none;
+}
+
+.fullscreen-info-body .media-likes .like-count {
+    margin-left: 0;
+    font-size: 0.92rem;
+}
+
+/* Источник и быстрые действия */
+.fullscreen-info-body .media-source-block {
+    display: block !important;
+    width: 100%;
+    max-width: none;
+    margin: 0 !important;
+    padding: 14px !important;
+    border-radius: 16px !important;
+    background: rgba(255, 255, 255, 0.035) !important;
+    border: 1px solid rgba(255, 255, 255, 0.09) !important;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+}
+
+.fullscreen-info-body .r34-source-header {
+    font-size: 0.69rem !important;
     font-weight: 700 !important;
     text-transform: uppercase;
-    letter-spacing: 0.1em;
-    color: rgba(255, 255, 255, 0.4) !important;
-    margin-bottom: 8px !important;
+    letter-spacing: 0.09em;
+    color: rgba(255, 255, 255, 0.5) !important;
+    margin-top: 0 !important;
+    margin-bottom: 10px !important;
+}
+
+.fullscreen-info-body .r34-source-row {
+    gap: 8px;
+}
+
+.fullscreen-info-body .r34-source-link-btn {
+    display: flex;
+    align-items: center;
+    flex-wrap: nowrap;
+    gap: 8px;
+    padding: 10px 12px;
+    min-height: 44px;
+    box-sizing: border-box;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.05);
+    border-color: rgba(255, 255, 255, 0.1);
+    font-size: 0.82rem;
+    line-height: 1.2;
+}
+
+.fullscreen-info-body .r34-source-link-btn .link-icon {
+    display: inline-flex;
+    width: 15px;
+    height: 15px;
+}
+
+.fullscreen-info-body .r34-source-action-label {
+    display: none;
+}
+
+.fullscreen-info-body .r34-domain-badge {
+    margin-left: 0;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 0.74rem;
+    padding: 3px 9px;
+}
+
+.fullscreen-info-body .r34-link-arrow {
+    margin-left: auto;
+    flex-shrink: 0;
+}
+
+.fullscreen-info-body .r34-source-icon-btn {
+    width: 44px;
+    min-width: 44px;
+    min-height: 44px;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.05);
+    border-color: rgba(255, 255, 255, 0.1);
+}
+
+.fullscreen-info-body .r34-source-empty-state {
+    min-height: 44px;
+    box-sizing: border-box;
+    border-radius: 12px;
+    padding: 8px 12px;
+    font-size: 0.82rem;
+}
+
+.fullscreen-info-body .r34-source-plain-text {
+    font-size: 0.82rem;
+}
+
+/* Блок тегов, авторов и персонажей */
+.fullscreen-info-body .media-extra-info {
+    display: flex !important;
+    flex-direction: column;
+    gap: 12px;
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+}
+
+.fullscreen-info-body .media-group-empty {
+    display: none !important;
 }
 
 .fullscreen-info-body .media-authors-group,
 .fullscreen-info-body .media-characters-group {
-    border-bottom: 1px solid var(--glass-border);
-    padding-bottom: 12px !important;
-    margin-top: 14px !important;
+    padding: 12px 14px !important;
+    margin: 0 !important;
+    border-radius: 16px;
+    background: rgba(255, 255, 255, 0.035);
+    border: 1px solid rgba(255, 255, 255, 0.08);
 }
 
-/* Чипы: мельче и плотнее — их бывает под три десятка */
-.fullscreen-info-body .media-tag {
-    font-size: 0.74rem;
-    padding: 4px 8px;
-    border-radius: 7px;
-    background: rgba(255, 255, 255, 0.05);
+.fullscreen-info-body .media-authors-group > div:first-child,
+.fullscreen-info-body .media-characters-group > div:first-child {
+    font-size: 0.7rem !important;
+    font-weight: 700 !important;
+    text-transform: uppercase;
+    letter-spacing: 0.09em;
+    margin-bottom: 8px !important;
+}
+
+.fullscreen-info-body .media-authors-group .media-tag {
+    background: rgba(45, 212, 191, 0.1);
+    border-color: rgba(45, 212, 191, 0.25);
+    color: #99f6e4;
+}
+
+.fullscreen-info-body .media-characters-group .media-tag {
+    background: rgba(var(--accent-rgb, 167, 139, 250), 0.12);
+    border-color: rgba(var(--accent-rgb, 167, 139, 250), 0.28);
+    color: #f3e8ff;
+}
+
+.fullscreen-info-body .media-tags-group {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px 14px 14px;
+    border-radius: 16px;
+    background: rgba(255, 255, 255, 0.035);
     border: 1px solid rgba(255, 255, 255, 0.08);
-    transition: background var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+
+.fullscreen-info-body .media-tags-title {
+    font-size: 0.7rem !important;
+    font-weight: 700 !important;
+    text-transform: uppercase;
+    letter-spacing: 0.09em;
+    color: rgba(255, 255, 255, 0.56) !important;
+    margin: 0 !important;
+    padding: 0;
+    border: none;
+    background: transparent;
+}
+
+.fullscreen-info-body .media-tags-list {
+    gap: 6px;
+    margin-top: 0;
+    padding: 0;
+    border: none;
+    background: transparent;
+}
+
+.fullscreen-info-body .media-tag {
+    font-size: var(--tag-font-size, 0.78rem);
+    padding: 6px 11px;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.055);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    color: rgba(255, 255, 255, 0.86);
+    transition: background var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
 }
 
 body.can-hover .fullscreen-info-body .media-tag:hover {
-    background: rgba(255, 255, 255, 0.12);
+    background: rgba(255, 255, 255, 0.13);
     border-color: var(--accent);
+    color: #fff;
 }
 
-/* Активный тег остаётся заметным на фоне остальных */
 .fullscreen-info-body .media-tag.active-tag {
     background: var(--accent);
     border-color: var(--accent);
     color: #fff;
 }
 
-.fullscreen-info-body .media-tags-list {
-    gap: 6px;
-}
-
-/* Источник — такой же заголовок, как у остальных секций */
-.fullscreen-info-body .media-source-block {
-    margin-top: 14px !important;
-    border-top: 1px solid var(--glass-border);
-    padding-top: 14px !important;
-}
-
-.fullscreen-info-body .r34-source-header {
-    font-size: 0.68rem !important;
-    font-weight: 700 !important;
-    text-transform: uppercase;
-    letter-spacing: 0.1em;
-    color: rgba(255, 255, 255, 0.4) !important;
-    margin-bottom: 8px !important;
-}
-
-/* Кнопка источника ломалась на две строки, а бейдж домена обрезался
-   многоточием — в колонке ей нужен более компактный вид */
-.fullscreen-info-body .r34-source-link-btn {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 8px 12px;
-    font-size: 0.82rem;
-    line-height: 1.2;
-}
-
-.fullscreen-info-body .r34-source-action-label {
-    white-space: nowrap;
-    flex: 0 1 auto;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
-.fullscreen-info-body .r34-domain-badge {
-    margin-left: auto;
-    max-width: 45%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font-size: 0.7rem;
-}
-
-.fullscreen-info-body .r34-link-arrow {
-    flex-shrink: 0;
+.fullscreen-info-body .media-tags-toggle-btn {
+    border-radius: 12px;
+    min-height: 44px;
+    margin-top: 2px;
 }
 
 .fullscreen-info-backdrop {
     position: absolute;
     inset: 0;
-    background: rgba(0, 0, 0, 0.55);
+    background: rgba(0, 0, 0, 0.58);
     z-index: 50500;
     opacity: 0;
     pointer-events: none;
@@ -676,18 +1053,18 @@ body.can-hover .fullscreen-info-body .media-tag:hover {
     pointer-events: auto;
 }
 
-/* Адаптация для мобильных */
-@media (max-width: 700px) {
+/* Адаптация для мобильных и альбомного режима (landscape) */
+@media (max-width: 700px), (hover: none) and (pointer: coarse), (orientation: landscape) and (max-height: 600px) {
     .fullscreen-close-btn {
-        top: 15px;
-        left: 15px;
+        top: calc(15px + env(safe-area-inset-top, 0px));
+        left: calc(15px + env(safe-area-inset-left, 0px));
         width: 44px;
         height: 44px;
     }
     
     .fullscreen-info-toggle-btn {
-        top: 15px;
-        right: 15px;
+        top: calc(15px + env(safe-area-inset-top, 0px));
+        right: calc(15px + env(safe-area-inset-right, 0px));
         width: 44px;
         height: 44px;
     }
@@ -695,29 +1072,80 @@ body.can-hover .fullscreen-info-body .media-tag:hover {
         width: 16px;
         height: 16px;
     }
+
+    .fullscreen-download-btn {
+        top: calc(15px + env(safe-area-inset-top, 0px));
+        right: calc(67px + env(safe-area-inset-right, 0px));
+        width: 44px;
+        height: 44px;
+    }
+    .fullscreen-download-btn svg {
+        width: 16px;
+        height: 16px;
+    }
+
+    .fullscreen-vr-btn {
+        top: calc(15px + env(safe-area-inset-top, 0px));
+        left: calc(67px + env(safe-area-inset-left, 0px));
+        width: 44px;
+        height: 44px;
+    }
+    .fullscreen-vr-btn svg {
+        width: 16px;
+        height: 16px;
+    }
     .fullscreen-info-drawer {
-        max-width: 88vw;
+        max-width: min(92vw, 420px);
+        background: rgba(11, 13, 22, 0.98);
+    }
+    .media-fullscreen-container:has(.fullscreen-info-drawer.open) .fullscreen-close-btn,
+    .media-fullscreen-container:has(.fullscreen-info-drawer.open) .fullscreen-download-btn,
+    .media-fullscreen-container:has(.fullscreen-info-drawer.open) .fullscreen-vr-btn,
+    .media-fullscreen-container:has(.fullscreen-info-drawer.open) .media-slide .photo-controls-bar.fullscreen.auto-slide-off {
+        opacity: 0 !important;
+        visibility: hidden !important;
+        pointer-events: none !important;
+        transform: scale(0.92);
     }
     .fullscreen-info-header {
-        padding: 16px 16px 14px;
+        padding: calc(14px + env(safe-area-inset-top, 0px)) 16px 14px;
+    }
+    .fullscreen-info-close {
+        width: 44px;
+        height: 44px;
     }
     .fullscreen-info-body {
-        padding: 14px 16px 24px;
+        padding: 14px 14px calc(24px + env(safe-area-inset-bottom, 0px));
+        gap: 10px;
+    }
+    .fullscreen-info-body .media-tags-list {
+        gap: 8px;
+    }
+    .fullscreen-info-body .media-tag {
+        min-height: 36px;
+        padding: 6px 12px;
+        font-size: var(--tag-font-size, 0.82rem);
     }
     .fullscreen-close-btn svg {
-        width: 14px;
-        height: 14px;
+        width: 16px;
+        height: 16px;
         stroke-width: 2.2;
     }
     .fullscreen-hd-btn {
-        padding: 4px 8px;
-        font-size: 10px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 44px;
+        padding: 8px 12px;
+        font-size: 0.78rem;
     }
     .media-slide .media-content {
-        width: 100vw;
+        width: 100%;
         height: 100vh;
-        max-width: 100vw;
+        height: 100dvh;
+        max-width: 100%;
         max-height: 100vh;
+        max-height: 100dvh;
         object-fit: contain;
         border-radius: 0;
     }
@@ -725,10 +1153,20 @@ body.can-hover .fullscreen-info-body .media-tag:hover {
     .media-slide .photo-controls-bar.fullscreen {
         width: 95%;
         max-width: 95vw;
-        bottom: 15px;
+        bottom: calc(15px + env(safe-area-inset-bottom, 0px));
         padding: 6px 12px;
         gap: 8px;
         font-size: 0.9em;
+    }
+    .media-slide .photo-controls-bar.fullscreen.auto-slide-off {
+        width: auto;
+        max-width: none;
+        padding: 0;
+        gap: 0;
+        left: auto;
+        right: calc(15px + env(safe-area-inset-right, 0px));
+        bottom: calc(15px + env(safe-area-inset-bottom, 0px));
+        transform: none;
     }
     .video-bottom-volume {
         display: none !important;
@@ -948,116 +1386,14 @@ body:not(.can-hover) .vr-seg-btn:not(.active):active {
 }
 
 @media (max-width: 600px) {
-    .vr-topbar { top: 12px; left: 12px; right: 12px; gap: 8px; }
+    .vr-topbar { top: calc(12px + env(safe-area-inset-top, 0px)); left: 12px; right: 12px; gap: 8px; }
     .vr-topbar-group { gap: 6px; }
     .vr-seg { gap: 2px; padding: 2px; }
-    .vr-seg-btn { padding: 0 8px; font-size: 0.76rem; }
+    .vr-seg-btn { min-height: 40px; padding: 0 10px; font-size: 0.78rem; }
     /* На телефоне у кнопок стерео остаются только стрелки — со словом
        «Стерео» панель занимала четыре строки и половину экрана. */
     .vr-seg-word { display: none; }
-    .vr-btn { min-height: 36px; padding: 0 12px; font-size: 0.78rem; }
-    .vr-close-btn { width: 36px; }
-    .vr-hint { bottom: 16px; font-size: 0.74rem; }
-}
-
-/* Кнопка входа в панорамный (VR) просмотр — рядом с «Пазлом» слева сверху */
-.fullscreen-vr-btn {
-    position: absolute;
-    top: 30px;
-    left: 142px;
-    z-index: 52000;
-    width: 44px;
-    height: 44px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: rgba(255, 255, 255, 0.08);
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
-    border: 1px solid rgba(255, 255, 255, 0.15);
-    border-radius: 50%;
-    color: rgba(255, 255, 255, 0.85);
-    cursor: pointer;
-    outline: none;
-    transition: all var(--dur) var(--ease-in-out);
-}
-
-.fullscreen-vr-btn svg {
-    width: 20px;
-    height: 20px;
-}
-
-body.can-hover .fullscreen-vr-btn:hover, body:not(.can-hover) .fullscreen-vr-btn:active {
-    background: rgba(255, 255, 255, 0.18);
-    border-color: var(--accent, #ff3b6b);
-    color: #fff;
-    transform: scale(1.05);
-    box-shadow: 0 0 15px rgba(var(--accent-rgb), 0.4);
-}
-
-@media (max-width: 600px) {
-    .fullscreen-vr-btn {
-        top: 15px;
-        left: 119px;
-    }
-}
-
-/* ============================================================
-   Кнопка скачивания текущего медиа
-   Стоит в одном ряду с крестиком (слева) и «i» (справа): справа
-   от неё, чтобы не перекрывать ни то, ни другое.
-   ============================================================ */
-.fullscreen-download-btn {
-    position: absolute;
-    top: 30px;
-    right: 88px;
-    z-index: 52000;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 44px;
-    height: 44px;
-    padding: 0;
-    background: var(--glass-bg, rgba(255, 255, 255, 0.08));
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
-    border: 1px solid var(--glass-border, rgba(255, 255, 255, 0.15));
-    border-radius: 50%;
-    color: var(--light, #fff);
-    cursor: pointer;
-    transition: background var(--transition-speed, 0.2s) var(--ease),
-                border-color var(--transition-speed, 0.2s) var(--ease),
-                transform var(--transition-speed, 0.2s) var(--ease),
-                box-shadow var(--transition-speed, 0.2s) var(--ease);
-}
-
-body.can-hover .fullscreen-download-btn:hover,
-body:not(.can-hover) .fullscreen-download-btn:active {
-    background: var(--glass-bg-strong, rgba(255, 255, 255, 0.18));
-    border-color: var(--accent, #ff3b6b);
-    transform: scale(1.05);
-    box-shadow: 0 0 15px var(--accent-glow, rgba(255, 59, 107, 0.4));
-}
-
-.fullscreen-download-btn svg {
-    width: 18px;
-    height: 18px;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 2.2;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-}
-
-@media (max-width: 600px) {
-    .fullscreen-download-btn {
-        top: 15px;
-        right: 67px;
-        width: 44px;
-        height: 44px;
-    }
-    .fullscreen-download-btn svg {
-        width: 16px;
-        height: 16px;
-    }
+    .vr-btn { min-height: 44px; padding: 0 14px; font-size: 0.8rem; }
+    .vr-close-btn { width: 44px; }
+    .vr-hint { bottom: calc(16px + env(safe-area-inset-bottom, 0px)); font-size: 0.74rem; }
 }

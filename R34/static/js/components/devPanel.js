@@ -98,10 +98,15 @@ export class DevPanel {
         this._selfTest = null;
         this._drag = null;
         this._fetchWrapped = false;
+        this._modalOpen = false;
+        this._modalPeek = false;
+        this._mobileTab = 'metrics';
+        this._modalObserver = null;
 
         this._onKeyDown = this._onKeyDown.bind(this);
         this._onFullscreenChange = this._onFullscreenChange.bind(this);
         this._onVisibilityChange = this._onVisibilityChange.bind(this);
+        this._onModalsChanged = this._onModalsChanged.bind(this);
     }
 
     // ── Публичный интерфейс ────────────────────────────────────────────
@@ -124,6 +129,33 @@ export class DevPanel {
         if (isTouchLayout() && !localStorage.getItem(COLLAPSED_KEY)) {
             this.collapsed = true;
         }
+        this._modalOpen = this._detectOpenModal();
+        this.applyState();
+    }
+
+    _detectOpenModal() {
+        return Boolean(
+            document.body.classList.contains('modal-open') ||
+            document.querySelector(
+                '#settings-modal.open, #tutorial-modal.open, #confirm-modal.open, ' +
+                '#game-choice-modal:not([data-closing="1"]), .instr-modal-overlay:not([data-closing="1"]), ' +
+                '.puzzle-overlay, .puzzle-lib-modal-overlay.open, .puzzle-stats-modal-overlay.open, ' +
+                '.guess-overlay, .vr-overlay, .preview-fullscreen-active'
+            )
+        );
+    }
+
+    _isEffectivelyCollapsed() {
+        return this.collapsed || (this._modalOpen && !this._modalPeek);
+    }
+
+    _onModalsChanged() {
+        const nextOpen = this._detectOpenModal();
+        if (nextOpen === this._modalOpen) return;
+        this._modalOpen = nextOpen;
+        if (!nextOpen) {
+            this._modalPeek = false;
+        }
         this.applyState();
     }
 
@@ -137,11 +169,13 @@ export class DevPanel {
         writeFlag(ENABLED_KEY, this.enabled);
         // На телефоне панель по умолчанию свёрнута в значок. Если человек
         // включает её сам в настройках, он ждёт панель, а не кружок «DEV»
-        // в углу, — поэтому явное включение разворачивает её один раз.
+        // в углу, — поэтому явное включение разворачивает её один раз (когда нет открытой модалки).
         if (this.enabled && !wasEnabled && this.collapsed && isTouchLayout()) {
             this.collapsed = false;
             writeFlag(COLLAPSED_KEY, false);
         }
+        this._modalOpen = this._detectOpenModal();
+        if (!this.enabled) this._modalPeek = false;
         this.applyState();
         if (this.enabled) this.refresh();
     }
@@ -151,37 +185,55 @@ export class DevPanel {
     }
 
     collapse(value) {
+        if (this._modalOpen && this._modalPeek && (value === undefined || value === true)) {
+            this._modalPeek = false;
+            this.applyState();
+            return;
+        }
         this.collapsed = value === undefined ? !this.collapsed : Boolean(value);
         writeFlag(COLLAPSED_KEY, this.collapsed);
         this.applyState();
-        if (!this.collapsed) this.refresh();
+        if (!this._isEffectivelyCollapsed()) this.refresh();
+    }
+
+    _setMobileTab(tabName) {
+        const valid = ['metrics', 'network', 'logs'];
+        const next = valid.includes(tabName) ? tabName : 'metrics';
+        this._mobileTab = next;
+        if (!this.el) return;
+        this.el.setAttribute('data-dev-active-tab', next);
+        this.nodes.tabButtons?.forEach((btn) => {
+            const active = btn.dataset.devTab === next;
+            btn.classList.toggle('is-active', active);
+            btn.setAttribute('aria-selected', active ? 'true' : 'false');
+        });
+        if (this.nodes.body) this.nodes.body.scrollTop = 0;
     }
 
     applyState() {
         if (!this.el) return;
         const inFullscreen = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
-        // Панель НЕ прячется в мини-играх и лобби: она выше их оверлеев
-        // (z-index 900000 против 55000…100000) и остаётся доступной, а если
-        // мешает — её оттаскивают за заголовок.
         const visible = this.enabled && !inFullscreen;
+        const isMuted = this._modalOpen && !this._modalPeek;
+        const effectiveCollapsed = this._isEffectivelyCollapsed();
+
         this.el.hidden = !visible;
-        this.el.classList.toggle('is-collapsed', this.collapsed);
+        this.el.classList.toggle('is-collapsed', effectiveCollapsed);
+        this.el.classList.toggle('is-modal-muted', isMuted);
         this.el.classList.toggle('is-idle', Boolean(document.hidden));
+        this.el.setAttribute('data-dev-active-tab', this._mobileTab);
 
         // Свёрнутый вид — кружок, его размеры задаёт CSS. Inline-ширина, которую
         // ставит перетаскивание, перебила бы их, и вместо кружка остался бы
         // обрезанный лист. Поэтому в свёрнутом виде она снимается, а при
         // разворачивании возвращается.
-        if (this.collapsed) {
+        if (effectiveCollapsed) {
             this.el.style.width = '';
         } else if (!this.el.style.width && this._width) {
-            // Ширину задаёт CSS (268px на ПК, left/right на телефоне), а inline
-            // нужен только после перетаскивания — иначе он перебивал бы
-            // телефонную раскладку и узкое окно.
             this.el.style.width = `${Math.round(this._width)}px`;
         }
 
-        if (visible && !this.collapsed) {
+        if (visible && !effectiveCollapsed) {
             this.refresh();
             this._startTimers();
         } else {
@@ -191,7 +243,7 @@ export class DevPanel {
 
     /** Обновление метрик. Зовётся таймером и из gallery после отрисовки. */
     refresh() {
-        if (!this.el || this.el.hidden || this.collapsed) return;
+        if (!this.el || this.el.hidden || this._isEffectivelyCollapsed()) return;
         this._updateHeader();
         this._updateMemory();
         this._updateGallery();
@@ -215,9 +267,10 @@ export class DevPanel {
             return { wrap, value };
         };
 
-        const group = (title) => {
+        const group = (title, tabGroup) => {
             const box = document.createElement('div');
             box.className = 'r34-dev-group';
+            if (tabGroup) box.setAttribute('data-dev-group', tabGroup);
             const head = document.createElement('div');
             head.className = 'r34-dev-group-title';
             head.textContent = tr(title);
@@ -237,21 +290,30 @@ export class DevPanel {
             <button type="button" class="r34-dev-btn r34-dev-btn--close" aria-label="Скрыть">×</button>
         `;
 
+        const tabs = document.createElement('div');
+        tabs.className = 'r34-dev-tabs';
+        tabs.setAttribute('role', 'tablist');
+        tabs.innerHTML = `
+            <button type="button" role="tab" class="r34-dev-tab is-active" data-dev-tab="metrics" aria-selected="true">${tr('Метрики')}</button>
+            <button type="button" role="tab" class="r34-dev-tab" data-dev-tab="network" aria-selected="false">${tr('Сеть')}</button>
+            <button type="button" role="tab" class="r34-dev-tab" data-dev-tab="logs" aria-selected="false">${tr('Тесты/Лог')}</button>
+        `;
+
         const body = document.createElement('div');
         body.className = 'r34-dev-body';
 
-        const frames = group('Кадры');
+        const frames = group('Кадры', 'metrics');
         const fps = row('FPS');
         const frame = row('Кадр');
         const jank = row('Просадки');
         frames.append(fps.wrap, frame.wrap, jank.wrap);
 
-        const memory = group('Память и DOM');
+        const memory = group('Память и DOM', 'metrics');
         const ram = row('Память');
         const dom = row('DOM');
         memory.append(ram.wrap, dom.wrap);
 
-        const gallery = group('Лента');
+        const gallery = group('Лента', 'metrics');
         const mode = row('Режим');
         const cards = row('Карточек');
         const rendered = row('Отрисовано');
@@ -260,7 +322,7 @@ export class DevPanel {
         const preload = row('Предзагрузка');
         gallery.append(mode.wrap, cards.wrap, rendered.wrap, videos.wrap, cols.wrap, preload.wrap);
 
-        const network = group('Сеть');
+        const network = group('Сеть', 'network');
         const reqs = row('Запросов');
         const failed = row('Ошибок');
         const codes = row('Коды');
@@ -269,32 +331,39 @@ export class DevPanel {
         const last = row('Последний');
         network.append(reqs.wrap, failed.wrap, codes.wrap, rate.wrap, avg.wrap, last.wrap);
 
-        const requests = group('Запросы');
+        const requests = group('Запросы', 'network');
         const requestLog = document.createElement('ul');
         requestLog.className = 'r34-dev-log';
         requests.appendChild(requestLog);
 
-        const errors = group('Журнал');
+        const errors = group('Журнал', 'logs');
         const log = document.createElement('ul');
         log.className = 'r34-dev-log';
         errors.appendChild(log);
 
-        body.append(frames, memory, gallery, network, requests, errors, this._buildSelfTestRow());
+        const selfTestRow = this._buildSelfTestRow();
+        selfTestRow.setAttribute('data-dev-group', 'logs');
+
+        body.append(frames, memory, gallery, network, requests, errors, selfTestRow);
 
         const tools = document.createElement('div');
         tools.className = 'r34-dev-tools';
         tools.innerHTML = `
-            <button type="button" class="r34-dev-action" data-action="copy">${tr('Копировать')}</button>
-            <button type="button" class="r34-dev-action" data-action="json">JSON</button>
-            <button type="button" class="r34-dev-action" data-action="test">${tr('Тест')}</button>
-            <button type="button" class="r34-dev-action" data-action="deep">${tr('Глубокий тест')}</button>
+            <div class="r34-dev-tools-secondary">
+                <button type="button" class="r34-dev-action" data-action="copy">${tr('Копировать')}</button>
+                <button type="button" class="r34-dev-action" data-action="json">JSON</button>
+                <button type="button" class="r34-dev-action" data-action="test">${tr('Тест')}</button>
+                <button type="button" class="r34-dev-action" data-action="deep">${tr('Глубокий тест')}</button>
+            </div>
+            <div class="r34-dev-tools-divider" aria-hidden="true"></div>
             <button type="button" class="r34-dev-action r34-dev-action--primary" data-action="reload">${tr('Перезагрузить')}</button>
         `;
 
-        this.el.append(head, body, tools);
+        this.el.append(head, tabs, body, tools);
 
         this.nodes = {
-            head, body, log,
+            head, tabs, body, log,
+            tabButtons: Array.from(tabs.querySelectorAll('.r34-dev-tab')),
             subtitle: head.querySelector('.r34-dev-subtitle'),
             collapseBtn: head.querySelector('.r34-dev-btn--collapse'),
             closeBtn: head.querySelector('.r34-dev-btn--close'),
@@ -304,8 +373,8 @@ export class DevPanel {
             videos: videos.value, cols: cols.value, preload: preload.value,
             reqs: reqs.value, failed: failed.value, avg: avg.value, last: last.value,
             codes: codes.value, rate: rate.value, requestLog,
+            selfTest: selfTestRow,
         };
-        this.nodes.selfTest = body.querySelector('.r34-dev-selftest');
     }
 
     _buildSelfTestRow() {
@@ -322,10 +391,21 @@ export class DevPanel {
         document.addEventListener('fullscreenchange', this._onFullscreenChange);
         document.addEventListener('webkitfullscreenchange', this._onFullscreenChange);
         document.addEventListener('visibilitychange', this._onVisibilityChange);
+        document.addEventListener('r34:modals-changed', this._onModalsChanged);
+        if (typeof MutationObserver !== 'undefined' && document.body) {
+            this._modalObserver = new MutationObserver(this._onModalsChanged);
+            this._modalObserver.observe(document.body, { attributes: true, subtree: true, attributeFilter: ['class'] });
+        }
         window.addEventListener('resize', () => {
             if (this._drag) return;
             this._clampPosition();
         }, { passive: true });
+
+        this.nodes.tabs?.addEventListener('click', (event) => {
+            const tab = event.target.closest('.r34-dev-tab');
+            if (!tab) return;
+            this._setMobileTab(tab.dataset.devTab);
+        });
 
         this.nodes.collapseBtn?.addEventListener('click', (event) => {
             event.stopPropagation();
@@ -335,14 +415,18 @@ export class DevPanel {
             event.stopPropagation();
             this.setEnabled(false);
         });
-        // Свёрнутый значок: клик по шапке разворачивает, но только если это
-        // был клик, а не перетаскивание — иначе значок разворачивался бы в
-        // момент, когда его просто отодвинули с дороги.
+        // Свёрнутый/приглушённый значок: клик по шапке разворачивает, но только если это
+        // был клик, а не перетаскивание. При открытой модалке временно разрешает peek.
         this.nodes.head?.addEventListener('click', (event) => {
-            if (!this.collapsed) return;
+            if (!this._isEffectivelyCollapsed()) return;
             if (event.target.closest('button')) return;
             if (this._dragMoved) {
                 this._dragMoved = false;
+                return;
+            }
+            if (this._modalOpen && !this._modalPeek) {
+                this._modalPeek = true;
+                this.applyState();
                 return;
             }
             this.collapse(false);
@@ -353,9 +437,13 @@ export class DevPanel {
             const action = btn.dataset.action;
             if (action === 'copy') this._copyReport();
             else if (action === 'json') this._downloadReport();
-            else if (action === 'test') this._runSelfTest();
-            else if (action === 'deep') this._runDeepTest(btn);
-            else if (action === 'reload') window.location.reload();
+            else if (action === 'test') {
+                this._setMobileTab('logs');
+                this._runSelfTest();
+            } else if (action === 'deep') {
+                this._setMobileTab('logs');
+                this._runDeepTest(btn);
+            } else if (action === 'reload') window.location.reload();
         });
 
         this._bindDrag();
@@ -370,13 +458,7 @@ export class DevPanel {
             if (event.target.closest('button')) return;
 
             const rect = this.el.getBoundingClientRect();
-            // Свёрнутый значок тоже тащим — кружок 44px легко убрать с того
-            // места, где он закрывает игровое поле. Ширину ему задаёт CSS,
-            // поэтому подменять её inline-стилем нельзя.
-            if (!this.collapsed) {
-                // На телефоне лист растянут по left/right. Как только панель
-                // начинает двигаться, правая граница снимается — без явной
-                // ширины она схлопнулась бы по содержимому, фиксируем её.
+            if (!this._isEffectivelyCollapsed()) {
                 if (!this.el.style.width || this.el.style.width === 'auto') {
                     this.el.style.width = `${this._panelWidth()}px`;
                 }
@@ -425,7 +507,7 @@ export class DevPanel {
                         top: parseInt(this.el.style.top, 10),
                         // У свёрнутого значка ширина 44px от кружка: если
                         // записать её, развёрнутая панель станет полоской.
-                        width: this.collapsed
+                        width: this._isEffectivelyCollapsed()
                             ? Math.round(this._width || this._panelWidth())
                             : this.el.offsetWidth,
                     }));
@@ -720,7 +802,7 @@ export class DevPanel {
         const original = window.fetch.bind(window);
         const panel = this;
 
-        window.fetch = async function patchedFetch(input, init) {
+        const patchedFetch = async function patchedFetch(input, init) {
             const started = performance.now();
             const url = typeof input === 'string' ? input : (input && input.url) || '';
             // Запросы самопроверки (намеренные 401/400) идут отдельным счётчиком:
@@ -747,6 +829,23 @@ export class DevPanel {
                 throw error;
             }
         };
+
+        try {
+            const desc = Object.getOwnPropertyDescriptor(window, 'fetch');
+            if (desc && !desc.configurable && desc.writable) {
+                window.fetch = patchedFetch;
+            } else if (!desc || desc.configurable) {
+                Object.defineProperty(window, 'fetch', {
+                    value: patchedFetch,
+                    configurable: true,
+                    writable: true,
+                    enumerable: desc ? desc.enumerable : true,
+                });
+            }
+        } catch (e) {
+            // В средах с read-only/getter-only window.fetch пропускаем перехват,
+            // чтобы не ломать инициализацию панели и всего приложения.
+        }
     }
 
     _recordRequest(path, code, ms, probe) {

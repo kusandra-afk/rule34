@@ -20,6 +20,13 @@ export class VideoPlayer {
         this.soundBtn = null;
         this.volumeSlider = null;
         this.controlsBar = null;
+        this.ambientProgress = null;
+        this.ambientBuffered = null;
+        this.ambientFill = null;
+        this.durationPill = null;
+        this._lastAmbientPbKey = null;
+        this._lastAmbientBufKey = null;
+        this._lastDurationPillStr = '';
         this.hideTimeout = null;
         this._controlsVisible = false;
         this._lastShownTime = 0;
@@ -27,6 +34,7 @@ export class VideoPlayer {
         this._clickTimeout = null;
 
         this._duration = 0;
+        this._durationCacheRead = false;
         this._pausedSrc = null;
         this._pausedTime = 0;
         this._isRestoring = false;
@@ -132,6 +140,25 @@ export class VideoPlayer {
         this.loadingSpinner = document.createElement('div');
         this.loadingSpinner.className = 'video-loading-spinner';
         this.container.appendChild(this.loadingSpinner);
+
+        if (!this.fullscreenMode) {
+            this.ambientProgress = document.createElement('div');
+            this.ambientProgress.className = 'card-ambient-progress';
+            this.ambientProgress.setAttribute('aria-hidden', 'true');
+
+            this.ambientBuffered = document.createElement('div');
+            this.ambientBuffered.className = 'card-ambient-progress-buffered';
+            this.ambientFill = document.createElement('div');
+            this.ambientFill.className = 'card-ambient-progress-fill';
+
+            this.ambientProgress.appendChild(this.ambientBuffered);
+            this.ambientProgress.appendChild(this.ambientFill);
+
+            this.durationPill = document.createElement('div');
+            this.durationPill.className = 'card-video-duration-pill';
+            this.durationPill.setAttribute('aria-hidden', 'true');
+            this.durationPill.hidden = true;
+        }
 
         if (this.fullscreenMode) {
             const defaultVol = localStorage.getItem('r34_default_volume');
@@ -324,7 +351,7 @@ export class VideoPlayer {
                     this._showSeekIndicator(isRightSide ? 'forward' : 'backward');
                 }
                 this._userExplicitlyHidden = false;
-                this._showControls();
+                this._showControls(true, 3000);
             } else {
                 this._clickTimeout = setTimeout(() => {
                     this._clickTimeout = null;
@@ -358,6 +385,7 @@ export class VideoPlayer {
                 if (this._userExplicitlyHidden) return;
                 this._showControls(true, 3000);
             };
+            this._fullscreenMouseMove = handleMouseMove;
             this.container.addEventListener('mousemove', handleMouseMove);
             this.video.addEventListener('mousemove', handleMouseMove);
         } else {
@@ -395,6 +423,8 @@ export class VideoPlayer {
         }
 
         if (this.video.parentNode !== this.container) this.container.appendChild(this.video);
+        if (this.ambientProgress) this.container.appendChild(this.ambientProgress);
+        if (this.durationPill) this.container.appendChild(this.durationPill);
         this.container.appendChild(this.controlsBar);
         this.container.appendChild(this.centerPlayBtn);
 
@@ -457,7 +487,8 @@ export class VideoPlayer {
             duration = this._duration;
         }
 
-        if (isNaN(duration) || !duration || duration <= 0) {
+        if ((isNaN(duration) || !duration || duration <= 0) && !this._durationCacheRead) {
+            this._durationCacheRead = true;
             if (this.options && this.options.post) {
                 const cached = parseFloat(localStorage.getItem(`r34_duration_${this.options.post.id}`));
                 if (!isNaN(cached) && cached > 0) {
@@ -468,9 +499,15 @@ export class VideoPlayer {
         }
 
         if (!isNaN(duration) && duration > 0) {
-            const current = this._pausedSrc ? (this._pausedTime || 0) : (this.video.currentTime || 0);
-            this.progressBar.max = 10000;
-            this.progressBar.value = Math.round((current / duration) * 10000);
+            this._lastNoDurState = false;
+            const rawCurrent = this._pausedSrc ? (this._pausedTime || 0) : (this.video.currentTime || 0);
+            const current = Math.min(duration, Math.max(0, rawCurrent));
+            const barVal = Math.round((current / duration) * 10000);
+            if (force || this._lastRenderedBarVal !== barVal) {
+                if (this.progressBar.max !== '10000') this.progressBar.max = 10000;
+                this.progressBar.value = barVal;
+                this._lastRenderedBarVal = barVal;
+            }
             const playbackPercent = (current / duration) * 100;
             let bufferedPercent = playbackPercent;
 
@@ -503,21 +540,67 @@ export class VideoPlayer {
 
             bufferedPercent = Math.min(100, Math.max(playbackPercent, bufferedPercent));
             this._lastBufferedPercent = bufferedPercent;
-            this.progressBar.style.background = `linear-gradient(90deg,
+            const pbKey = Math.round(playbackPercent * 10);
+            const bufKey = Math.round(bufferedPercent * 10);
+            if (force || this._lastPlaybackPctKey !== pbKey || this._lastBufferedPctKey !== bufKey) {
+                this._lastPlaybackPctKey = pbKey;
+                this._lastBufferedPctKey = bufKey;
+                this.progressBar.style.background = `linear-gradient(90deg,
                 var(--accent, #ff3b6b) 0%,
                 var(--accent, #ff3b6b) ${playbackPercent}%,
                 rgba(255, 255, 255, 0.45) ${playbackPercent}%,
                 rgba(255, 255, 255, 0.45) ${bufferedPercent}%,
                 rgba(255, 255, 255, 0.1) ${bufferedPercent}%,
                 rgba(255, 255, 255, 0.1) 100%)`;
+            }
 
             if (this.timeLabel) {
-                this.timeLabel.textContent = `${this._formatTime(current)} / ${this._formatTime(duration)}`;
+                const timeStr = `${this._formatTime(current)} / ${this._formatTime(duration)}`;
+                if (force || this._lastRenderedTimeStr !== timeStr) {
+                    this._lastRenderedTimeStr = timeStr;
+                    this.timeLabel.textContent = timeStr;
+                }
             }
-        } else {
+
+            if (this.ambientFill && (force || this._lastAmbientPbKey !== pbKey)) {
+                this._lastAmbientPbKey = pbKey;
+                const playbackRatio = Math.min(1, Math.max(0, playbackPercent / 100));
+                this.ambientFill.style.transform = `scaleX(${playbackRatio.toFixed(4)})`;
+            }
+            if (this.ambientBuffered && (force || this._lastAmbientBufKey !== bufKey)) {
+                this._lastAmbientBufKey = bufKey;
+                const bufferedRatio = Math.min(1, Math.max(0, bufferedPercent / 100));
+                this.ambientBuffered.style.transform = `scaleX(${bufferedRatio.toFixed(4)})`;
+            }
+            if (this.durationPill) {
+                const isStarted = current >= 0.5 || (!this.video.paused && !this.video.ended);
+                const pillStr = isStarted
+                    ? `${this._formatTime(current)} / ${this._formatTime(duration)}`
+                    : this._formatTime(duration);
+                if (this.durationPill.hidden) this.durationPill.hidden = false;
+                if (force || this._lastDurationPillStr !== pillStr) {
+                    this._lastDurationPillStr = pillStr;
+                    this.durationPill.textContent = pillStr;
+                }
+            }
+        } else if (force || !this._lastNoDurState) {
+            this._lastNoDurState = true;
+            this._lastRenderedBarVal = 0;
+            this._lastPlaybackPctKey = null;
+            this._lastBufferedPctKey = null;
+            this._lastAmbientPbKey = null;
+            this._lastAmbientBufKey = null;
+            this._lastRenderedTimeStr = '0:00 / 0:00';
+            this._lastDurationPillStr = '';
             this.progressBar.value = 0;
             this.progressBar.style.background = 'rgba(255, 255, 255, 0.15)';
             if (this.timeLabel) this.timeLabel.textContent = '0:00 / 0:00';
+            if (this.ambientFill) this.ambientFill.style.transform = 'scaleX(0)';
+            if (this.ambientBuffered) this.ambientBuffered.style.transform = 'scaleX(0)';
+            if (this.durationPill) {
+                this.durationPill.textContent = '';
+                this.durationPill.hidden = true;
+            }
         }
     }
 
@@ -685,8 +768,53 @@ export class VideoPlayer {
 
     _destroy() {
         this._stopProgressLoop();
-        if (this._unloadTimeout) clearTimeout(this._unloadTimeout);
-        if (this._freezeCanvas) this._freezeCanvas.remove();
+        if (this._unloadTimeout) {
+            clearTimeout(this._unloadTimeout);
+            this._unloadTimeout = null;
+        }
+        if (this._clickTimeout) {
+            clearTimeout(this._clickTimeout);
+            this._clickTimeout = null;
+        }
+        if (this.hideTimeout) {
+            clearTimeout(this.hideTimeout);
+            this.hideTimeout = null;
+        }
+        if (this._freezeCanvas) {
+            this._freezeCanvas.remove();
+            this._freezeCanvas = null;
+        }
+        if (this.loadingSpinner) {
+            this.loadingSpinner.remove();
+            this.loadingSpinner = null;
+        }
+        if (this.ambientProgress) {
+            this.ambientProgress.remove();
+            this.ambientProgress = null;
+            this.ambientBuffered = null;
+            this.ambientFill = null;
+        }
+        if (this.durationPill) {
+            this.durationPill.remove();
+            this.durationPill = null;
+        }
+        if (this.container) {
+            if (!this.fullscreenMode) {
+                this.container.onmouseenter = null;
+                this.container.onmousemove = null;
+                this.container.onmouseleave = null;
+            } else if (this._fullscreenMouseMove) {
+                this.container.removeEventListener('mousemove', this._fullscreenMouseMove);
+            }
+        }
+        if (this.video) {
+            if (this._fullscreenMouseMove) {
+                this.video.removeEventListener('mousemove', this._fullscreenMouseMove);
+            }
+            if (this.video._videoPlayerInstance === this) {
+                this.video._videoPlayerInstance = null;
+            }
+        }
         if (window.activeVideoPlayers) {
             window.activeVideoPlayers = window.activeVideoPlayers.filter(player => player !== this);
         }

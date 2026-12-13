@@ -15,7 +15,7 @@
  * сервер уже знает выбор и не спрашивает язык.
  */
 
-import { EN } from './locales/en.js';
+import { EN } from './locales/en.js?v=1.0.4';
 
 const STORAGE_KEY = 'r34_language';
 const SUPPORTED = ['ru', 'en'];
@@ -23,6 +23,7 @@ const SUPPORTED = ['ru', 'en'];
 let currentLanguage = 'en';
 let observer = null;
 let observerStarted = false;
+let serverLanguagePromise = null;
 
 const textOriginals = new Map(); // Text node -> исходный (русский) текст
 const attrOriginals = new Map(); // Element -> { attr: исходное значение }
@@ -41,11 +42,12 @@ function hasCyrillic(value) {
 /** Небольшой набор правил для строк с числами: словарём их не перевести. */
 const PATTERNS = [
     [/^Найдено ([\d\s.,]+) публикаци[йия] • Страница (\d+) из (\d+)$/, (m) => `Found ${m[1]} posts • Page ${m[2]} of ${m[3]}`],
-    [/^(\d+) результат(?:ов|а)?$/, (m) => `${m[1]} ${Number(m[1]) === 1 ? 'result' : 'results'}`],
+    [/^([\d.,\s]+[KMkm]?)\s+результат(?:ов|а)?$/, (m) => `${m[1]} ${Number(m[1]) === 1 ? 'result' : 'results'}`],
     [/^Всего постов в избранном: (\d+)$/, (m) => `Total favorites: ${m[1]}`],
     [/^Всего постов в избранном: (\d+)$/, (m) => `Total favorites: ${m[1]}`],
     [/^Собрано всей командой: (\d+)$/, (m) => `Collected by the team: ${m[1]}`],
     [/^Теги: (\d+)$/, (m) => `Tags: ${m[1]}`],
+    [/^Показать все теги \(\+(\d+)\)$/, (m) => `Show all tags (+${m[1]})`],
     [/^Раунд (\d+) · До победы: (\d+)$/, (m) => `Round ${m[1]} · To win: ${m[2]}`],
     [/^Победитель: (.+)$/, (m) => `Winner: ${m[1]}`],
     [/^Участники \((\d+)\)$/, (m) => `Players (${m[1]})`],
@@ -62,7 +64,7 @@ const PATTERNS = [
     [/^(\d+) подряд$/, (m) => `${m[1]} in a row`],
     [/^(\d+):(\d+) \((\d+)х\)$/, (m) => `${m[1]}:${m[2]} (${m[3]} moves)`],
     [/^(\d+)x(\d+) \((\d+) дет\.\)$/, (m) => `${m[1]}x${m[2]} (${m[3]} pcs)`],
-    [/^(\d+) вариант\(ов\)$/, (m) => `${m[1]} ${Number(m[1]) === 1 ? 'variant' : 'variants'}`],
+    [/^(\d+) вариант(?:а|ов|\(ов\))?$/, (m) => `${m[1]} ${Number(m[1]) === 1 ? 'variant' : 'variants'}`],
     [/^(Рекорд|Опубликовано|Теги|Карточек|Отрисовано|Видео|Предзагрузка|Загрузка): (.+)$/, (m) => {
         const labels = { 'Рекорд': 'Record', 'Опубликовано': 'Published', 'Теги': 'Tags', 'Карточек': 'Cards',
             'Отрисовано': 'Rendered', 'Видео': 'Videos', 'Предзагрузка': 'Preload', 'Загрузка': 'Loading' };
@@ -131,8 +133,17 @@ const PATTERNS = [
     // Догоняющие правила: ошибка Turso, вкладка варианта пазла и процент
     // игрока в итоговой таблице гонки.
     [/^Код ответа (\d+) (.+)$/, (m) => `Response code ${m[1]} ${m[2]}`],
-    [/^(.+) • (\d+) ходов$/, (m) => `${m[1]} • ${m[2]} moves`],
-    [/^(\d+)% \((\d+) ходов\)$/, (m) => `${m[1]}% (${m[2]} moves)`]
+    [/^(.+) • (\d+) ход(?:а|ов)?$/, (m) => `${m[1]} • ${m[2]} ${Number(m[2]) === 1 ? 'move' : 'moves'}`],
+    [/^(\d+)% \((\d+) ходов\)$/, (m) => `${m[1]}% (${m[2]} moves)`],
+
+    // Библиотека пазлов и статистика: относительные даты, метрики, выбор
+    [/^(\d+) мин\. назад$/, (m) => `${m[1]} min ago`],
+    [/^(\d+) ч\. назад$/, (m) => `${m[1]} h ago`],
+    [/^(\d+) дн\. назад$/, (m) => `${m[1]} d ago`],
+    [/^(\d+) дет\.$/, (m) => `${m[1]} pcs`],
+    [/^Выбрано: (\d+)$/, (m) => `Selected: ${m[1]}`],
+    [/^Удалить \((\d+)\)$/, (m) => `Delete (${m[1]})`],
+    [/^Восстановить \((\d+)\)$/, (m) => `Restore (${m[1]})`],
 ];
 
 function translateString(text) {
@@ -368,15 +379,17 @@ export async function initI18n() {
     }
 
     if (!SUPPORTED.includes(lang)) {
-        try {
-            const response = await fetch('/api/app-language');
-            if (response.ok) {
-                const data = await response.json();
-                if (SUPPORTED.includes(data.lang)) lang = data.lang;
-            }
-        } catch (e) {
-            /* офлайн — остаёмся на английском (язык по умолчанию) */
+        if (!serverLanguagePromise) {
+            serverLanguagePromise = fetch('/api/app-language')
+                .then(async (response) => {
+                    if (!response.ok) return null;
+                    const data = await response.json();
+                    return SUPPORTED.includes(data.lang) ? data.lang : null;
+                })
+                .catch(() => null);
         }
+        const serverLang = await serverLanguagePromise;
+        if (SUPPORTED.includes(serverLang)) lang = serverLang;
     }
 
     currentLanguage = SUPPORTED.includes(lang) ? lang : 'en';
@@ -385,7 +398,10 @@ export async function initI18n() {
     if (currentLanguage === 'en') {
         applyLanguage(document.body);
         startObserver();
+    } else if (textOriginals.size > 0 || attrOriginals.size > 0) {
+        applyLanguage(document.body);
     }
+    document.dispatchEvent(new CustomEvent('r34:language-changed', { detail: { lang: currentLanguage } }));
     return currentLanguage;
 }
 

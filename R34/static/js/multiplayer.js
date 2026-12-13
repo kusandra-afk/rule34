@@ -206,21 +206,53 @@ export class BaseOnlineEngine {
 
     // Создаёт и открывает собственный Peer на брокере PeerJS. desiredId не
     // передаём для гостя (даём брокеру сгенерировать случайный) — только
-    // хосту, которому важно быть по предсказуемому адресу.
-    _openPeer(desiredId) {
+    // хосту, которому важно быть по предсказуемым адресу.
+    _openPeer(desiredId, timeoutMs = 15000) {
         return loadPeerJs().then(() => new Promise((resolve, reject) => {
             const peer = new window.Peer(desiredId || this._selfPeerJsId, {
                 config: { iceServers: this.iceServers },
                 debug: 0
             });
-            const onOpen = () => { cleanup(); resolve(peer); };
-            const onError = (err) => { cleanup(); reject(err); };
+            let settled = false;
+            let timer = null;
             const cleanup = () => {
+                if (timer) { clearTimeout(timer); timer = null; }
                 peer.off('open', onOpen);
                 peer.off('error', onError);
+                peer.off('close', onClose);
+                peer.off('disconnected', onDisconnected);
+                if (this._abortPendingPeer === abortFn) {
+                    this._abortPendingPeer = null;
+                }
             };
+            const fail = (err, destroyPeer = true) => {
+                if (settled) return;
+                settled = true;
+                cleanup();
+                if (destroyPeer) {
+                    try { peer.destroy(); } catch (e) {}
+                }
+                reject(err instanceof Error ? err : new Error(String(err || 'peer_error')));
+            };
+            const onOpen = () => {
+                if (settled) return;
+                settled = true;
+                cleanup();
+                resolve(peer);
+            };
+            const onError = (err) => fail(err);
+            const onClose = () => fail(new Error('peer_connection_closed'), false);
+            const onDisconnected = () => {
+                if (!peer.open) fail(new Error('peer_disconnected'));
+            };
+            const abortFn = () => fail(new Error('peer_aborted'));
+            this._abortPendingPeer = abortFn;
+
+            timer = setTimeout(() => fail(new Error('peer_broker_timeout')), timeoutMs);
             peer.on('open', onOpen);
             peer.on('error', onError);
+            peer.on('close', onClose);
+            peer.on('disconnected', onDisconnected);
         }));
     }
 
@@ -327,7 +359,12 @@ export class BaseOnlineEngine {
 
         try {
             const hostPeerId = await this._computeHostPeerId(this.roomId, this.roomPassword);
-            this.peer = await this._openPeer(hostPeerId);
+            const peer = await this._openPeer(hostPeerId);
+            if (!this.active) {
+                try { peer.destroy(); } catch (e) {}
+                return null;
+            }
+            this.peer = peer;
             this.peer.on('connection', (conn) => this._handleIncomingConnection(conn));
             this.peer.on('error', (err) => this.addSyncLog(`[PeerJS] Ошибка: ${err.type || err.message}`));
             this.addSyncLog(`Создана комната ${this.roomId}. Режим хоста.`);
@@ -337,6 +374,18 @@ export class BaseOnlineEngine {
 
             return this.roomData;
         } catch (err) {
+            const wasActive = this.active;
+            this.active = false;
+            this.isHost = false;
+            this.roomId = null;
+            this.roomData = null;
+            if (this.peer) {
+                try { this.peer.destroy(); } catch (e) {}
+                this.peer = null;
+            }
+            if (err && err.message === 'peer_aborted' && !wasActive) {
+                return null;
+            }
             this.emit('error', err);
             throw err;
         }
@@ -358,7 +407,12 @@ export class BaseOnlineEngine {
 
         try {
             const hostPeerId = await this._computeHostPeerId(this.roomId, this.roomPassword);
-            this.peer = await this._openPeer();
+            const peer = await this._openPeer();
+            if (!this.active) {
+                try { peer.destroy(); } catch (e) {}
+                return null;
+            }
+            this.peer = peer;
             this.peer.on('error', (err) => this.addSyncLog(`[PeerJS] Ошибка: ${err.type || err.message}`));
             this.addSyncLog(`Подключение к комнате ${this.roomId}...`);
 
@@ -377,6 +431,10 @@ export class BaseOnlineEngine {
             // TURN — поэтому таймаут заметно больше, чем нужен для обычного
             // прямого соединения.
             await this._waitForConnOpen(conn, 40000);
+            if (!this.active) {
+                try { conn.close(); } catch (e) {}
+                return null;
+            }
             this.hostConn = conn;
             this._wireDataConnection(conn);
             this.addSyncLog('Соединение с хостом установлено, отправляю запрос на вход...');
@@ -390,6 +448,17 @@ export class BaseOnlineEngine {
 
             return this.roomData;
         } catch (err) {
+            const wasActive = this.active;
+            this.active = false;
+            this.roomId = null;
+            this.roomData = null;
+            if (this.peer) {
+                try { this.peer.destroy(); } catch (e) {}
+                this.peer = null;
+            }
+            if (err && err.message === 'peer_aborted' && !wasActive) {
+                return null;
+            }
             this.emit('error', err);
             throw err;
         }
@@ -709,7 +778,11 @@ export class BaseOnlineEngine {
     }
 
     leaveRoom() {
-        if (!this.roomId) return;
+        this.active = false;
+        if (typeof this._abortPendingPeer === 'function') {
+            this._abortPendingPeer();
+        }
+        if (!this.roomId && !this.peer) return;
 
         // Канал теперь unreliable (см. joinRoom) — единственная отправка
         // LEAVE может потеряться, поэтому дублируем её несколько раз, и

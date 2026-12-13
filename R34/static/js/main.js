@@ -1,29 +1,87 @@
-import { TagSearch } from './components/tagSearch.js?v=2.4.8';
-import { Gallery } from './components/gallery.js';
+import { TagSearch } from './components/tagSearch.js?v=2.4.9';
+import { Gallery } from './components/gallery.js?v=2.6.42';
 import { SafeScreen } from './components/safeScreen.js';
-import { ExpertStylesEditor } from './components/expertStylesEditor.js';
 import { ExcludedTagsSync } from './modals/excludedTagsSync.js';
 import { initTutorialModal, checkAndRemoveModalOpenClass } from './modals/tutorialModal.js';
 import { showConfirmModal } from './modals/confirmModal.js';
-import { openGameChoiceModal } from './modals/gameChoiceModal.js';
-import { startPuzzleGame } from './components/puzzleLauncher.js?v=2.5.10';
-import { GuessUI } from './components/guessUI.js';
-import { initSettingsModal } from './modals/settingsModal.js?v=2.6.0';
+import { initSettingsModal } from './modals/settingsModal.js?v=2.7.3';
 import { initR34SelectDropdowns } from './components/customDropdown.js';
 import { ApiSettingsManager } from './settings/apiSettings.js';
-import { applyThemeSettings, debouncedApplyThemeSettings, applyAdaptiveText, setAccent, setBackground } from './theme/themeManager.js';
+import { applyThemeSettings, debouncedApplyThemeSettings, applyAdaptiveText, setAccent, setBackground } from './theme/themeManager.js?v=2.0.1';
 import { colorPresets, bgPresets, hoverPresets, fontPresets, getContrastYIQ, getBgLuminance, getAccentGlow, getAccentAlt } from './theme/themePresets.js';
-import { GalleryController } from './controllers/galleryController.js?v=2.5.17';
+import { GalleryController } from './controllers/galleryController.js?v=2.5.18';
 import { ModeController } from './controllers/modeController.js?v=2.5.6';
 import { initServerSync, getSavedExcludedTags, saveSavedExcludedTags, loadSettingsFromServer, loadTursoConfigFromServer, loadExcludedTagsFromServer } from './init/initServerSync.js?v=2.5.1';
 import { initSafeScreen } from './init/initSafeScreen.js';
 import { setRangeGradient } from './utils.js';
 import { tursoSync } from './tursoSync.js';
 import { initEffects } from './effects/ripple.js';
-import { initI18n } from './i18n/i18n.js';
-import { initLanguageSettings } from './settings/languageSettings.js';
+import { initI18n } from './i18n/i18n.js?v=1.0.4';
+import { initLanguageSettings } from './settings/languageSettings.js?v=2.0.4';
 import { initBackgroundPause } from './backgroundPause.js';
-import { DevPanel } from './components/devPanel.js?v=1.7.4';
+import { DevPanel } from './components/devPanel.js?v=1.8.0';
+
+let _gameChoicePromise = null;
+const loadGameChoiceModal = () => {
+    if (!_gameChoicePromise) _gameChoicePromise = import('./modals/gameChoiceModal.js');
+    return _gameChoicePromise;
+};
+
+let _puzzleLauncherPromise = null;
+const loadPuzzleLauncher = () => {
+    if (!_puzzleLauncherPromise) _puzzleLauncherPromise = import('./components/puzzleLauncher.js?v=2.5.19');
+    return _puzzleLauncherPromise;
+};
+
+let _guessUIPromise = null;
+const loadGuessUI = () => {
+    if (!_guessUIPromise) _guessUIPromise = import('./components/guessUI.js');
+    return _guessUIPromise;
+};
+
+let _expertEditorPromise = null;
+const ensureExpertStylesEditor = async (openIfNotOpen = false) => {
+    if (!window.expertStylesEditor && !_expertEditorPromise) {
+        _expertEditorPromise = import('./components/expertStylesEditor.js?v=2.0.2')
+            .then(({ ExpertStylesEditor }) => {
+                if (!window.expertStylesEditor) {
+                    const editor = new ExpertStylesEditor({
+                        applyAdaptiveText: (varName, val) => applyAdaptiveText(varName, val)
+                    });
+                    editor.init();
+                    window.expertStylesEditor = editor;
+                }
+                return window.expertStylesEditor;
+            })
+            .catch((err) => {
+                _expertEditorPromise = null;
+                throw err;
+            });
+    }
+    const editor = window.expertStylesEditor || await _expertEditorPromise;
+    if (openIfNotOpen && editor) {
+        if (typeof editor.open === 'function') {
+            editor.open();
+        } else if (editor.container) {
+            editor.container.style.display = 'block';
+            if (editor.toggleBtn) editor.toggleBtn.textContent = 'Свернуть';
+            if (editor.variablesList && editor.variablesList.children.length === 0) {
+                editor.renderEditor();
+            }
+        }
+    }
+    return editor;
+};
+
+const openGameChoiceModal = async (...args) => {
+    const { openGameChoiceModal: fn } = await loadGameChoiceModal();
+    return fn(...args);
+};
+
+const startPuzzleGame = async (...args) => {
+    const { startPuzzleGame: fn } = await loadPuzzleLauncher();
+    return fn(...args);
+};
 
 // Export globally for backwards compatibility and inline handlers
 window.applyThemeSettings = applyThemeSettings;
@@ -44,7 +102,11 @@ window.showConfirmModal = showConfirmModal;
 window.openGameChoiceModal = openGameChoiceModal;
 window.startPuzzleGame = startPuzzleGame;
 window.openPuzzleMenu = startPuzzleGame;
-window.startGuessGame = () => GuessUI.open();
+window.startGuessGame = async () => {
+    const { GuessUI } = await loadGuessUI();
+    return GuessUI.open();
+};
+window.ensureExpertStylesEditor = (openIfNotOpen = false) => ensureExpertStylesEditor(openIfNotOpen);
 window.getSavedExcludedTags = getSavedExcludedTags;
 window.saveSavedExcludedTags = saveSavedExcludedTags;
 
@@ -212,14 +274,15 @@ document.addEventListener('DOMContentLoaded', () => {
             return y;
         };
 
+        let cachedStickyOffset = parseFloat(getComputedStyle(searchContainer).top) || 0;
+
         const updateFloatingState = () => {
             // offsetParent === null — контейнер скрыт (режим «Избранное»):
             // оставляем прежний порог, чтобы возврат в галерею не мигал.
             // После прилипания offsetTop уже меняется вместе с scrollY,
             // поэтому порог обновляется только до достижения sticky-позиции.
             if (searchContainer.offsetParent && window.scrollY <= floatingThreshold + 0.5) {
-                const stickyOffset = parseFloat(getComputedStyle(searchContainer).top) || 0;
-                floatingThreshold = Math.max(0, docTop(searchContainer) - stickyOffset);
+                floatingThreshold = Math.max(0, docTop(searchContainer) - cachedStickyOffset);
             }
             const stuck = window.scrollY > floatingThreshold + 0.5;
             const isFloating = searchContainer.classList.contains('is-floating');
@@ -230,6 +293,11 @@ document.addEventListener('DOMContentLoaded', () => {
                 searchContainer.classList.remove('is-floating');
                 searchContainer.style.removeProperty('min-height');
             }
+        };
+
+        const refreshStickyMetrics = () => {
+            cachedStickyOffset = parseFloat(getComputedStyle(searchContainer).top) || 0;
+            updateFloatingState();
         };
 
         const setHidden = (next) => {
@@ -333,7 +401,7 @@ document.addEventListener('DOMContentLoaded', () => {
         };
 
         window.addEventListener('scroll', onScroll, { passive: true });
-        window.addEventListener('resize', updateFloatingState, { passive: true });
+        window.addEventListener('resize', refreshStickyMetrics, { passive: true });
         updateFloatingState();
 
         // Любое взаимодействие с панелью (клик по тегу, по полю, по шапке
@@ -450,8 +518,30 @@ document.addEventListener('DOMContentLoaded', () => {
     // Служебная панель (DEV): метрики ленты и сети прямо на странице. На
     // телефоне DevTools нет вообще — там она и нужна. Включается переключателем
     // в настройках или по Ctrl+Shift+D, состояние помнится в localStorage.
-    window.devPanel = new DevPanel();
-    window.devPanel.mount();
+    // Монтируется лениво, чтобы не строить скрытый DOM и не оборачивать fetch
+    // у обычных пользователей.
+    const ensureDevPanel = () => {
+        if (!window.devPanel) {
+            window.devPanel = new DevPanel();
+            window.devPanel.mount();
+        }
+        return window.devPanel;
+    };
+    window.ensureDevPanel = ensureDevPanel;
+    if (localStorage.getItem('r34_dev_mode') === 'true') {
+        ensureDevPanel();
+    } else {
+        const lazyDevHotkey = (event) => {
+            if (!event.ctrlKey || !event.shiftKey) return;
+            if (event.code !== 'KeyD' && String(event.key).toLowerCase() !== 'd') return;
+            const tag = (event.target?.tagName || '').toLowerCase();
+            if (tag === 'input' || tag === 'textarea' || event.target?.isContentEditable) return;
+            event.preventDefault();
+            document.removeEventListener('keydown', lazyDevHotkey);
+            ensureDevPanel().toggle();
+        };
+        document.addEventListener('keydown', lazyDevHotkey);
+    }
     window.galleryApp = gallery;
 
     // 6. Секретный триггер на заголовок (5 кликов для выбора игры)
@@ -576,12 +666,18 @@ document.addEventListener('DOMContentLoaded', () => {
         executeInitialLoad();
     });
 
-    // 13. Экспертный редактор CSS переменных
-    const expertStylesEditor = new ExpertStylesEditor({
-        applyAdaptiveText: (varName, val) => applyAdaptiveText(varName, val)
-    });
-    expertStylesEditor.init();
-    window.expertStylesEditor = expertStylesEditor;
+    // 13. Экспертный редактор CSS переменных (ленивая загрузка при открытии расширенных настроек)
+    const toggleExpertBtn = document.getElementById('toggleExpertBtn');
+    if (toggleExpertBtn) {
+        const preloadExpertOnFirstClick = () => {
+            if (window.expertStylesEditor) {
+                toggleExpertBtn.removeEventListener('click', preloadExpertOnFirstClick);
+                return;
+            }
+            ensureExpertStylesEditor(true);
+        };
+        toggleExpertBtn.addEventListener('click', preloadExpertOnFirstClick);
+    }
 
     // 15. Менеджер настроек API
     const apiSettingsManager = new ApiSettingsManager();
@@ -677,29 +773,49 @@ document.addEventListener('DOMContentLoaded', () => {
     // 22. Кнопка "Наверх" (если есть в HTML)
     const scrollToTopBtn = document.getElementById('scrollToTopBtn');
     if (scrollToTopBtn) {
+        let isScrollTopVisible = false;
+        let scrollTopTicking = false;
+        const updateScrollTopBtn = () => {
+            scrollTopTicking = false;
+            const shouldShow = (window.scrollY || window.pageYOffset) > 400;
+            if (shouldShow !== isScrollTopVisible) {
+                isScrollTopVisible = shouldShow;
+                scrollToTopBtn.classList.toggle('visible', shouldShow);
+            }
+        };
         window.addEventListener('scroll', () => {
-            if (window.scrollY > 400) {
-                scrollToTopBtn.classList.add('visible');
-            } else {
-                scrollToTopBtn.classList.remove('visible');
+            if (!scrollTopTicking) {
+                scrollTopTicking = true;
+                requestAnimationFrame(updateScrollTopBtn);
             }
         }, { passive: true });
+        updateScrollTopBtn();
         scrollToTopBtn.addEventListener('click', () => {
             window.scrollTo({ top: 0, behavior: 'smooth' });
         });
     }
 
     const setHoverCapability = enabled => {
-        document.body.classList.toggle('can-hover', enabled);
+        document.body.classList.toggle('can-hover', Boolean(enabled));
     };
-    const fineHoverPointer = window.matchMedia?.('(hover: hover) and (pointer: fine)').matches;
-    setHoverCapability(Boolean(fineHoverPointer));
+    const fineHoverMq = window.matchMedia?.('(hover: hover) and (pointer: fine)');
+    const anyFineHoverMq = window.matchMedia?.('(any-hover: hover) and (any-pointer: fine)');
+    const isCoarseOnlyTouch = () => {
+        const hoverNone = window.matchMedia?.('(hover: none)')?.matches;
+        const anyFine = anyFineHoverMq?.matches;
+        return Boolean(hoverNone && !anyFine);
+    };
+    setHoverCapability(Boolean(fineHoverMq?.matches));
 
     document.addEventListener('pointerdown', event => {
-        setHoverCapability(event.pointerType !== 'touch');
+        if (event.pointerType === 'touch' || isCoarseOnlyTouch()) {
+            setHoverCapability(false);
+        } else {
+            setHoverCapability(true);
+        }
     }, { passive: true, capture: true });
     document.addEventListener('pointermove', event => {
-        if (event.pointerType === 'touch') {
+        if (event.pointerType === 'touch' || isCoarseOnlyTouch()) {
             setHoverCapability(false);
         } else if (event.pointerType === 'mouse' || event.pointerType === 'pen') {
             setHoverCapability(true);

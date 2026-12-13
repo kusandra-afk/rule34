@@ -48,6 +48,7 @@ export async function fetchTagCount(tag) {
 }
 
 const autocompleteCache = new Map();
+const inFlightAutocomplete = new Map();
 
 function isRateLimitResponse(textOrStatus, text) {
     if (typeof textOrStatus === 'number') {
@@ -94,47 +95,57 @@ export async function fetchAutocomplete(query, prefix = '') {
     if (autocompleteCache.has(cacheKey)) {
         return autocompleteCache.get(cacheKey);
     }
+    if (inFlightAutocomplete.has(cacheKey)) {
+        return inFlightAutocomplete.get(cacheKey);
+    }
 
-    try {
-        const searchQuery = prefix ? `${prefix}:${key}` : key;
-        const resp = await fetch(proxyUrl(`https://api.rule34.xxx/autocomplete.php?q=${encodeURIComponent(searchQuery)}`));
-        if (isRateLimitResponse(resp.status)) {
-            console.warn(`[Rule34 API] Rate limit (${resp.status}) on autocomplete for query "${key}"`);
-            return [];
-        }
-        const text = await resp.text();
-        if (isRateLimitResponse(text)) {
-            console.warn(`[Rule34 API] Cloudflare rate limit on autocomplete for query "${key}"`);
-            return [];
-        }
-        let parsed = null;
+    const reqPromise = (async () => {
         try {
-            parsed = JSON.parse(text);
-        } catch (e) {
-            const firstBracket = text.indexOf('[');
-            const lastBracket = text.lastIndexOf(']');
-            if (firstBracket !== -1 && lastBracket > firstBracket) {
-                try {
-                    parsed = JSON.parse(text.slice(firstBracket, lastBracket + 1));
-                } catch (e2) {
-                    console.error('Error parsing autocomplete json slice:', e2);
+            const searchQuery = prefix ? `${prefix}:${key}` : key;
+            const resp = await fetch(proxyUrl(`https://api.rule34.xxx/autocomplete.php?q=${encodeURIComponent(searchQuery)}`));
+            if (isRateLimitResponse(resp.status)) {
+                console.warn(`[Rule34 API] Rate limit (${resp.status}) on autocomplete for query "${key}"`);
+                return [];
+            }
+            const text = await resp.text();
+            if (isRateLimitResponse(text)) {
+                console.warn(`[Rule34 API] Cloudflare rate limit on autocomplete for query "${key}"`);
+                return [];
+            }
+            let parsed = null;
+            try {
+                parsed = JSON.parse(text);
+            } catch (e) {
+                const firstBracket = text.indexOf('[');
+                const lastBracket = text.lastIndexOf(']');
+                if (firstBracket !== -1 && lastBracket > firstBracket) {
+                    try {
+                        parsed = JSON.parse(text.slice(firstBracket, lastBracket + 1));
+                    } catch (e2) {
+                        console.error('Error parsing autocomplete json slice:', e2);
+                    }
                 }
             }
-        }
 
-        if (Array.isArray(parsed)) {
-            autocompleteCache.set(cacheKey, parsed);
-            if (autocompleteCache.size > 200) {
-                const first = autocompleteCache.keys().next().value;
-                if (first !== undefined) autocompleteCache.delete(first);
+            if (Array.isArray(parsed)) {
+                autocompleteCache.set(cacheKey, parsed);
+                if (autocompleteCache.size > 200) {
+                    const first = autocompleteCache.keys().next().value;
+                    if (first !== undefined) autocompleteCache.delete(first);
+                }
+                return parsed;
             }
-            return parsed;
+            return [];
+        } catch (e) {
+            console.error('[Rule34 API] Autocomplete load error:', e);
+            return [];
+        } finally {
+            inFlightAutocomplete.delete(cacheKey);
         }
-        return [];
-    } catch (e) {
-        console.error('[Rule34 API] Autocomplete load error:', e);
-        return [];
-    }
+    })();
+
+    inFlightAutocomplete.set(cacheKey, reqPromise);
+    return reqPromise;
 }
 
 function normalizePostFromApi(post) {
@@ -444,31 +455,59 @@ export async function fetchPosts(tagsQuery, popularOnly, page = 0) {
     return fetchWithRetry();
 }
 
+const postByIdCache = new Map();
+const inFlightPostByIdRequests = new Map();
+
 export async function fetchPostById(id) {
     if (!id) return null;
-    let url = `https://api.rule34.xxx/index.php?page=dapi&s=post&q=index&id=${encodeURIComponent(id)}&json=1&fields=tag_info`;
-    try {
-        const response = await fetch(proxyUrl(url));
-        if (isRateLimitResponse(response.status)) {
-            console.warn(`[Rule34 API] fetchPostById rate limited (HTTP ${response.status})`);
-            return null;
-        }
-        const text = await response.text();
-        if (!text || text.trim() === '') {
-            return null;
-        }
-        const trimmed = text.trim();
-        const lowerTrimmed = trimmed.toLowerCase();
-        if (lowerTrimmed.startsWith("<!doctype") || lowerTrimmed.startsWith("<html") || lowerTrimmed.startsWith("<script")) {
-            console.warn('[Rule34 API] fetchPostById returned HTML (rate limited)');
-            return null;
-        }
-        const posts = parsePostsResponse(trimmed);
-        return posts && posts.length > 0 ? posts[0] : null;
-    } catch (err) {
-        console.error('[Rule34 API] Network error during fetchPostById:', err);
-        return null;
+    const key = String(id).trim();
+    if (!key) return null;
+
+    if (postByIdCache.has(key)) {
+        return postByIdCache.get(key);
     }
+    if (inFlightPostByIdRequests.has(key)) {
+        return inFlightPostByIdRequests.get(key);
+    }
+
+    const reqPromise = (async () => {
+        const url = `https://api.rule34.xxx/index.php?page=dapi&s=post&q=index&id=${encodeURIComponent(key)}&json=1&fields=tag_info`;
+        try {
+            const response = await fetch(proxyUrl(url));
+            if (isRateLimitResponse(response.status)) {
+                console.warn(`[Rule34 API] fetchPostById rate limited (HTTP ${response.status})`);
+                return null;
+            }
+            const text = await response.text();
+            if (!text || text.trim() === '') {
+                return null;
+            }
+            const trimmed = text.trim();
+            const lowerTrimmed = trimmed.toLowerCase();
+            if (lowerTrimmed.startsWith("<!doctype") || lowerTrimmed.startsWith("<html") || lowerTrimmed.startsWith("<script")) {
+                console.warn('[Rule34 API] fetchPostById returned HTML (rate limited)');
+                return null;
+            }
+            const posts = parsePostsResponse(trimmed);
+            const post = posts && posts.length > 0 ? posts[0] : null;
+            if (post) {
+                postByIdCache.set(key, post);
+                if (postByIdCache.size > 100) {
+                    const oldest = postByIdCache.keys().next().value;
+                    if (oldest !== undefined) postByIdCache.delete(oldest);
+                }
+            }
+            return post;
+        } catch (err) {
+            console.error('[Rule34 API] Network error during fetchPostById:', err);
+            return null;
+        } finally {
+            inFlightPostByIdRequests.delete(key);
+        }
+    })();
+
+    inFlightPostByIdRequests.set(key, reqPromise);
+    return reqPromise;
 }
 
 export async function fetchPuzzleCompleted() {

@@ -594,7 +594,7 @@ export const EXTRA = [
     ["Начать заново? Текущий прогресс будет потерян.", "Start over? Current progress will be lost."],
     ["Сменить сетку? Текущий прогресс будет потерян.", "Change the grid? Current progress will be lost."],
     ["Удалить все собранные пазлы? Это действие необратимо.", "Delete all solved puzzles? This cannot be undone."],
-    ["Пазл будет удалён из библиотеки навсегда.", "The puzzle will be permanently removed from the library."],
+    ["Пазл будет перемещён в корзину на 20 дней.", "The puzzle will be moved to Trash for 20 days."],
     ["У вас пока нет сохраненных медиа в избранном. Нажмите", "You have no saved media in favorites yet. Press"],
     ["Все посты, добавленные вами в избранное, возможно надежно хранятся :3", "Every post you add to favorites is probably stored safely :3"],
     ["Угадал — правый становится левым", "Correct guess — the right one becomes the left"],

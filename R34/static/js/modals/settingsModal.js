@@ -4,13 +4,15 @@
 
 import { debounce, setRangeGradient, extractHexColor, getMaxAllowedColumns } from '../utils.js';
 import { icon } from '../icons.js';
-import { checkAndRemoveModalOpenClass, initTutorialModal } from './tutorialModal.js';
+import { initTutorialModal } from './tutorialModal.js';
+import { openManagedModal, closeManagedModal } from './modalManager.js';
 import { tursoSync } from '../tursoSync.js';
 import { saveTursoConfigToServer } from '../init/initServerSync.js';
-import { colorPresets } from '../theme/themePresets.js';
-import { debouncedSaveSetting, setAccent } from '../theme/themeManager.js';
-import { OnlineUI } from '../puzzle/onlineUI.js';
+import { colorPresets, bgPresets, fontPresets } from '../theme/themePresets.js';
+import { debouncedSaveSetting, setAccent, syncScrollbarStyles, clearExpertOverrides } from '../theme/themeManager.js?v=2.0.1';
+import { showToast } from '../utils/toast.js';
 import { rememberScroll, rememberScrollAt, restoreScroll } from '../scrollState.js?v=2.5.6';
+import { getLanguage, applyLanguage } from '../i18n/i18n.js';
 
 export function initSettingsModal(options = {}) {
     const {
@@ -46,6 +48,20 @@ export function initSettingsModal(options = {}) {
     // закрыта и никак его не достать, кроме как найти его собственный крестик.
     let collapsePreviewFullscreen = () => {};
 
+    const mountLivePreview = () => {
+        const previewArea = document.getElementById('settingsPreviewArea');
+        if (!previewArea || previewArea.dataset.previewMounted === '1') return;
+        const tpl = document.getElementById('settingsPreviewTemplate');
+        if (!tpl || !tpl.content) return;
+        previewArea.appendChild(tpl.content.cloneNode(true));
+        previewArea.dataset.previewMounted = '1';
+        tpl.remove();
+        applyThemeSettings();
+        if (getLanguage() === 'en') {
+            applyLanguage(previewArea);
+        }
+    };
+
     // --- ИНИЦИАЛИЗАЦИЯ НАСТРОЕК (Gear settings modal) ---
     const settingsBtn = document.getElementById('settingsBtn');
     const settingsModal = document.getElementById('settings-modal');
@@ -65,7 +81,6 @@ export function initSettingsModal(options = {}) {
     const settingsLongImageCheckbox = document.getElementById('settingsLongImageCheckbox');
     const settingsLowPowerCheckbox = document.getElementById('settingsLowPowerCheckbox');
     const settingsPuzzlePerformanceCheckbox = document.getElementById('settingsPuzzlePerformanceCheckbox');
-    const settingsLoadLimitCheckbox = document.getElementById('settingsLoadLimitCheckbox');
     const settingsPreloadSelect = document.getElementById('settingsPreloadSelect');
     const settingsDeveloperModeCheckbox = document.getElementById('settingsDeveloperModeCheckbox');
     const settingsClearCacheBtn = document.getElementById('settingsClearCacheBtn');
@@ -131,7 +146,7 @@ export function initSettingsModal(options = {}) {
 
     function updateDurationContainerUI(enabled) {
         if (settingsMinDurationContainer) {
-            settingsMinDurationContainer.style.opacity = enabled ? '1' : '0.4';
+            settingsMinDurationContainer.style.opacity = enabled ? '1' : '0.62';
             settingsMinDurationContainer.style.pointerEvents = enabled ? 'auto' : 'none';
         }
     }
@@ -233,10 +248,9 @@ export function initSettingsModal(options = {}) {
                     settingsModal.style.setProperty('--gear-y', Math.round(gearRect.top + gearRect.height / 2 - top) + 'px');
                 }
             }
-            // Перезапуск прокрутки даже при быстрых повторных кликах
+            // Перезапуск прокрутки без синхронного чтения layout (offsetWidth)
             settingsBtn.classList.remove('gear-spin');
-            void settingsBtn.offsetWidth;
-            settingsBtn.classList.add('gear-spin');
+            requestAnimationFrame(() => settingsBtn.classList.add('gear-spin'));
             // Снимаем класс после конца прокрутки (иначе висит до следующего
             // клика). На устройствах без вибрации navigator.vibrate нет —
             // молча пропускаем.
@@ -333,10 +347,6 @@ export function initSettingsModal(options = {}) {
                 if (settingsPuzzlePerformanceCheckbox) {
                     settingsPuzzlePerformanceCheckbox.checked = localStorage.getItem('r34_puzzle_perf_mode') === 'true';
                 }
-    
-                if (settingsLoadLimitCheckbox) {
-                    settingsLoadLimitCheckbox.checked = localStorage.getItem('r34_load_limit_enabled') === 'true';
-                }
                 
                 // Save Data — только синхронизация галочки. Обработчик change
                 // навешан один раз ниже (секция "Save Data Checkbox").
@@ -371,26 +381,16 @@ export function initSettingsModal(options = {}) {
                     settingsTursoToken.value = localStorage.getItem('r34_turso_token') || '';
                 }
     
-                // Синхронизируем вкладку на базовую по умолчанию при каждом открытии
-                const tabBasicBtn = document.getElementById('settings-tab-basic');
-                const tabAdvBtn = document.getElementById('settings-tab-advanced');
-                const contentBasic = document.getElementById('settings-content-basic');
-                const contentAdv = document.getElementById('settings-content-advanced');
-                if (tabBasicBtn && tabAdvBtn && contentBasic && contentAdv) {
-                    tabBasicBtn.classList.add('active');
-                    tabBasicBtn.style.color = 'var(--accent)';
-                    tabBasicBtn.style.borderBottomColor = 'var(--accent)';
-                    tabAdvBtn.classList.remove('active');
-                    tabAdvBtn.style.color = 'rgba(255, 255, 255, 0.5)';
-                    tabAdvBtn.style.borderBottomColor = 'transparent';
-                    contentBasic.style.display = 'flex';
-                    contentAdv.style.display = 'none';
+                // При каждом открытии сбрасываем поиск, сворачиваем мобильное превью и активируем первую категорию
+                if (typeof resetSettingsSearch === 'function') {
+                    resetSettingsSearch();
                 }
-    
-                // Hide settingsResetBtn by default on open (since basic tab is active)
-                const resetBtnOnOpen = document.getElementById('settingsResetBtn');
-                if (resetBtnOnOpen) {
-                    resetBtnOnOpen.style.display = 'none';
+                if (typeof setMobilePreviewExpanded === 'function') {
+                    setMobilePreviewExpanded(false);
+                }
+                const firstTabBtn = document.getElementById('settings-tab-search') || document.querySelector('.settings-tab-btn');
+                if (firstTabBtn && typeof activateSettingsTab === 'function') {
+                    activateSettingsTab(firstTabBtn, false);
                 }
     
                 // Синхронизация продвинутых настроек
@@ -659,36 +659,36 @@ export function initSettingsModal(options = {}) {
                     settingsHeaderStyleSelect.value = localStorage.getItem('r34_header_style') || 'glass';
                 }
     
-                requestAnimationFrame(() => {
-                    requestAnimationFrame(() => {
-                        document.body.classList.add('modal-open');
-                        document.documentElement.classList.add('modal-open');
-                        settingsModal.classList.add('open');
-                        
-                        // Mobile: adjust bottom padding for browser navigation bar
-                        if (window.innerWidth <= 768) {
-                            const modalBody = document.querySelector('.settings-modal-body');
-                            if (modalBody) {
-                                // Calculate bottom padding based on viewport height
-                                const viewportHeight = window.innerHeight;
-                                const windowHeight = window.screen.height;
-                                const bottomOffset = windowHeight - viewportHeight;
-                                const paddingBottom = Math.max(26, bottomOffset + 26);
-                                modalBody.style.paddingBottom = paddingBottom + 'px';
-                            }
-                        }
+                const triggerFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+
+                const openModal = () => {
+                    settingsModal.classList.add('open');
+
+                    openManagedModal({
+                        element: settingsModal,
+                        focusContainer: settingsModal.querySelector('.settings-modal-card') || settingsModal,
+                        onClose: closeSettingsModal,
+                        initialFocus: settingsCloseBtn,
+                        restoreFocusTo: triggerFocus
                     });
-                });
+                };
+
+                if (window.innerWidth <= 768) {
+                    requestAnimationFrame(openModal);
+                } else {
+                    requestAnimationFrame(() => requestAnimationFrame(openModal));
+                }
             });
         }
     
         // Единая точка закрытия: снять блокировку прокрутки и вернуть страницу
         // туда, где она была до открытия настроек (см. scrollState.js).
         const closeSettingsModal = () => {
+            if (!settingsModal || !settingsModal.classList.contains('open')) return;
             collapsePreviewFullscreen();
             settingsModal.classList.remove('open');
             if (typeof stopDemoScroll === 'function') stopDemoScroll();
-            checkAndRemoveModalOpenClass();
+            closeManagedModal(settingsModal);
             if (scrollToTopAfterSettings) rememberScrollAt('page', 0);
             restoreScroll('page');
             if (scrollToTopAfterSettings) {
@@ -711,84 +711,310 @@ export function initSettingsModal(options = {}) {
         }
     
         // --- МОДАЛЬНОЕ ОКНО ИНСТРУКТАЖА (Tutorial Modal) ---
-        const { showTutorial, closeTutorial } = initTutorialModal();
+        initTutorialModal();
     
-        // Закрытие модалок по клавише Escape
-        document.addEventListener('keydown', (e) => {
-            if (e.key === 'Escape') {
-                const tutorialModal = document.getElementById('tutorial-modal');
-                if (tutorialModal && tutorialModal.classList.contains('open')) {
-                    closeTutorial();
-                } else if (settingsModal && settingsModal.classList.contains('open')) {
-                    closeSettingsModal();
-                }
+        // --- ОБРАБОТЧИКИ ВКЛАДОК, ПОИСКА И МОБИЛЬНОГО ПРЕВЬЮ ---
+        const tr = (text) => (window.r34i18n && typeof window.r34i18n.t === 'function') ? window.r34i18n.t(text) : text;
+        const tabBtns = Array.from(document.querySelectorAll('.settings-tab-btn'));
+        const tabPanes = Array.from(document.querySelectorAll('.settings-tab-pane'));
+        const settingsShell = document.querySelector('.settings-shell');
+        const settingsBody = document.getElementById('settingsModalBody');
+        const settingsSearchInput = document.getElementById('settingsSearchInput');
+        const settingsSearchClearBtn = document.getElementById('settingsSearchClearBtn');
+        const settingsSearchEmpty = document.getElementById('settingsSearchEmpty');
+
+        const appearancePreviewCol = document.getElementById('appearancePreviewCol');
+        const mobilePreviewToggleBtn = document.getElementById('mobilePreviewToggleBtn');
+        const mobilePreviewToggleState = document.getElementById('mobilePreviewToggleState');
+        const mobilePreviewFullscreenBtn = document.getElementById('mobilePreviewFullscreenBtn');
+
+        function setMobilePreviewExpanded(expanded) {
+            if (!appearancePreviewCol) return;
+            const isExpanded = Boolean(expanded);
+            appearancePreviewCol.classList.toggle('is-mobile-expanded', isExpanded);
+            if (mobilePreviewToggleBtn) {
+                mobilePreviewToggleBtn.setAttribute('aria-expanded', isExpanded ? 'true' : 'false');
             }
-        });
-    
-        // --- ОБРАБОТЧИКИ ВКЛАДОК НАСТРОЕК (Settings modal tabs switching) ---
-        const tabBtns = document.querySelectorAll('.settings-tab-btn');
-        const tabPanes = document.querySelectorAll('.settings-tab-pane');
-    
+            if (mobilePreviewToggleState) {
+                mobilePreviewToggleState.textContent = tr(isExpanded ? 'Скрыть превью' : 'Показать превью');
+            }
+            if (isExpanded) {
+                mountLivePreview();
+            } else {
+                stopDemoScrollImpl();
+            }
+        }
+
+        if (mobilePreviewToggleBtn) {
+            mobilePreviewToggleBtn.addEventListener('click', () => {
+                const next = !appearancePreviewCol?.classList.contains('is-mobile-expanded');
+                setMobilePreviewExpanded(next);
+            });
+        }
+
+        if (mobilePreviewFullscreenBtn) {
+            mobilePreviewFullscreenBtn.addEventListener('click', () => {
+                mountLivePreview();
+                document.getElementById('settingsPreviewExpandBtn')?.click();
+            });
+        }
+
+        function activateSettingsTab(btn, moveFocus = false) {
+            if (!btn) return;
+            if (settingsSearchInput && settingsSearchInput.value.trim()) {
+                settingsSearchInput.value = '';
+                applySettingsSearch('');
+            }
+            tabBtns.forEach(b => {
+                const isTarget = b === btn;
+                b.classList.toggle('active', isTarget);
+                b.setAttribute('aria-selected', isTarget ? 'true' : 'false');
+                b.setAttribute('tabindex', isTarget ? '0' : '-1');
+                b.style.color = '';
+                b.style.borderBottomColor = '';
+            });
+            tabPanes.forEach(p => { p.style.display = 'none'; });
+
+            const paneTarget = btn.getAttribute('data-pane') || btn.id.replace('tab-', 'pane-');
+            if (paneTarget === 'settings-pane-appearance') {
+                mountLivePreview();
+            }
+            if (paneTarget === 'settings-pane-css' && typeof window.ensureExpertStylesEditor === 'function') {
+                window.ensureExpertStylesEditor(true);
+            }
+
+            const targetPane = document.getElementById(paneTarget);
+            if (targetPane) {
+                targetPane.style.display = 'flex';
+            }
+
+            if (paneTarget !== 'settings-pane-appearance') {
+                stopDemoScrollImpl();
+                if (typeof stopDemoScroll === 'function') stopDemoScroll();
+            }
+
+            if (settingsBody) {
+                settingsBody.scrollTop = 0;
+            }
+            if (targetPane) {
+                targetPane.scrollTop = 0;
+            }
+
+            document.querySelectorAll('.settings-modal input[type="range"]').forEach(input => {
+                if (typeof setRangeGradient === 'function') setRangeGradient(input);
+            });
+
+            if (window.innerWidth <= 900 && typeof btn.scrollIntoView === 'function') {
+                try {
+                    btn.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+                } catch (e) {}
+            }
+
+            if (moveFocus) {
+                btn.focus({ preventScroll: true });
+            }
+        }
+
         if (tabBtns.length > 0) {
-            tabBtns.forEach(btn => {
-                btn.addEventListener('click', () => {
-                    tabBtns.forEach(b => {
-                        b.classList.remove('active');
-                        b.style.color = 'rgba(255, 255, 255, 0.5)';
-                        b.style.borderBottomColor = 'transparent';
-                    });
-                    tabPanes.forEach(p => p.style.display = 'none');
-    
-                    btn.classList.add('active');
-                    btn.style.color = 'var(--accent)';
-                    btn.style.borderBottomColor = 'var(--accent)';
-    
-                    const paneTarget = btn.getAttribute('data-pane') || btn.id.replace('tab-', 'content-');
-                    const targetPane = document.getElementById(paneTarget);
-                    if (targetPane) {
-                        targetPane.style.display = 'flex';
+            tabBtns.forEach((btn, idx) => {
+                btn.addEventListener('click', () => activateSettingsTab(btn, false));
+                btn.addEventListener('keydown', (e) => {
+                    let nextIdx = -1;
+                    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') nextIdx = (idx + 1) % tabBtns.length;
+                    else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') nextIdx = (idx - 1 + tabBtns.length) % tabBtns.length;
+                    else if (e.key === 'Home') nextIdx = 0;
+                    else if (e.key === 'End') nextIdx = tabBtns.length - 1;
+                    if (nextIdx !== -1) {
+                        e.preventDefault();
+                        activateSettingsTab(tabBtns[nextIdx], true);
                     }
-    
-                    if (paneTarget !== 'settings-content-advanced' && typeof stopDemoScroll === 'function') {
-                        stopDemoScroll();
-                    }
-    
-                    const rBtn = document.getElementById('settingsResetBtn');
-                    if (rBtn) {
-                        if (paneTarget === 'settings-content-advanced') {
-                            rBtn.style.display = '';
-                        } else {
-                            rBtn.style.display = 'none';
-                        }
-                    }
-    
-                    // Refresh range input background gradients on tab switch
-                    document.querySelectorAll('.settings-modal input[type="range"]').forEach(input => {
-                        if (typeof setRangeGradient === 'function') setRangeGradient(input);
-                    });
                 });
             });
         }
+
+        const collectSearchableText = (optionEl) => {
+            if (!optionEl) return '';
+            const parts = [optionEl.textContent || ''];
+            optionEl.querySelectorAll('[title]').forEach(el => parts.push(el.getAttribute('title') || ''));
+            optionEl.querySelectorAll('.info-btn[data-info]').forEach(btn => {
+                const box = document.getElementById(`info-${btn.getAttribute('data-info')}`);
+                if (box) parts.push(box.textContent || '');
+            });
+            return parts.join(' ').toLowerCase();
+        };
+
+        const updateSectionTitlesForSearch = (pane, isSearching) => {
+            const titles = Array.from(pane.querySelectorAll('.settings-section-title'));
+            titles.forEach(titleEl => {
+                if (!isSearching) {
+                    titleEl.classList.remove('search-hidden');
+                    return;
+                }
+                const parent = titleEl.parentElement;
+                if (!parent) return;
+                const siblings = Array.from(parent.children);
+                const startIdx = siblings.indexOf(titleEl);
+                let hasVisibleOption = false;
+                for (let i = startIdx + 1; i < siblings.length; i++) {
+                    const sib = siblings[i];
+                    if (sib.classList.contains('settings-section-title')) break;
+                    if (sib.classList.contains('search-hidden')) continue;
+                    if (sib.classList.contains('settings-option') || sib.classList.contains('settings-perf-block') || sib.classList.contains('settings-logout-group')) {
+                        if (sib.style.display !== 'none') {
+                            hasVisibleOption = true;
+                            break;
+                        }
+                    }
+                }
+                titleEl.classList.toggle('search-hidden', !hasVisibleOption);
+            });
+        };
+
+        function applySettingsSearch(rawQuery) {
+            const q = String(rawQuery || '').trim().toLowerCase();
+            if (settingsSearchClearBtn) {
+                settingsSearchClearBtn.hidden = !q;
+            }
+            if (settingsShell) {
+                settingsShell.classList.toggle('is-searching', Boolean(q));
+            }
+
+            if (!q) {
+                if (settingsSearchEmpty) settingsSearchEmpty.hidden = true;
+                document.querySelectorAll('.settings-modal .search-hidden').forEach(el => el.classList.remove('search-hidden'));
+                document.querySelectorAll('.settings-modal .settings-search-pane-title').forEach(el => el.remove());
+
+                const activeBtn = tabBtns.find(b => b.classList.contains('active')) || tabBtns[0];
+                tabPanes.forEach(p => {
+                    const activePaneId = activeBtn ? (activeBtn.getAttribute('data-pane') || activeBtn.id.replace('tab-', 'pane-')) : 'settings-pane-search';
+                    p.style.display = p.id === activePaneId ? 'flex' : 'none';
+                });
+                updateLikesGroupVisibility();
+                return;
+            }
+
+            let totalMatches = 0;
+
+            tabPanes.forEach(pane => {
+                let existingHeading = pane.querySelector('.settings-search-pane-title');
+                const paneLabel = tr(pane.getAttribute('data-category-label') || '');
+
+                if (pane.id === 'settings-pane-css') {
+                    const cssText = (pane.textContent || '').toLowerCase();
+                    const matchesCss = cssText.includes(q) || q.includes('css') || q.includes('--') || q.includes('токен') || q.includes('стил');
+                    pane.style.display = matchesCss ? 'flex' : 'none';
+                    if (matchesCss) {
+                        totalMatches += 1;
+                        if (typeof window.ensureExpertStylesEditor === 'function') {
+                            window.ensureExpertStylesEditor(true);
+                        }
+                        if (!existingHeading && paneLabel) {
+                            existingHeading = document.createElement('div');
+                            existingHeading.className = 'settings-search-pane-title';
+                            existingHeading.textContent = paneLabel;
+                            pane.prepend(existingHeading);
+                        }
+                    } else if (existingHeading) {
+                        existingHeading.remove();
+                    }
+                    return;
+                }
+
+                let paneMatches = 0;
+                const directOptions = Array.from(pane.querySelectorAll('.settings-option'));
+                directOptions.forEach(opt => {
+                    if (opt.classList.contains('preview-wrapper')) return;
+                    if (opt.closest('.settings-perf-block')) return;
+                    const matched = collectSearchableText(opt).includes(q);
+                    opt.classList.toggle('search-hidden', !matched);
+                    if (matched) paneMatches++;
+                });
+
+                pane.querySelectorAll('.settings-perf-block').forEach(block => {
+                    const blockTitle = (block.querySelector('.settings-perf-block-title')?.textContent || '').toLowerCase();
+                    const blockHeaderMatches = blockTitle.includes(q) || q.includes('оптимиз') || q.includes('производит') || q.includes('optimiz') || q.includes('perf');
+                    let nestedMatches = 0;
+                    block.querySelectorAll('.settings-option').forEach(opt => {
+                        const matched = blockHeaderMatches || collectSearchableText(opt).includes(q);
+                        opt.classList.toggle('search-hidden', !matched);
+                        if (matched) nestedMatches++;
+                    });
+                    const blockVisible = blockHeaderMatches || nestedMatches > 0;
+                    block.classList.toggle('search-hidden', !blockVisible);
+                    if (blockVisible) paneMatches += Math.max(1, nestedMatches);
+                });
+
+                const logoutGroup = pane.querySelector('.settings-logout-group');
+                if (logoutGroup) {
+                    const logoutMatched = collectSearchableText(logoutGroup).includes(q);
+                    logoutGroup.classList.toggle('search-hidden', !logoutMatched);
+                    if (logoutMatched) paneMatches++;
+                }
+
+                updateSectionTitlesForSearch(pane, true);
+
+                if (paneMatches > 0) {
+                    pane.style.display = 'flex';
+                    if (!existingHeading && paneLabel) {
+                        existingHeading = document.createElement('div');
+                        existingHeading.className = 'settings-search-pane-title';
+                        existingHeading.textContent = paneLabel;
+                        pane.prepend(existingHeading);
+                    }
+                    totalMatches += paneMatches;
+                } else {
+                    pane.style.display = 'none';
+                    if (existingHeading) existingHeading.remove();
+                }
+            });
+
+            if (settingsSearchEmpty) {
+                settingsSearchEmpty.hidden = totalMatches > 0;
+            }
+            if (settingsBody) {
+                settingsBody.scrollTop = 0;
+            }
+        }
+
+        function resetSettingsSearch() {
+            if (settingsSearchInput) settingsSearchInput.value = '';
+            applySettingsSearch('');
+        }
+
+        if (settingsSearchInput) {
+            settingsSearchInput.addEventListener('input', () => {
+                applySettingsSearch(settingsSearchInput.value);
+            });
+            settingsSearchInput.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape' && settingsSearchInput.value) {
+                    e.stopPropagation();
+                    resetSettingsSearch();
+                }
+            });
+        }
+
+        if (settingsSearchClearBtn) {
+            settingsSearchClearBtn.addEventListener('click', () => {
+                resetSettingsSearch();
+                settingsSearchInput?.focus({ preventScroll: true });
+            });
+        }
+
+        document.addEventListener('r34:language-changed', () => {
+            if (mobilePreviewToggleState && appearancePreviewCol) {
+                const isExpanded = appearancePreviewCol.classList.contains('is-mobile-expanded');
+                mobilePreviewToggleState.textContent = tr(isExpanded ? 'Скрыть превью' : 'Показать превью');
+            }
+        });
     
         // --- ОБРАБОТЧИКИ ДИНАМИЧЕСКИХ НАСТРОЕК КАСТОМИЗАЦИИ (Customization bindings) ---
         
-        // Вспомогательная функция для обновления цвета индикаторов вкладок в зависимости от акцента
+        // Цвета вкладок теперь полностью управляются CSS через .settings-tab-btn.active
         function updateTabColors() {
-            const tabBasicBtn = document.getElementById('settings-tab-basic');
-            const tabAdvBtn = document.getElementById('settings-tab-advanced');
-            if (tabBasicBtn && tabAdvBtn) {
-                if (tabBasicBtn.classList.contains('active')) {
-                    tabBasicBtn.style.color = 'var(--accent)';
-                    tabBasicBtn.style.borderBottomColor = 'var(--accent)';
-                    tabAdvBtn.style.color = 'rgba(255, 255, 255, 0.5)';
-                    tabAdvBtn.style.borderBottomColor = 'transparent';
-                } else {
-                    tabAdvBtn.style.color = 'var(--accent)';
-                    tabAdvBtn.style.borderBottomColor = 'var(--accent)';
-                    tabBasicBtn.style.color = 'rgba(255, 255, 255, 0.5)';
-                    tabBasicBtn.style.borderBottomColor = 'transparent';
-                }
-            }
+            tabBtns.forEach(b => {
+                b.style.color = '';
+                b.style.borderBottomColor = '';
+            });
         }
     
         // 1. Акцентный цвет
@@ -936,6 +1162,7 @@ export function initSettingsModal(options = {}) {
                 if (settingsRadiusManual) settingsRadiusManual.value = val;
                 
                 // Immediate visual feedback
+                clearExpertOverrides(['--media-radius']);
                 document.documentElement.style.setProperty('--media-radius', val + 'px');
                 setRangeGradient(settingsRadiusInput);
                 
@@ -958,6 +1185,7 @@ export function initSettingsModal(options = {}) {
                 if (settingsRadiusValue) {
                     settingsRadiusValue.textContent = val + 'px';
                 }
+                clearExpertOverrides(['--media-radius']);
                 localStorage.setItem('r34_media_radius', val);
                 applyThemeSettings();
             });
@@ -975,6 +1203,7 @@ export function initSettingsModal(options = {}) {
                 if (settingsGapManual) settingsGapManual.value = val;
                 
                 // Immediate visual feedback
+                clearExpertOverrides(['--media-gap']);
                 document.documentElement.style.setProperty('--media-gap', val + 'px');
                 setRangeGradient(settingsGapInput);
                 
@@ -996,6 +1225,7 @@ export function initSettingsModal(options = {}) {
                 if (settingsGapValue) {
                     settingsGapValue.textContent = val + 'px';
                 }
+                clearExpertOverrides(['--media-gap']);
                 localStorage.setItem('r34_media_gap', val);
                 applyThemeSettings();
             });
@@ -1013,6 +1243,7 @@ export function initSettingsModal(options = {}) {
                 if (settingsColWidthManual) settingsColWidthManual.value = val;
                 
                 // Immediate visual feedback
+                clearExpertOverrides(['--grid-col-width']);
                 document.documentElement.style.setProperty('--grid-col-width', val + 'px');
                 setRangeGradient(settingsColWidthInput);
                 
@@ -1034,6 +1265,7 @@ export function initSettingsModal(options = {}) {
                 if (settingsColWidthValue) {
                     settingsColWidthValue.textContent = val + 'px';
                 }
+                clearExpertOverrides(['--grid-col-width']);
                 localStorage.setItem('r34_col_width', val);
                 applyThemeSettings();
             });
@@ -1071,6 +1303,7 @@ export function initSettingsModal(options = {}) {
         const settingsHoverSelect = document.getElementById('settingsHoverSelect');
         if (settingsHoverSelect) {
             settingsHoverSelect.addEventListener('change', () => {
+                clearExpertOverrides(['--hover-transform', '--hover-border-color', '--hover-box-shadow']);
                 localStorage.setItem('r34_hover_style', settingsHoverSelect.value);
                 applyThemeSettings();
             });
@@ -1095,6 +1328,7 @@ export function initSettingsModal(options = {}) {
             settingsFontSelect.addEventListener('change', () => {
                 const val = settingsFontSelect.value;
                 if (settingsFontManual) settingsFontManual.value = val;
+                clearExpertOverrides(['--site-font']);
                 localStorage.setItem('r34_font_style', val);
                 debouncedApplyThemeSettings();
             });
@@ -1104,6 +1338,7 @@ export function initSettingsModal(options = {}) {
             settingsFontManual.addEventListener('input', () => {
                 const val = settingsFontManual.value.trim();
                 if (val) {
+                    clearExpertOverrides(['--site-font']);
                     localStorage.setItem('r34_font_style', val);
                     applyThemeSettings();
     
@@ -1122,6 +1357,7 @@ export function initSettingsModal(options = {}) {
         const settingsCardTagsCheckbox = document.getElementById('settingsCardTagsCheckbox');
         if (settingsCardTagsCheckbox) {
             settingsCardTagsCheckbox.addEventListener('change', () => {
+                clearExpertOverrides(['--card-tags-display']);
                 localStorage.setItem('r34_card_tags_display', settingsCardTagsCheckbox.checked ? 'true' : 'false');
                 applyThemeSettings();
             });
@@ -1139,6 +1375,7 @@ export function initSettingsModal(options = {}) {
                 if (settingsBaseFontManual) settingsBaseFontManual.value = val;
                 
                 // Immediate visual feedback
+                clearExpertOverrides(['--base-font-size']);
                 document.documentElement.style.setProperty('--base-font-size', val + 'px');
                 setRangeGradient(settingsBaseFontInput);
                 
@@ -1160,6 +1397,7 @@ export function initSettingsModal(options = {}) {
                 if (settingsBaseFontValue) {
                     settingsBaseFontValue.textContent = val + 'px';
                 }
+                clearExpertOverrides(['--base-font-size']);
                 localStorage.setItem('r34_base_font_size', val);
                 applyThemeSettings();
             });
@@ -1176,8 +1414,10 @@ export function initSettingsModal(options = {}) {
                 settingsScrollbarWidthValue.textContent = val + 'px';
                 if (settingsScrollbarWidthManual) settingsScrollbarWidthManual.value = val;
                 
-                // Immediate visual feedback
+                // Immediate visual feedback (CSS vars + live stylesheet for Chromium/Firefox)
+                clearExpertOverrides(['--scrollbar-width']);
                 document.documentElement.style.setProperty('--scrollbar-width', val + 'px');
+                syncScrollbarStyles(val, undefined);
                 setRangeGradient(settingsScrollbarWidthInput);
                 
                 debouncedSaveSetting('r34_scrollbar_width', val);
@@ -1198,6 +1438,7 @@ export function initSettingsModal(options = {}) {
                 if (settingsScrollbarWidthValue) {
                     settingsScrollbarWidthValue.textContent = val + 'px';
                 }
+                clearExpertOverrides(['--scrollbar-width']);
                 localStorage.setItem('r34_scrollbar_width', val);
                 applyThemeSettings();
             });
@@ -1211,6 +1452,9 @@ export function initSettingsModal(options = {}) {
             settingsScrollbarColorPicker.addEventListener('input', () => {
                 const val = settingsScrollbarColorPicker.value;
                 if (settingsScrollbarColorManual) settingsScrollbarColorManual.value = val;
+                clearExpertOverrides(['--scrollbar-thumb-color']);
+                document.documentElement.style.setProperty('--scrollbar-thumb-color', val);
+                syncScrollbarStyles(undefined, val);
                 localStorage.setItem('r34_scrollbar_thumb_color', val);
                 debouncedApplyThemeSettings();
             });
@@ -1218,15 +1462,19 @@ export function initSettingsModal(options = {}) {
     
         if (settingsScrollbarColorManual) {
             settingsScrollbarColorManual.addEventListener('input', () => {
-                const val = settingsScrollbarColorManual.value.trim();
-                if (val) {
-                    localStorage.setItem('r34_scrollbar_thumb_color', val);
-                    debouncedApplyThemeSettings();
-                    if (settingsScrollbarColorPicker) {
-                        if (val.startsWith('#')) {
-                            settingsScrollbarColorPicker.value = val;
-                        }
-                    }
+                const raw = settingsScrollbarColorManual.value.trim();
+                const val = raw || 'rgba(255, 255, 255, 0.16)';
+                clearExpertOverrides(['--scrollbar-thumb-color']);
+                if (raw) {
+                    localStorage.setItem('r34_scrollbar_thumb_color', raw);
+                } else {
+                    localStorage.removeItem('r34_scrollbar_thumb_color');
+                }
+                document.documentElement.style.setProperty('--scrollbar-thumb-color', val);
+                syncScrollbarStyles(undefined, val);
+                debouncedApplyThemeSettings();
+                if (settingsScrollbarColorPicker) {
+                    settingsScrollbarColorPicker.value = raw.startsWith('#') ? extractHexColor(raw) : '#ffffff';
                 }
             });
         }
@@ -1307,6 +1555,7 @@ export function initSettingsModal(options = {}) {
                 if (settingsCardBorderWidthManual) settingsCardBorderWidthManual.value = val;
                 
                 // Immediate visual feedback
+                clearExpertOverrides(['--card-border-width']);
                 document.documentElement.style.setProperty('--card-border-width', val + 'px');
                 setRangeGradient(settingsCardBorderWidthInput);
                 
@@ -1326,6 +1575,7 @@ export function initSettingsModal(options = {}) {
                 if (settingsCardBorderWidthValue) {
                     settingsCardBorderWidthValue.textContent = val + 'px';
                 }
+                clearExpertOverrides(['--card-border-width']);
                 localStorage.setItem('r34_card_border_width', val);
                 debouncedApplyThemeSettings();
             });
@@ -1338,19 +1588,26 @@ export function initSettingsModal(options = {}) {
             settingsCardBorderColorPicker.addEventListener('input', () => {
                 const val = settingsCardBorderColorPicker.value;
                 if (settingsCardBorderColorManual) settingsCardBorderColorManual.value = val;
+                clearExpertOverrides(['--card-border-color']);
+                document.documentElement.style.setProperty('--card-border-color', val);
                 localStorage.setItem('r34_card_border_color', val);
                 debouncedApplyThemeSettings();
             });
         }
         if (settingsCardBorderColorManual) {
             settingsCardBorderColorManual.addEventListener('input', () => {
-                const val = settingsCardBorderColorManual.value.trim();
-                if (val) {
-                    localStorage.setItem('r34_card_border_color', val);
-                    debouncedApplyThemeSettings();
-                    if (settingsCardBorderColorPicker && val.startsWith('#')) {
-                        settingsCardBorderColorPicker.value = val;
-                    }
+                const raw = settingsCardBorderColorManual.value.trim();
+                const val = raw || 'var(--glass-border)';
+                clearExpertOverrides(['--card-border-color']);
+                if (raw) {
+                    localStorage.setItem('r34_card_border_color', raw);
+                } else {
+                    localStorage.removeItem('r34_card_border_color');
+                }
+                document.documentElement.style.setProperty('--card-border-color', val);
+                debouncedApplyThemeSettings();
+                if (settingsCardBorderColorPicker) {
+                    settingsCardBorderColorPicker.value = raw.startsWith('#') ? extractHexColor(raw) : '#ffffff';
                 }
             });
         }
@@ -1366,6 +1623,7 @@ export function initSettingsModal(options = {}) {
                 if (settingsCardTransitionManual) settingsCardTransitionManual.value = val;
                 
                 // Immediate visual feedback
+                clearExpertOverrides(['--card-transition-speed']);
                 document.documentElement.style.setProperty('--card-transition-speed', val + 'ms');
                 setRangeGradient(settingsCardTransitionInput);
                 
@@ -1385,6 +1643,7 @@ export function initSettingsModal(options = {}) {
                 if (settingsCardTransitionValue) {
                     settingsCardTransitionValue.textContent = val + 'ms';
                 }
+                clearExpertOverrides(['--card-transition-speed']);
                 localStorage.setItem('r34_card_transition_speed', val);
                 debouncedApplyThemeSettings();
             });
@@ -1433,6 +1692,7 @@ export function initSettingsModal(options = {}) {
                 if (settingsTagSizeManual) settingsTagSizeManual.value = val;
                 
                 // Immediate visual feedback
+                clearExpertOverrides(['--tag-font-size']);
                 document.documentElement.style.setProperty('--tag-font-size', val + 'px');
                 setRangeGradient(settingsTagSizeInput);
                 
@@ -1452,6 +1712,7 @@ export function initSettingsModal(options = {}) {
                 if (settingsTagSizeValue) {
                     settingsTagSizeValue.textContent = val + 'px';
                 }
+                clearExpertOverrides(['--tag-font-size']);
                 localStorage.setItem('r34_tag_size', val);
                 debouncedApplyThemeSettings();
             });
@@ -1470,6 +1731,7 @@ export function initSettingsModal(options = {}) {
         const settingsHeaderStyleSelect = document.getElementById('settingsHeaderStyleSelect');
         if (settingsHeaderStyleSelect) {
             settingsHeaderStyleSelect.addEventListener('change', () => {
+                clearExpertOverrides(['--header-bg', '--header-backdrop-filter']);
                 localStorage.setItem('r34_header_style', settingsHeaderStyleSelect.value);
                 applyThemeSettings();
             });
@@ -1566,7 +1828,7 @@ export function initSettingsModal(options = {}) {
             // менялось.
             if (btn.classList.contains('col-btn-unavailable')) {
                 const maxAllowed = getMaxAllowedColumns();
-                OnlineUI.showToast(`Ваш экран слишком мал для ${num} колонок — сейчас доступно максимум ${maxAllowed}`, 'warning');
+                showToast(`Ваш экран слишком мал для ${num} колонок — сейчас доступно максимум ${maxAllowed}`, 'warning');
                 return;
             }
 
@@ -1838,16 +2100,6 @@ export function initSettingsModal(options = {}) {
         });
     }
 
-    if (settingsLoadLimitCheckbox) {
-        settingsLoadLimitCheckbox.addEventListener('change', () => {
-            const enabled = settingsLoadLimitCheckbox.checked;
-            localStorage.setItem('r34_load_limit_enabled', enabled ? 'true' : 'false');
-            if (window.gallery && typeof window.gallery.refreshCurrentView === 'function') {
-                window.gallery.refreshCurrentView();
-            }
-        });
-    }
-
     if (settingsPreloadSelect) {
         settingsPreloadSelect.addEventListener('change', () => {
             const value = settingsPreloadSelect.value || 'near';
@@ -1892,6 +2144,8 @@ export function initSettingsModal(options = {}) {
             // исключение, и тогда тумблер молча не сработал бы.
             if (window.devPanel && typeof window.devPanel.setEnabled === 'function') {
                 window.devPanel.setEnabled(enabled);
+            } else if (typeof window.ensureDevPanel === 'function') {
+                window.ensureDevPanel().setEnabled(enabled);
             } else {
                 try {
                     localStorage.setItem('r34_dev_mode', enabled ? 'true' : 'false');
@@ -1910,6 +2164,7 @@ export function initSettingsModal(options = {}) {
     let demoScrollDirection = 1; // 1 = down, -1 = up
 
     function startDemoScrollImpl() {
+        mountLivePreview();
         const container = document.getElementById('settingsPreviewArea');
         if (!container) return;
 
@@ -2020,9 +2275,11 @@ export function initSettingsModal(options = {}) {
                 previewBackdrop.remove();
                 previewBackdrop = null;
             }
+            document.dispatchEvent(new CustomEvent('r34:modals-changed'));
         };
 
         previewExpandBtn.addEventListener('click', () => {
+            mountLivePreview();
             previewAnchor = document.createComment('preview-wrapper-anchor');
             previewWrapperEl.parentNode.insertBefore(previewAnchor, previewWrapperEl);
 
@@ -2033,6 +2290,7 @@ export function initSettingsModal(options = {}) {
 
             document.body.appendChild(previewWrapperEl);
             previewWrapperEl.classList.add('preview-fullscreen-active');
+            document.dispatchEvent(new CustomEvent('r34:modals-changed'));
         });
 
         previewCloseBtn.addEventListener('click', closePreviewFullscreen);
@@ -2048,77 +2306,60 @@ export function initSettingsModal(options = {}) {
         }, true);
     }
 
-    // 10. Кнопка сброса настроек
-    const settingsResetBtn = document.getElementById('settingsResetBtn');
-    if (settingsResetBtn) {
-        settingsResetBtn.addEventListener('click', async () => {
-            const confirmed = await showConfirmModal('Сбросить настройки', 'Вы уверены, что хотите сбросить все настройки?');
+    // 10. Кнопка сброса оформления (во вкладке «Оформление»)
+    const settingsResetAppearanceBtn = document.getElementById('settingsResetAppearanceBtn');
+    if (settingsResetAppearanceBtn) {
+        settingsResetAppearanceBtn.addEventListener('click', async () => {
+            const confirmed = await showConfirmModal('Сбросить оформление', 'Вы уверены, что хотите вернуть все параметры оформления и стилей к значениям по умолчанию?');
             if (!confirmed) {
                 return;
             }
             if (typeof stopDemoScrollImpl === 'function') stopDemoScrollImpl();
 
-            const defaults = {
+            const appearanceDefaults = {
                 'r34_theme_accent': 'pink',
-                'r34_theme_bg': 'midnight',
+                'r34_theme_bg': 'auto',
                 'r34_media_radius': '20',
                 'r34_media_gap': '24',
                 'r34_col_width': '300',
                 'r34_hover_style': 'glow',
                 'r34_font_style': 'sans',
-                'r34_video_autoplay': 'false',
-                'r34_card_tags_display': 'true',
                 'r34_base_font_size': '16',
                 'r34_scrollbar_width': '8',
                 'r34_scrollbar_thumb_color': 'rgba(255, 255, 255, 0.16)',
-                'r34_gif_autoplay': 'false',
-                'r34_video_loop': 'true',
-                'r34_video_hover_sound': 'false',
-                'r34_default_volume': '50',
                 'r34_custom_logo_text': '',
-                'r34_api_limit': '40',
-                'r34_api_timeout': '15',
-                'r34_api_retries': '3',
-                'r34_api_retry_delay': '2',
                 'r34_card_border_width': '1',
                 'r34_card_border_color': 'var(--glass-border)',
                 'r34_card_transition_speed': '300',
                 'r34_card_glow_intensity': '45',
                 'r34_tag_size': '11',
                 'r34_tags_only_on_hover': 'false',
-                'r34_header_style': 'glass',
-                'r34_auto_slide': 'true',
-                'r34_auto_video_slide': 'true',
-                'r34_long_image_protection': 'true'
+                'r34_card_tags_display': 'true',
+                'r34_header_style': 'glass'
             };
-            
-            Object.keys(defaults).forEach(key => localStorage.setItem(key, defaults[key]));
+
+            Object.keys(appearanceDefaults).forEach(key => localStorage.setItem(key, appearanceDefaults[key]));
             localStorage.removeItem('r34_forced_width');
             localStorage.removeItem('r34_forced_height');
 
             // Очищаем экспертные настройки
             const expertKeys = Object.keys(localStorage).filter(k => k.startsWith('r34_expert_'));
             expertKeys.forEach(k => localStorage.removeItem(k));
-            if (typeof document !== 'undefined') {
-                 const list = document.getElementById('expertVariablesList');
-                 if (list) {
-                     const inputs = list.querySelectorAll('input');
-                     inputs.forEach(input => {
-                         input.value = input.placeholder;
-                         input.dispatchEvent(new Event('input'));
-                     });
-                 }
+            if (window.expertStylesEditor && typeof window.expertStylesEditor.renderEditor === 'function') {
+                document.documentElement.style.cssText = document.documentElement.style.cssText.replace(/--[\w-]+\s*:[^;]+;?/g, '');
+                window.expertStylesEditor.renderEditor();
             }
 
             applyThemeSettings();
-            // Общий сброс вернул розовый пресет — обновляем кружки и поле цвета.
             syncAccentControls();
+            syncBgControls('auto');
 
-            const inputs = [
+            const appearanceInputs = [
                 { id: 'settingsAccentColorPicker', value: '#ff3b6b' },
                 { id: 'settingsAccentManual', value: '#ff3b6b' },
-                { id: 'settingsBgSelect', value: 'midnight' },
-                { id: 'settingsBgManual', value: 'midnight' },
+                { id: 'settingsBgSelect', value: 'auto' },
+                { id: 'settingsBgManual', value: 'auto' },
+                { id: 'settingsHeaderStyleSelect', value: 'glass' },
                 { id: 'settingsRadiusInput', value: '20' },
                 { id: 'settingsRadiusManual', value: '20' },
                 { id: 'settingsGapInput', value: '24' },
@@ -2136,31 +2377,20 @@ export function initSettingsModal(options = {}) {
                 { id: 'settingsScrollbarWidthManual', value: '8' },
                 { id: 'settingsScrollbarColorPicker', value: '#ffffff' },
                 { id: 'settingsScrollbarColorManual', value: 'rgba(255, 255, 255, 0.16)' },
-                { id: 'settingsDefaultVolumeInput', value: '50' },
-                { id: 'settingsDefaultVolumeManual', value: '50' },
                 { id: 'settingsCustomLogoInput', value: '' },
                 { id: 'settingsCardBorderWidthInput', value: '1' },
                 { id: 'settingsCardBorderWidthManual', value: '1' },
                 { id: 'settingsCardBorderColorPicker', value: '#ffffff' },
-                { id: 'settingsCardBorderColorManual', value: 'rgba(255, 255, 255, 0.06)' },
+                { id: 'settingsCardBorderColorManual', value: 'var(--glass-border)' },
                 { id: 'settingsCardTransitionInput', value: '300' },
                 { id: 'settingsCardTransitionManual', value: '300' },
                 { id: 'settingsCardGlowInput', value: '45' },
                 { id: 'settingsCardGlowManual', value: '45' },
                 { id: 'settingsTagSizeInput', value: '11' },
-                { id: 'settingsTagSizeManual', value: '11' },
-                { id: 'settingsTagClickBehaviorSelect', value: 'default' },
-                { id: 'settingsApiLimitInput', value: '40' },
-                { id: 'settingsApiLimitManual', value: '40' },
-                { id: 'settingsApiTimeoutInput', value: '15' },
-                { id: 'settingsApiTimeoutManual', value: '15' },
-                { id: 'settingsApiRetriesInput', value: '3' },
-                { id: 'settingsApiRetriesManual', value: '3' },
-                { id: 'settingsApiRetryDelayInput', value: '2' },
-                { id: 'settingsApiRetryDelayManual', value: '2' }
+                { id: 'settingsTagSizeManual', value: '11' }
             ];
-            
-            inputs.forEach(input => {
+
+            appearanceInputs.forEach(input => {
                 const el = document.getElementById(input.id);
                 if (el) {
                     el.value = input.value;
@@ -2169,21 +2399,81 @@ export function initSettingsModal(options = {}) {
                     }
                 }
             });
-            
+
+            const appearanceLabels = [
+                { id: 'settingsRadiusValue', text: '20px' },
+                { id: 'settingsGapValue', text: '24px' },
+                { id: 'settingsColWidthValue', text: '300px' },
+                { id: 'settingsBaseFontValue', text: '16px' },
+                { id: 'settingsScrollbarWidthValue', text: '8px' },
+                { id: 'settingsCardBorderWidthValue', text: '1px' },
+                { id: 'settingsCardTransitionValue', text: '300ms' },
+                { id: 'settingsCardGlowValue', text: '45%' },
+                { id: 'settingsTagSizeValue', text: '11px' }
+            ];
+            appearanceLabels.forEach(lbl => {
+                const el = document.getElementById(lbl.id);
+                if (el) el.textContent = lbl.text;
+            });
+
             const cardTagsCheckbox = document.getElementById('settingsCardTagsCheckbox');
             if (cardTagsCheckbox) {
                 cardTagsCheckbox.checked = true;
-            }
-
-            const videoLoopCheckbox = document.getElementById('settingsVideoLoopCheckbox');
-            if (videoLoopCheckbox) {
-                videoLoopCheckbox.checked = true;
             }
 
             const tagsOnHoverCheckbox = document.getElementById('settingsTagsOnHoverCheckbox');
             if (tagsOnHoverCheckbox) {
                 tagsOnHoverCheckbox.checked = false;
             }
+
+            showToast('Оформление сброшено к значениям по умолчанию', 'success');
+        });
+    }
+
+    // 11. Кнопка сброса настроек API (во вкладке «Система и отладка»)
+    const settingsResetApiBtn = document.getElementById('settingsResetApiBtn') || document.getElementById('settingsResetBtn');
+    if (settingsResetApiBtn) {
+        settingsResetApiBtn.addEventListener('click', async () => {
+            const confirmed = await showConfirmModal('Сбросить параметры API', 'Вы уверены, что хотите сбросить настройки API к значениям по умолчанию?');
+            if (!confirmed) {
+                return;
+            }
+
+            const apiDefaults = {
+                'r34_api_limit': '40',
+                'r34_api_timeout': '15',
+                'r34_api_retries': '3',
+                'r34_api_retry_delay': '2'
+            };
+
+            Object.keys(apiDefaults).forEach(key => localStorage.setItem(key, apiDefaults[key]));
+
+            const apiInputs = [
+                { id: 'settingsApiLimitInput', value: '40', textId: 'settingsApiLimitValue', text: '40' },
+                { id: 'settingsApiLimitManual', value: '40' },
+                { id: 'settingsApiTimeoutInput', value: '15', textId: 'settingsApiTimeoutValue', text: '15с' },
+                { id: 'settingsApiTimeoutManual', value: '15' },
+                { id: 'settingsApiRetriesInput', value: '3', textId: 'settingsApiRetriesValue', text: '3' },
+                { id: 'settingsApiRetriesManual', value: '3' },
+                { id: 'settingsApiRetryDelayInput', value: '2', textId: 'settingsApiRetryDelayValue', text: '2с' },
+                { id: 'settingsApiRetryDelayManual', value: '2' }
+            ];
+
+            apiInputs.forEach(item => {
+                const el = document.getElementById(item.id);
+                if (el) {
+                    el.value = item.value;
+                    if (item.id.includes('Input') && typeof setRangeGradient === 'function') {
+                        setRangeGradient(el);
+                    }
+                }
+                if (item.textId) {
+                    const txtEl = document.getElementById(item.textId);
+                    if (txtEl) txtEl.textContent = item.text;
+                }
+            });
+
+            showToast('Настройки API сброшены к значениям по умолчанию', 'success');
         });
     }
 
@@ -2261,40 +2551,36 @@ export function initSettingsModal(options = {}) {
         });
     }
 
-    // Инструкции (кнопки с восклицательным знаком) — этот блок отвечал за клик по "!" и
-    // открытие соответствующей подсказки, был утерян при разбиении на модули.
+    // Инструкции (кнопки с восклицательным знаком)
+    const closeAllInfoHelpBoxes = () => {
+        document.querySelectorAll('.info-help-box').forEach(box => {
+            box.style.display = 'none';
+        });
+        document.querySelectorAll('.info-btn').forEach(btn => {
+            btn.setAttribute('aria-expanded', 'false');
+        });
+    };
+
     document.querySelectorAll('.info-btn').forEach(btn => {
         const key = btn.getAttribute('data-info');
         const targetBox = document.getElementById(`info-${key}`);
+        if (key) btn.setAttribute('aria-controls', `info-${key}`);
+        btn.setAttribute('aria-expanded', 'false');
+        if (!btn.getAttribute('aria-label')) btn.setAttribute('aria-label', 'Подробнее о настройке');
 
         btn.addEventListener('click', (e) => {
             e.stopPropagation();
             if (targetBox) {
-                const isHidden = targetBox.style.display === 'none';
-                // Сначала закроем все остальные
-                document.querySelectorAll('.info-help-box').forEach(box => {
-                    box.style.display = 'none';
-                });
-                // Переключаем текущий
-                targetBox.style.display = isHidden ? 'block' : 'none';
+                const isHidden = targetBox.style.display === 'none' || !targetBox.style.display;
+                closeAllInfoHelpBoxes();
+                if (isHidden) {
+                    targetBox.style.display = 'block';
+                    btn.setAttribute('aria-expanded', 'true');
+                }
             }
         });
-
-        // Подсказки открываются только по клику на "!" (и закрываются кликом по
-        // тому же знаку или по любому месту страницы). Наведение на ПК раньше
-        // тоже раскрывало подсказку, но из-за промежутка между знаком и блоком
-        // подсказка схлопывалась раньше, чем курсор успевал дойти до ссылки
-        // внутри. Оставили только явный клик — поведение стало предсказуемым и
-        // одинаковым на ПК и тач-устройствах.
-        if (targetBox) {
-            // Никаких mouseenter/mouseleave: только click выше управляет видимостью.
-        }
     });
 
     // Закрытие подсказок при клике в любое место
-    document.addEventListener('click', () => {
-        document.querySelectorAll('.info-help-box').forEach(box => {
-            box.style.display = 'none';
-        });
-    });
+    document.addEventListener('click', closeAllInfoHelpBoxes);
 }

@@ -293,21 +293,14 @@ export class GalleryController {
             loadSucceeded = true;
 
             // Auto-load if viewport is insufficiently filled
-            setTimeout(() => {
+            requestAnimationFrame(() => {
                 const windowHeight = window.innerHeight || document.documentElement.clientHeight;
-                const docHeight = Math.max(
-                    document.body.scrollHeight,
-                    document.documentElement.scrollHeight,
-                    document.body.offsetHeight,
-                    document.documentElement.offsetHeight,
-                    document.body.clientHeight,
-                    document.documentElement.clientHeight
-                );
+                const docHeight = document.documentElement.scrollHeight;
                 if (docHeight < windowHeight + 400 && !this.loading && !this.reachedEnd && (localStorage.getItem('r34_scroll_mode') || 'infinite') === 'infinite') {
                     this.page++;
                     this.immediateLoadPosts(this.tagSearch?.getTagsQuery() || '', true);
                 }
-            }, 400);
+            });
 
         } catch (error) {
             console.error('[GalleryController] Error during posts load:', error);
@@ -404,10 +397,17 @@ export class GalleryController {
                         video.playsInline = true;
                         video.src = post.file_url;
 
-                        // Уменьшил таймаут с 4000мс до 2000мс для более быстрого пропуска недоступных видео
-                        const timeoutId = setTimeout(() => {
+                        const cleanupTempVideo = () => {
+                            video.onloadedmetadata = null;
+                            video.onerror = null;
                             video.src = '';
                             video.load();
+                            video.remove();
+                        };
+
+                        // Уменьшил таймаут с 4000мс до 2000мс для более быстрого пропуска недоступных видео
+                        const timeoutId = setTimeout(() => {
+                            cleanupTempVideo();
                             resolve();
                         }, 2000);
 
@@ -417,15 +417,13 @@ export class GalleryController {
                             if (!isNaN(d) && d > 0) {
                                 localStorage.setItem(`r34_duration_${post.id}`, d.toString());
                             }
-                            video.src = '';
-                            video.load();
+                            cleanupTempVideo();
                             resolve();
                         };
 
                         video.onerror = () => {
                             clearTimeout(timeoutId);
-                            video.src = '';
-                            video.load();
+                            cleanupTempVideo();
                             resolve();
                         };
                     });
@@ -578,32 +576,28 @@ export class GalleryController {
         const currentPage = this.page;
         paginationContainer.innerHTML = '';
 
-        const createPageBtn = (pageNum, label, isActive = false) => {
+        const createPageBtn = (pageNum, label, isActive = false, ariaLabel = null) => {
             const btn = document.createElement('button');
             btn.className = isActive ? 'r34-pagination-btn active' : 'r34-pagination-btn';
             btn.textContent = label;
+            btn.type = 'button';
+            btn.setAttribute('aria-label', ariaLabel || `Страница ${pageNum + 1}`);
+            if (isActive) {
+                btn.setAttribute('aria-current', 'page');
+            }
             btn.onclick = () => {
                 if (this.page === pageNum) return;
                 this.page = pageNum;
-                // Прыжок мгновенный, а не smooth: страница результатов бывает
-                // в десятки тысяч пикселей, плавную прокрутку с такой высоты
-                // перебивает подгрузка карточек, и пользователь остаётся в
-                // хвосте предыдущей страницы вместо начала новой.
                 const jumpTop = () => window.scrollTo({ top: 0, behavior: 'auto' });
                 jumpTop();
                 this.immediateLoadPosts(this.tagSearch?.getTagsQuery() || '', false);
-                // Сетка перестраивается асинхронно и меняет высоту документа —
-                // браузер при этом возвращает прокрутку обратно, поэтому
-                // повторяем прыжок на ближайших кадрах.
-                requestAnimationFrame(jumpTop);
-                setTimeout(jumpTop, 150);
-                setTimeout(jumpTop, 500);
+                requestAnimationFrame(() => requestAnimationFrame(jumpTop));
             };
             return btn;
         };
 
         if (currentPage > 0) {
-            paginationContainer.appendChild(createPageBtn(currentPage - 1, '«'));
+            paginationContainer.appendChild(createPageBtn(currentPage - 1, '«', false, 'Предыдущая страница'));
         }
 
         let startPage = Math.max(0, currentPage - 2);
@@ -634,7 +628,7 @@ export class GalleryController {
         }
 
         if (currentPage < totalPages - 1) {
-            paginationContainer.appendChild(createPageBtn(currentPage + 1, '»'));
+            paginationContainer.appendChild(createPageBtn(currentPage + 1, '»', false, 'Следующая страница'));
         }
     }
 

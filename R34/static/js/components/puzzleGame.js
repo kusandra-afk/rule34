@@ -1,8 +1,8 @@
 // CHECKPOINT: PuzzleGame component fixed and verified
-import { fetchPostById } from '../api.js';
+import { fetchPostById, proxyUrl } from '../api.js';
 import { icon } from '../icons.js';
-import { PuzzleUI } from '../puzzle/puzzleUI.js';
-import { PuzzleStorage } from '../puzzle/puzzleStorage.js';
+import { PuzzleUI } from '../puzzle/puzzleUI.js?v=2.5.17';
+import { PuzzleStorage } from '../puzzle/puzzleStorage.js?v=2.5.14';
 import { playSound, stopPuzzleSounds } from '../puzzle/puzzleAudio.js?v=2.5.3';
 import { spawnConfetti } from '../puzzle/puzzleConfetti.js';
 import { drawJigsawEdge } from '../puzzle/puzzleGeometry.js';
@@ -59,20 +59,8 @@ export class PuzzleGame {
         this.gameId = 'pg_' + Math.random().toString(36).substring(2, 8);
         this._resourceLoadToken = 0;
 
-        const isGif = (post.file_url?.split('.').pop() || '').toLowerCase() === 'gif';
-        this.isGif = isGif; // // ИЗМЕНЕНО: сохраняем флаг для дальнейшего использования
-
-        if (isGif) {
-            this.imgUrl = post.file_url || '';
-        } else {
-            const isSaveData = localStorage.getItem('r34_save_data') === 'true';
-            const useLightSource = this.lowPowerMode || this.puzzlePerfMode || this.reducedMotion;
-            if (useLightSource) {
-                this.imgUrl = post.sample_url || post.file_url || post.preview_url || '';
-            } else {
-                this.imgUrl = isSaveData ? (post.preview_url || post.sample_url || post.file_url || '') : (post.sample_url || post.file_url || post.preview_url || '');
-            }
-        }
+        this.isGif = this._isGifPost(post);
+        this.imgUrl = this._resolvePostImageUrl(post);
 
         this.displayUrl = this.imgUrl;
         this.tileDisplayUrl = this.imgUrl;
@@ -105,6 +93,34 @@ export class PuzzleGame {
         this._boardHToW = 1 / (this.aspectRatio || 1);
         this._resizeHandler = null;
         this.injectStyles();
+    }
+
+    _isGifUrl(url) {
+        return Boolean(url && /\.gif(\?|$)/i.test(String(url)));
+    }
+
+    _isGifPost(post) {
+        if (!post) return false;
+        const fileUrl = String(post.file_url || '');
+        const sampleUrl = String(post.sample_url || '');
+        return this._isGifUrl(fileUrl) || this._isGifUrl(sampleUrl);
+    }
+
+    _resolvePostImageUrl(post) {
+        if (!post) return '';
+        if (this._isGifPost(post)) {
+            if (this._isGifUrl(post.file_url)) return post.file_url;
+            if (this._isGifUrl(post.sample_url)) return post.sample_url;
+            return post.file_url || post.sample_url || post.preview_url || '';
+        }
+        const isSaveData = localStorage.getItem('r34_save_data') === 'true';
+        const useLightSource = this.lowPowerMode || this.puzzlePerfMode || this.reducedMotion;
+        if (useLightSource) {
+            return post.sample_url || post.file_url || post.preview_url || '';
+        }
+        return isSaveData
+            ? (post.preview_url || post.sample_url || post.file_url || '')
+            : (post.sample_url || post.file_url || post.preview_url || '');
     }
 
     // Пропорции поля всегда повторяют пропорции картинки. Ограничение
@@ -291,16 +307,20 @@ export class PuzzleGame {
         this.updateLoaderText('Подключение...');
 
         try {
-            const response = await fetch(url, { mode: 'cors', signal });
+            const fetchUrl = /^https?:\/\//i.test(url) ? proxyUrl(url) : url;
+            const response = await fetch(fetchUrl, { signal });
             if (loadToken !== this._resourceLoadToken) return;
-            if (!response.ok) throw new Error('CORS or network error');
+            if (!response.ok) throw new Error('Proxy or network error');
 
             const contentLength = response.headers.get('content-length');
             const total = parseInt(contentLength, 10);
 
             if (isNaN(total) || total <= 0) {
                 this.updateLoaderText('Загрузка (размер неизвестен)...');
-                const blob = await response.blob();
+                let blob = await response.blob();
+                if (this.isGif && !/gif/i.test(blob.type || '')) {
+                    blob = new Blob([blob], { type: 'image/gif' });
+                }
                 if (loadToken === this._resourceLoadToken) this.handleBlob(blob, loadToken);
             } else {
                 const reader = response.body.getReader();
@@ -315,7 +335,9 @@ export class PuzzleGame {
                     this.updateLoaderProgress(pct);
                     this.updateLoaderText(`Загрузка: ${Math.round(loaded / 1024)} KB / ${Math.round(total / 1024)} KB`);
                 }
-                const blob = new Blob(chunks);
+                const rawType = response.headers.get('content-type') || '';
+                const contentType = (this.isGif && !/gif/i.test(rawType)) ? 'image/gif' : rawType;
+                const blob = contentType ? new Blob(chunks, { type: contentType }) : new Blob(chunks);
                 if (loadToken === this._resourceLoadToken) this.handleBlob(blob, loadToken);
             }
         } catch (err) {
@@ -332,28 +354,6 @@ export class PuzzleGame {
                 this.updateAllImages();
             }
         }
-    }
-
-    async createStaticFrameForGif(url) {
-        return new Promise((resolve) => {
-            const img = new Image();
-            img.crossOrigin = 'anonymous';
-            img.onload = () => {
-                try {
-                    const canvas = document.createElement('canvas');
-                    canvas.width = img.naturalWidth || 600;
-                    canvas.height = img.naturalHeight || 600;
-                    const ctx = canvas.getContext('2d');
-                    ctx.drawImage(img, 0, 0);
-                    const dataUrl = canvas.toDataURL('image/jpeg', 0.82);
-                    resolve(dataUrl);
-                } catch (e) {
-                    resolve(null);
-                }
-            };
-            img.onerror = () => resolve(null);
-            img.src = url;
-        });
     }
 
     updateAllImages() {
@@ -408,7 +408,7 @@ export class PuzzleGame {
     }
 
     // ============================================================
-    // // ИЗМЕНЕНО: handleBlob — для GIF создаём статичный кадр
+    // Сохраняем оригинальный blob (анимация GIF остаётся живой)
     // ============================================================
     async handleBlob(blob, loadToken = null) {
         if (loadToken !== null && loadToken !== this._resourceLoadToken) return;
@@ -419,15 +419,6 @@ export class PuzzleGame {
 
         this.displayUrl = URL.createObjectURL(blob);
         this.tileDisplayUrl = this.displayUrl;
-
-        // // ИЗМЕНЕНО: Для GIF создаём статичный кадр для плиток
-        // Это предотвращает 400 отдельных декодирований GIF
-        if (this.isGif) {
-            const staticFrame = await this.createStaticFrameForGif(this.displayUrl);
-            if (staticFrame) {
-                this.tileDisplayUrl = staticFrame;
-            }
-        }
 
         this.updateAllImages();
         this.updateLoaderProgress(100);
@@ -777,7 +768,12 @@ export class PuzzleGame {
             }
         }
         this.updateDifficultyUI(); // Update UI whenever grid or aspect ratio changes
-        const imageUrl = imageUrlOverride || (this.post ? (this.post.sample_url || this.post.file_url || this.post.preview_url || '') : this.imgUrl || '') || this.imgUrl || '';
+        this.isGif = this._isGifPost(this.post || post) || this._isGifUrl(imageUrlOverride);
+        const resolvedUrl = this.post ? this._resolvePostImageUrl(this.post) : '';
+        const effectiveOverride = (this.isGif && imageUrlOverride && !this._isGifUrl(imageUrlOverride) && this._isGifUrl(resolvedUrl))
+            ? null
+            : imageUrlOverride;
+        const imageUrl = effectiveOverride || resolvedUrl || this.imgUrl || '';
         if (imageUrl) {
             this.imgUrl = imageUrl;
             this.displayUrl = imageUrl;
@@ -814,7 +810,10 @@ export class PuzzleGame {
     }
 
     closeLibraryModals() {
-        document.querySelectorAll('.puzzle-stats-modal').forEach(modal => modal.remove());
+        document.querySelectorAll('.puzzle-stats-modal, .puzzle-stats-modal-overlay, .puzzle-lib-modal-overlay, .puzzle-lightbox-overlay, .puzzle-lib-dropdown-panel').forEach(modal => {
+            modal._cleanupEsc?.();
+            modal.remove();
+        });
     }
 
     async launchLibraryPuzzle(post, size, imageUrl) {
@@ -829,10 +828,13 @@ export class PuzzleGame {
         window.puzzleGameActive = true;
         
         game.targetPieces = size;
-        if (imageUrl) {
-            game.imgUrl = imageUrl;
-            game.displayUrl = imageUrl;
-            game.tileDisplayUrl = imageUrl;
+        const resolvedLibUrl = (game.isGif && imageUrl && !game._isGifUrl(imageUrl))
+            ? game._resolvePostImageUrl(post)
+            : (imageUrl || '');
+        if (resolvedLibUrl) {
+            game.imgUrl = resolvedLibUrl;
+            game.displayUrl = resolvedLibUrl;
+            game.tileDisplayUrl = resolvedLibUrl;
         }
         
         game.start();
@@ -1444,14 +1446,14 @@ export class PuzzleGame {
                     width: 100%; height: 100dvh; max-height: 100dvh;
                 }
                 .puzzle-title { font-size: 1.05rem; gap: 6px; }
-                .puzzle-close { width: 34px; height: 34px; font-size: 1.1rem; }
-                .puzzle-setup-toggle { width: 34px; height: 34px; flex-basis: 34px; }
-                .puzzle-header-actions { gap: 6px; }
-                /* Четыре бейджа переносились на вторую строку и забирали
-                   у доски ~30px. В один ряд с прокруткой они компактнее. */
-                .puzzle-stats-row { flex-wrap: nowrap; gap: 6px; justify-content: flex-start; overflow-x: auto; scrollbar-width: none; flex: 0 0 auto; }
-                .puzzle-stats-row::-webkit-scrollbar { display: none; }
+                .puzzle-close { position: relative; width: 40px; height: 40px; font-size: 1.15rem; }
+                .puzzle-close::after, .puzzle-setup-toggle::after { content: ''; position: absolute; inset: -4px; }
+                .puzzle-header-actions { gap: 8px; }
+                /* На узком экране оборачиваем 4 чипа в две центрированные строки,
+                   чтобы «Библиотека» не обрезалась за правый край экрана. */
+                .puzzle-stats-row { flex-wrap: wrap; gap: 5px; justify-content: center; overflow: visible; flex: 0 0 auto; }
                 .puzzle-badge { padding: 4px 8px; font-size: 0.68rem; gap: 4px; flex: 0 0 auto; white-space: nowrap; }
+                .puzzle-completed-btn { min-height: 30px; }
                 .puzzle-mode-selector, .puzzle-difficulty-selector, .puzzle-shape-selector { gap: 8px; padding: 2px; border-radius: 10px; }
                 .puzzle-mode-btn, .puzzle-diff-btn, .puzzle-shape-btn { padding: 6px 8px; font-size: 0.74rem; border-radius: 8px; min-width: 0; flex: 0 0 auto; }
                 .puzzle-diff-btn { min-width: 44px; }
@@ -1471,8 +1473,9 @@ export class PuzzleGame {
                лотка было видно только вместе с половиной доски. */
             .puzzle-setup-toggle {
                 display: none;
+                position: relative;
                 align-items: center; justify-content: center;
-                width: 36px; height: 36px; padding: 0; flex: 0 0 36px;
+                width: 40px; height: 40px; padding: 0; flex: 0 0 40px;
                 order: -1;
                 background: var(--glass-bg);
                 border: 1px solid var(--glass-border);
@@ -1868,9 +1871,7 @@ export class PuzzleGame {
                         this.targetPieces = targetPool[Math.floor(Math.random() * targetPool.length)];
                     }
                     
-                    // Для GIF-файлов используем file_url (оригинал с анимацией), для остальных - sample_url
-                    const isGif = (post.file_url || '').toLowerCase().endsWith('.gif');
-                    const imageUrl = isGif ? (post.file_url || post.sample_url || post.preview_url || '') : (post.sample_url || post.file_url || post.preview_url || '');
+                    const imageUrl = this._resolvePostImageUrl(post);
                     await this.loadPostAndStart(post, this.targetPieces, imageUrl);
                     this.updateBoardSize();
                     idInput.value = '';
@@ -4247,7 +4248,7 @@ export class PuzzleGame {
         if (card) { if (Math.max(this.cols, this.rows) >= 6) card.classList.add('size-large'); else card.classList.remove('size-large'); }
         this.updateDifficultyUI();
         this.loadRecord();
-        if (this.post) await this.loadPostAndStart(this.post, newSize, this.imgUrl || (this.post.sample_url || this.post.file_url || this.post.preview_url || ''));
+        if (this.post) await this.loadPostAndStart(this.post, newSize, this._resolvePostImageUrl(this.post) || this.imgUrl || '');
         else this.initPuzzle();
     }
 
@@ -4603,7 +4604,7 @@ export class PuzzleGame {
         if (this.resizeObserver) { this.resizeObserver.disconnect(); this.resizeObserver = null; }
         if (this._resizeHandler) { window.removeEventListener('resize', this._resizeHandler); this._resizeHandler = null; }
         if (this.overlay) { this.overlay.remove(); this.overlay = null; }
-        if (!document.querySelector('#settings-modal.open, .puzzle-completed-modal, .puzzle-stats-modal')) {
+        if (!document.querySelector('#settings-modal.open, .puzzle-completed-modal, .puzzle-stats-modal, .puzzle-stats-modal-overlay.open, .puzzle-lib-modal-overlay.open, .puzzle-lightbox-overlay.open')) {
             document.body.classList.remove('modal-open');
             document.documentElement.classList.remove('modal-open');
         }

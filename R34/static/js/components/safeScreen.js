@@ -12,14 +12,16 @@ export class SafeScreen {
         this.toast = null;
         this.isActive = false;
         this.preloadedFiles = [];
-        
+        this._filesPromise = null;
+        this._filesLoadedAt = 0;
+
         this.init();
         this.preloadFiles();
     }
 
-    async preloadFiles() {
+    async preloadFiles(force = false) {
         try {
-            const files = await this.getFiles();
+            const files = await this.getFiles(2, force);
             this.preloadedFiles = files;
         } catch (e) {
             console.warn('Error preloading safe screen files:', e);
@@ -457,33 +459,49 @@ export class SafeScreen {
                 console.error('Upload error:', e);
             }
         }
-        await this.preloadFiles();
+        await this.preloadFiles(true);
         return uploaded;
     }
 
-    async getFiles(retries = 2) {
-        for (let attempt = 0; attempt <= retries; attempt++) {
-            try {
-                const resp = await fetch('/api/safe-screen/files');
-                if (!resp.ok) {
+    async getFiles(retries = 2, force = false) {
+        if (!force && this._filesLoadedAt && (Date.now() - this._filesLoadedAt) < 10000) {
+            return this.preloadedFiles;
+        }
+        if (!force && this._filesPromise) {
+            return this._filesPromise;
+        }
+        this._filesPromise = (async () => {
+            for (let attempt = 0; attempt <= retries; attempt++) {
+                try {
+                    const resp = await fetch('/api/safe-screen/files');
+                    if (!resp.ok) {
+                        if (attempt < retries) {
+                            await new Promise(r => setTimeout(r, 1000));
+                            continue;
+                        }
+                        return [];
+                    }
+                    const data = await resp.json();
+                    const files = (data && data.ok && Array.isArray(data.files)) ? data.files : [];
+                    this.preloadedFiles = files;
+                    this._filesLoadedAt = Date.now();
+                    return files;
+                } catch (e) {
                     if (attempt < retries) {
                         await new Promise(r => setTimeout(r, 1000));
                         continue;
                     }
+                    console.warn('Unable to fetch safe_screen files:', e);
                     return [];
                 }
-                const data = await resp.json();
-                return (data && data.ok && Array.isArray(data.files)) ? data.files : [];
-            } catch (e) {
-                if (attempt < retries) {
-                    await new Promise(r => setTimeout(r, 1000));
-                    continue;
-                }
-                console.warn('Unable to fetch safe_screen files:', e);
-                return [];
             }
+            return [];
+        })();
+        try {
+            return await this._filesPromise;
+        } finally {
+            this._filesPromise = null;
         }
-        return [];
     }
 
     async deleteFile(filename) {
@@ -495,7 +513,7 @@ export class SafeScreen {
             });
             const data = await resp.json();
             if (data && data.ok) {
-                await this.preloadFiles();
+                await this.preloadFiles(true);
                 return true;
             }
             return false;
