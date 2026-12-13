@@ -41,6 +41,7 @@ your keys and data never leave your machine.
 - [Checks](#-checks)
 - [Troubleshooting](#-troubleshooting)
 - [Updating](#-updating)
+- [Who wrote this](#-who-wrote-this)
 - [Contributing](#-contributing)
 
 </details>
@@ -302,6 +303,21 @@ git pull
 - If the server no longer starts after an update, delete `R34/.secrets/language.json` —
   the next launch will ask for the language and access mode again.
 - To confirm everything is in place, run `python tests/run_tests.py`.
+
+---
+
+## 🤖 Who wrote this
+
+AI models wrote this project. AI also wrote this README.
+
+- **DeepSeek**
+- **Beam 1.0**
+- **Claude**
+- **GitHub Copilot**
+- **ChatGPT**
+- The author of the project — a little, at the very start.
+
+The models worked for free, so the code is uneven in places.
 
 ---
 
