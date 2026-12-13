@@ -317,12 +317,12 @@ AI models wrote this project. AI also wrote this README.
 - **ChatGPT**
 - The author of the project — a little, at the very start.
 
-The models worked for free, so the code is uneven in places.
+The models worked for free (except Claude), so the code is uneven in places.
 
 ---
 
 ## 🤝 Contributing
 
-The project was written entirely by free AI models — hence the occasionally rough code. Found
+The project was written entirely by free AI models (except Claude) — hence the occasionally rough code. Found
 a bug or want to improve something? Fork it, patch it, open a pull request. Any help is
 welcome; that is exactly why this project is public.
