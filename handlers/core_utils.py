@@ -319,12 +319,21 @@ def clear_creds():
         except Exception as e:
             print('Error clearing creds:', e)
 
-def check_api_key_valid(user_id, api_key):
+def api_key_status(user_id, api_key):
+    """Проверяет ключи и отвечает одним из трёх слов.
+
+    'valid' — ключи рабочие; 'invalid' — сервер rule34 их отверг; 'unknown' —
+    проверить не удалось (нет сети, таймаут, ответ не разобрать).
+
+    Третье состояние нужно, чтобы отличать «ключ неверный» от «сети нет».
+    Без него любой сбой связи выглядел как неверный ключ, и сохранённые
+    ключи стирались: вход слетал при каждом запуске без интернета.
+    """
     if not user_id or not api_key:
-        return False
-        
+        return 'invalid'
+
     if not user_id.isdigit():
-        return False
+        return 'invalid'
 
     cache_key = f"{user_id}:{api_key}"
     now = time.time()
@@ -332,7 +341,7 @@ def check_api_key_valid(user_id, api_key):
         if cache_key in validated_keys_cache:
             is_valid, ts = validated_keys_cache[cache_key]
             if now - ts < VALIDATION_CACHE_TTL:
-                return is_valid
+                return 'valid' if is_valid else 'invalid'
 
     url = 'https://api.rule34.xxx/index.php'
     params = {
@@ -350,25 +359,31 @@ def check_api_key_valid(user_id, api_key):
         
         if resp.status_code in (401, 403):
             set_validated_key(cache_key, False)
-            return False
+            return 'invalid'
             
         text = resp.text or ""
         if "Missing authentication" in text or "Unauthorized" in text:
             set_validated_key(cache_key, False)
-            return False
+            return 'invalid'
             
         if resp.status_code == 200:
             stripped = text.strip()
             if stripped.startswith('[') or stripped.startswith('<'):
                 set_validated_key(cache_key, True)
-                return True
+                return 'valid'
                 
         print(f"Validation failed for {user_id} with status {resp.status_code}")
         set_validated_key(cache_key, False)
-        return False
+        return 'invalid'
     except Exception as e:
+        # Сеть недоступна или ответ не пришёл: это не повод стирать ключи.
         print('API key check error:', e)
-        return False
+        return 'unknown'
+
+
+def check_api_key_valid(user_id, api_key):
+    """Короткий ответ на вопрос «ключи рабочие?» для остального кода."""
+    return api_key_status(user_id, api_key) == 'valid'
 
 def purge_old_deleted_favorites(favorites, days=FAVORITES_PURGE_DAYS):
     """Physically drop tombstoned favorites (is_deleted=1) whose 'change'

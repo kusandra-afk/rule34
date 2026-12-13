@@ -47,7 +47,7 @@ public class MainActivity extends Activity {
 
     private static final String TAG = "Rule34";
     // Меняйте при обновлении файлов проекта: тогда они копируются заново.
-    private static final String ASSET_VERSION = "1";
+    private static final String ASSET_VERSION = "2";
     private static final int FIRST_PORT = 8765;
     private static final int LAST_PORT = 8775;
 
@@ -140,7 +140,11 @@ public class MainActivity extends Activity {
         settings.setMediaPlaybackRequiresUserGesture(false);
         settings.setAllowFileAccess(false);
         settings.setAllowContentAccess(false);
-        CookieManager.getInstance().setAcceptCookie(true);
+        CookieManager cookieManager = CookieManager.getInstance();
+        cookieManager.setAcceptCookie(true);
+        // Cookie сессии должна пережить закрытие приложения: иначе вход
+        // спрашивается заново.
+        cookieManager.setAcceptThirdPartyCookies(webView, true);
 
         webView.setWebViewClient(new WebViewClient() {
             @Override
@@ -203,7 +207,10 @@ public class MainActivity extends Activity {
             fail("Сервер не ответил за 60 секунд.");
             return;
         }
-        ui.post(() -> webView.loadUrl(baseUrl + "/login"));
+        // Открываем корень, а не /login: адрес /login всегда показывает форму
+        // входа, поэтому сохранённые ключи не использовались и вход
+        // спрашивался при каждом запуске.
+        ui.post(() -> webView.loadUrl(baseUrl + "/"));
     }
 
     private boolean waitForServer(String base) {
@@ -248,11 +255,33 @@ public class MainActivity extends Activity {
         if (marker.isFile() && readMarker(marker).equals(ASSET_VERSION)) {
             return;
         }
+
+        // Ключи, настройки и избранное лежат в R34/.secrets, а в APK этого
+        // каталога нет. Перед заменой файлов проекта убираем его в сторону
+        // и возвращаем на место после копирования — иначе обновление
+        // стирало бы вход.
+        File secrets = new File(target, "R34/.secrets");
+        File backup = new File(getFilesDir(), "secrets-backup");
+        boolean savedSecrets = false;
+        if (secrets.isDirectory()) {
+            deleteTree(backup);
+            savedSecrets = secrets.renameTo(backup);
+        }
+
         deleteTree(target);
         if (!target.mkdirs() && !target.isDirectory()) {
             throw new IOException("нет папки " + target);
         }
         copyAssetDir("project", target);
+
+        if (savedSecrets) {
+            File restored = new File(target, "R34/.secrets");
+            deleteTree(restored);
+            if (!backup.renameTo(restored)) {
+                Log.w(TAG, "не удалось вернуть R34/.secrets");
+            }
+        }
+
         try (OutputStream out = new FileOutputStream(marker)) {
             out.write(ASSET_VERSION.getBytes("UTF-8"));
         }
@@ -361,6 +390,9 @@ public class MainActivity extends Activity {
         if (webView != null) {
             webView.destroy();
         }
+        // Сбрасываем cookie на диск: без этого WebView может потерять
+        // сессию при следующем запуске.
+        CookieManager.getInstance().flush();
         super.onDestroy();
     }
 }

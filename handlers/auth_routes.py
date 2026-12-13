@@ -1,7 +1,8 @@
 import os
 from flask import Blueprint, request, send_file, redirect, jsonify
 from handlers.core_utils import (
-    BASE_DIR, get_saved_api_key, check_api_key_valid, clear_creds, save_api_creds
+    BASE_DIR, get_saved_api_key, api_key_status, check_api_key_valid,
+    clear_creds, save_api_creds
 )
 
 # Cookie-метка «этот браузер уже прошёл вход». Всё, что связано с ней, живёт
@@ -87,13 +88,18 @@ auth_bp = Blueprint('auth_bp', __name__)
 def index():
     user_id, api_key = get_saved_api_key()
     if user_id and api_key:
-        if check_api_key_valid(user_id, api_key):
-            # Заодно обновляем cookie: если браузер её потерял, а ключи на
-            # диске целы, вход восстанавливается сам, без повторного ввода.
-            return mark_session(send_file(os.path.join(BASE_DIR, 'R34', 'index.html')))
-        else:
+        state = api_key_status(user_id, api_key)
+        if state == 'invalid':
+            # Сервер rule34 прямо сказал, что ключи не годятся: тогда вход
+            # заново — единственный выход.
             print(f"Сохраненные ключи для пользователя {user_id} недействительны. Автоматический сброс...")
             clear_creds()
+            return unmark_session(send_file(os.path.join(BASE_DIR, 'R34', 'login.html')))
+        # 'valid' и 'unknown': пускаем в галерею. При 'unknown' (нет сети,
+        # таймаут) ключи НЕ стираем — иначе вход слетал бы при каждом
+        # запуске без интернета. Cookie обновляем заодно: если браузер её
+        # потерял, а ключи на диске целы, вход восстанавливается сам.
+        return mark_session(send_file(os.path.join(BASE_DIR, 'R34', 'index.html')))
     return unmark_session(send_file(os.path.join(BASE_DIR, 'R34', 'login.html')))
 
 @auth_bp.route('/login')
