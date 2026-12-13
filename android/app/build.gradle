@@ -1,0 +1,76 @@
+plugins {
+    id 'com.android.application'
+    id 'com.chaquo.python'
+}
+
+android {
+    namespace 'ru.rule34.gallery'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'ru.rule34.gallery'
+        minSdk 24
+        targetSdk 35
+        versionCode 1
+        versionName '1.0'
+
+        // Только 64-битные ABI: Python 3.12 в Chaquopy их и требует.
+        ndk {
+            abiFilters 'arm64-v8a', 'x86_64'
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    sourceSets {
+        main {
+            jniLibs.srcDirs = ['src/main/jniLibs']
+        }
+    }
+}
+
+chaquopy {
+    defaultConfig {
+        // 3.12: для неё в репозитории Chaquopy есть готовые колёса
+        // cryptography и pycryptodome под arm64-v8a.
+        version = '3.12'
+        pip {
+            install 'flask'
+            install 'requests'
+            install 'urllib3'
+            install 'cryptography'
+            install 'pycryptodome'
+        }
+    }
+}
+
+// Проект Python лежит в корне репозитория. Копируем его в assets при сборке,
+// чтобы в APK попал сервер вместе со страницами и статикой.
+def projectRoot = rootProject.projectDir.parentFile
+
+tasks.register('copyAppFiles', Copy) {
+    from(projectRoot) {
+        include 'server.py'
+        include 'handlers/**'
+        include 'R34/**'
+        exclude '**/__pycache__/**'
+        exclude '**/*.pyc'
+        exclude 'R34/.secrets/**'
+    }
+    into layout.projectDirectory.dir('src/main/assets/project')
+}
+
+tasks.configureEach { task ->
+    if (task.name == 'preBuild') {
+        task.dependsOn 'copyAppFiles'
+    }
+}

@@ -13,6 +13,13 @@ __pycache__/
 *.log
 /tmp/
 
+# Android
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/app/src/main/assets/project/
+
 # OS / editor
 .DS_Store
 Thumbs.db

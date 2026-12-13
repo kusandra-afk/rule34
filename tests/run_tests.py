@@ -67,6 +67,10 @@ from handlers import console_ui as ui               # noqa: E402
 SKIP_DIRS = {'__pycache__', 'node_modules', 'vendor', '.git', '.freebuff',
              'dist', 'build', 'venv', '.venv'}
 
+# Копию проекта для APK делает сборка Android: это те же файлы, и проверять
+# их второй раз не нужно (иначе «мёртвый код» находит дубликаты).
+SKIP_PREFIX = ('android', 'app', 'src', 'main', 'assets')
+
 
 def project_files(pattern):
     """Файлы проекта по маске — с любой глубины и в новых папках.
@@ -74,8 +78,13 @@ def project_files(pattern):
     Ничего не перечислено заранее: добавленный файл или каталог попадает
     в проверки сам, без правки теста.
     """
-    return sorted(path for path in ROOT.rglob(pattern)
-                  if not SKIP_DIRS & set(path.relative_to(ROOT).parts))
+    def keep(path):
+        parts = path.relative_to(ROOT).parts
+        if SKIP_DIRS & set(parts):
+            return False
+        return tuple(parts[:len(SKIP_PREFIX)]) != SKIP_PREFIX
+
+    return sorted(path for path in ROOT.rglob(pattern) if keep(path))
 
 
 PAGES = project_files('*.html')
@@ -1224,6 +1233,15 @@ def entry_points():
     for path in py_files():
         if re.search(r"if\s+__name__\s*==\s*['\"]__main__['\"]", read(path)):
             found.add(dotted_name(path))
+    # Модуль, который вызывает Java-оболочка Android, — тоже точка входа.
+    java_modules = set()
+    for path in project_files('*.java'):
+        java_modules |= set(re.findall(r'getModule\(\s*["\']([\w.]+)["\']',
+                                       read_text(path)))
+    if java_modules:
+        for path in py_files():
+            if path.stem in java_modules:
+                found.add(dotted_name(path))
     for pattern in ('*.bat', '*.sh', '*.ps1', '*.command', '*.cmd'):
         for path in project_files(pattern):
             for name in re.findall(r'([\w./\\-]+\.py)\b', read_text(path)):

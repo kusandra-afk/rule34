@@ -1,0 +1,7 @@
+// Android-оболочка Rule34 Gallery.
+// Python встроен в APK (Chaquopy), поэтому ничего скачивать при запуске
+// не нужно: сервер поднимается внутри приложения и работает локально.
+plugins {
+    id 'com.android.application' version '8.7.3' apply false
+    id 'com.chaquo.python' version '17.2.0' apply false
+}
