@@ -311,7 +311,7 @@ git pull
 AI models wrote this project. AI also wrote this README.
 
 - **DeepSeek**
-- **Beam 1.0**
+- **Beam 1.0** (a little)
 - **Claude**
 - **GitHub Copilot**
 - **ChatGPT**

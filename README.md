@@ -314,7 +314,7 @@ cd R34/.secrets && python -c "import json; print(json.load(open('language.json')
 Проект писали ИИ-модели. Этот README тоже написан ИИ.
 
 - **DeepSeek**
-- **Beam 1.0**
+- **Beam 1.0** (немного)
 - **Claude**
 - **GitHub Copilot**
 - **ChatGPT**
