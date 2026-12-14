@@ -1,20 +1,32 @@
 package ru.rule34.gallery;
 
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.app.DownloadManager;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.Insets;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
+import android.provider.Settings;
 import android.util.Log;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
+import android.view.WindowInsetsController;
+import android.view.WindowManager;
 import android.webkit.CookieManager;
+import android.webkit.DownloadListener;
+import android.webkit.JavascriptInterface;
+import android.webkit.JsResult;
+import android.webkit.URLUtil;
+import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebHistoryItem;
@@ -24,9 +36,12 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import com.chaquo.python.Python;
 import com.chaquo.python.android.AndroidPlatform;
+
+import org.json.JSONObject;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -47,16 +62,22 @@ public class MainActivity extends Activity {
 
     private static final String TAG = "Rule34";
     // Меняйте при обновлении файлов проекта: тогда они копируются заново.
-    private static final String ASSET_VERSION = "2";
+    private static final String ASSET_VERSION = "4";
     private static final int FIRST_PORT = 8765;
     private static final int LAST_PORT = 8775;
 
     private WebView webView;
+    private FrameLayout content;
+    private FrameLayout fullscreenContainer;
+    private View customView;
+    private WebChromeClient.CustomViewCallback customViewCallback;
     private LinearLayout overlay;
     private TextView status;
     private ProgressBar spinner;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private String baseUrl;
+    private int updatePercent = -1;
+    private File pendingApk;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -73,10 +94,16 @@ public class MainActivity extends Activity {
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.parseColor("#1B1B1F"));
 
+        // content получает отступы системных полос, а полноэкранное видео
+        // показывается во fullscreenContainer поверх всего — без отступов.
+        content = new FrameLayout(this);
+        root.addView(content, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
         webView = new WebView(this);
         webView.setBackgroundColor(Color.parseColor("#1B1B1F"));
         configureWebView();
-        root.addView(webView, new FrameLayout.LayoutParams(
+        content.addView(webView, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         LinearLayout box = new LinearLayout(this);
@@ -95,12 +122,18 @@ public class MainActivity extends Activity {
         status.setText("Подготовка файлов…");
         box.addView(status);
 
-        root.addView(box, new FrameLayout.LayoutParams(
+        content.addView(box, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         overlay = box;
 
+        fullscreenContainer = new FrameLayout(this);
+        fullscreenContainer.setBackgroundColor(Color.BLACK);
+        fullscreenContainer.setVisibility(View.GONE);
+        root.addView(fullscreenContainer, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
         setContentView(root);
-        applyInsets(root);
+        applyInsets(content);
 
         // Тёмный фон: белые значки часов и батареи видно на нём.
         if (Build.VERSION.SDK_INT >= 23) {
@@ -132,6 +165,13 @@ public class MainActivity extends Activity {
         root.requestApplyInsets();
     }
 
+    /** Пересчитать отступы после того, как полосы скрылись или вернулись. */
+    private void pullContentInsets() {
+        if (content != null) {
+            content.requestApplyInsets();
+        }
+    }
+
     private void configureWebView() {
         WebSettings settings = webView.getSettings();
         settings.setJavaScriptEnabled(true);
@@ -145,6 +185,11 @@ public class MainActivity extends Activity {
         // Cookie сессии должна пережить закрытие приложения: иначе вход
         // спрашивается заново.
         cookieManager.setAcceptThirdPartyCookies(webView, true);
+
+        // Классы моста должны быть public: методы private-класса WebView
+        // не отдаёт в JavaScript, и вызовы молча падают.
+        webView.addJavascriptInterface(new UpdateBridge(this), "R34AppUpdate");
+        webView.addJavascriptInterface(new FullscreenBridge(this), "R34AppShell");
 
         webView.setWebViewClient(new WebViewClient() {
             @Override
@@ -173,6 +218,127 @@ public class MainActivity extends Activity {
                         "document.head.appendChild(s);})();", null);
             }
         });
+
+        // Без WebChromeClient WebView не умеет ни полноэкранный режим
+        // (onShowCustomView), ни всплывающие окна alert/confirm — кнопка
+        // «на весь экран» показывала ошибку.
+        webView.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public void onShowCustomView(View view, CustomViewCallback callback) {
+                showCustomView(view, callback);
+            }
+
+            @Override
+            public void onHideCustomView() {
+                hideCustomView();
+            }
+
+            @Override
+            public boolean onJsAlert(WebView view, String url, String message, JsResult result) {
+                new AlertDialog.Builder(MainActivity.this)
+                        .setMessage(message)
+                        .setPositiveButton(android.R.string.ok, (d, w) -> result.confirm())
+                        .setOnCancelListener(d -> result.cancel())
+                        .show();
+                return true;
+            }
+
+            @Override
+            public boolean onJsConfirm(WebView view, String url, String message, JsResult result) {
+                new AlertDialog.Builder(MainActivity.this)
+                        .setMessage(message)
+                        .setPositiveButton(android.R.string.ok, (d, w) -> result.confirm())
+                        .setNegativeButton(android.R.string.cancel, (d, w) -> result.cancel())
+                        .setOnCancelListener(d -> result.cancel())
+                        .show();
+                return true;
+            }
+        });
+
+        // Кнопка «Скачать» работает через <a download>, а WebView без
+        // DownloadListener такие ссылки просто игнорирует.
+        webView.setDownloadListener(new DownloadListener() {
+            @Override
+            public void onDownloadStart(String url, String userAgent, String contentDisposition,
+                                        String mimeType, long contentLength) {
+                try {
+                    String name = URLUtil.guessFileName(url, contentDisposition, mimeType);
+                    DownloadManager.Request request = new DownloadManager.Request(Uri.parse(url));
+                    request.setMimeType(mimeType);
+                    request.addRequestHeader("User-Agent", userAgent);
+                    request.setNotificationVisibility(
+                            DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+                    request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name);
+                    DownloadManager manager =
+                            (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
+                    manager.enqueue(request);
+                    Toast.makeText(MainActivity.this, "Скачивание: " + name, Toast.LENGTH_SHORT).show();
+                } catch (Exception error) {
+                    Log.e(TAG, "download failed", error);
+                    Toast.makeText(MainActivity.this, "Не удалось начать скачивание",
+                            Toast.LENGTH_SHORT).show();
+                }
+            }
+        });
+    }
+
+    // ── Полноэкранный режим (видео и просмотр медиа) ─────────────────
+
+    private void showCustomView(View view, WebChromeClient.CustomViewCallback callback) {
+        if (customView != null) {
+            callback.onCustomViewHidden();
+            return;
+        }
+        customView = view;
+        customViewCallback = callback;
+        fullscreenContainer.addView(view, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        fullscreenContainer.setVisibility(View.VISIBLE);
+        // WebView оставляем видимым: скрытие вызывало чёрную вспышку
+        // перед первым кадром полноэкранного видео.
+        setImmersiveBars(true);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+    }
+
+    private void hideCustomView() {
+        if (customView == null) {
+            return;
+        }
+        fullscreenContainer.removeView(customView);
+        fullscreenContainer.setVisibility(View.GONE);
+        customView = null;
+        setImmersiveBars(false);
+        pullContentInsets();
+        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        if (customViewCallback != null) {
+            customViewCallback.onCustomViewHidden();
+            customViewCallback = null;
+        }
+    }
+
+    /** Скрывает или возвращает строку состояния и панель навигации. */
+    private void setImmersiveBars(boolean on) {
+        if (Build.VERSION.SDK_INT >= 30) {
+            WindowInsetsController controller = getWindow().getInsetsController();
+            if (controller == null) {
+                return;
+            }
+            if (on) {
+                controller.hide(WindowInsets.Type.systemBars());
+                controller.setSystemBarsBehavior(
+                        WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+            } else {
+                controller.show(WindowInsets.Type.systemBars());
+            }
+        } else {
+            View decor = getWindow().getDecorView();
+            decor.setSystemUiVisibility(on
+                    ? View.SYSTEM_UI_FLAG_FULLSCREEN
+                    | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                    | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                    | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                    : 0);
+        }
     }
 
     private void boot() {
@@ -344,12 +510,201 @@ public class MainActivity extends Activity {
         });
     }
 
+    // ── Обновления: мост для страницы настроек ───────────────────────
+
+    private String appVersion() {
+        try {
+            return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+        } catch (PackageManager.NameNotFoundException error) {
+            return "0.0.0";
+        }
+    }
+
+    private void js(String script) {
+        ui.post(() -> {
+            if (webView != null) {
+                webView.evaluateJavascript(script, null);
+            }
+        });
+    }
+
+    private void sendUpdateResult(JSONObject data) {
+        js("window.r34UpdateResult && window.r34UpdateResult(" + data.toString() + ");");
+    }
+
+    private void sendUpdateStatus(String state, int percent) {
+        JSONObject data = new JSONObject();
+        try {
+            data.put("state", state);
+            if (percent >= 0) {
+                data.put("percent", percent);
+            }
+        } catch (Exception ignored) {
+            // JSONObject.put не бросает для String и int.
+        }
+        js("window.r34UpdateStatus && window.r34UpdateStatus(" + data.toString() + ");");
+    }
+
+    private void checkForUpdates() {
+        new Thread(() -> {
+            JSONObject out = new JSONObject();
+            String current = appVersion();
+            try {
+                AppUpdate.Info info = AppUpdate.latest();
+                if (info == null || info.apkUrl == null) {
+                    out.put("ok", false);
+                    out.put("error", "В последнем релизе нет файла APK.");
+                } else {
+                    out.put("ok", true);
+                    out.put("current", current);
+                    out.put("latest", info.tag);
+                    out.put("notes", info.notes == null ? "" : info.notes);
+                    out.put("url", info.apkUrl);
+                    out.put("size", info.apkSize);
+                    boolean newer = AppUpdate.compare(info.version,
+                            AppUpdate.parse(current)) > 0;
+                    out.put("update", newer);
+                }
+            } catch (Exception error) {
+                Log.e(TAG, "update check failed", error);
+                try {
+                    out.put("ok", false);
+                    out.put("error", error.getMessage() == null
+                            ? "Не удалось проверить обновления." : error.getMessage());
+                } catch (Exception ignored) {
+                }
+            }
+            sendUpdateResult(out);
+        }, "update-check").start();
+    }
+
+    private void downloadUpdate(String url) {
+        sendUpdateStatus("downloading", 0);
+        new Thread(() -> {
+            try {
+                File apk = new File(getCacheDir(), "update.apk");
+                AppUpdate.download(url, apk, percent -> {
+                    // Не чаще, чем раз в 5%: иначе WebView захлёбывается.
+                    if (percent >= 100 || percent - updatePercent >= 5) {
+                        updatePercent = percent;
+                        sendUpdateStatus("downloading", percent);
+                    }
+                });
+                updatePercent = -1;
+                pendingApk = apk;
+                ui.post(this::installPendingApk);
+            } catch (Exception error) {
+                Log.e(TAG, "update download failed", error);
+                updatePercent = -1;
+                sendUpdateStatus("error", -1);
+            }
+        }, "update-download").start();
+    }
+
+    private void installPendingApk() {
+        if (pendingApk == null || !pendingApk.isFile()) {
+            return;
+        }
+        if (Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
+            sendUpdateStatus("need-permission", -1);
+            try {
+                startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        Uri.parse("package:" + getPackageName())));
+            } catch (Exception error) {
+                Toast.makeText(this, "Разрешите установку приложений для этого приложения",
+                        Toast.LENGTH_LONG).show();
+            }
+            return;
+        }
+        try {
+            Uri uri = Uri.parse("content://" + UpdateFileProvider.AUTHORITY + "/update.apk");
+            Intent intent = new Intent(Intent.ACTION_VIEW);
+            intent.setDataAndType(uri, "application/vnd.android.package-archive");
+            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+            pendingApk = null;
+            startActivity(intent);
+            sendUpdateStatus("installing", -1);
+        } catch (Exception error) {
+            Log.e(TAG, "install failed", error);
+            sendUpdateStatus("error", -1);
+        }
+    }
+
+    /** Мост window.R34AppUpdate для страницы настроек. */
+    public static class UpdateBridge {
+        private final MainActivity activity;
+
+        UpdateBridge(MainActivity activity) {
+            this.activity = activity;
+        }
+
+        @JavascriptInterface
+        public String getVersion() {
+            return activity.appVersion();
+        }
+
+        @JavascriptInterface
+        public void checkForUpdate() {
+            activity.checkForUpdates();
+        }
+
+        @JavascriptInterface
+        public void downloadUpdate(String url) {
+            if (url != null && url.startsWith("https://")) {
+                activity.downloadUpdate(url);
+            } else {
+                activity.sendUpdateStatus("error", -1);
+            }
+        }
+    }
+
+    /**
+     * Мост window.R34AppShell: полноэкранный просмотр медиа без
+     * requestFullscreen. WebView рисует элемент полного экрана отдельно,
+     * из-за этого была видна вспышка и дрожание. Теперь страница просто
+     * растягивает свой слой, а оболочка скрывает системные полосы.
+     */
+    public static class FullscreenBridge {
+        private final MainActivity activity;
+
+        FullscreenBridge(MainActivity activity) {
+            this.activity = activity;
+        }
+
+        @JavascriptInterface
+        public void enterFullscreen() {
+            activity.ui.post(() -> activity.setImmersiveBars(true));
+        }
+
+        @JavascriptInterface
+        public void exitFullscreen() {
+            activity.ui.post(() -> {
+                activity.setImmersiveBars(false);
+                activity.pullContentInsets();
+            });
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        // Пользователь вернулся после выдачи разрешения на установку.
+        if (pendingApk != null) {
+            installPendingApk();
+        }
+    }
+
     /**
      * Кнопка «назад». На страницу входа не возвращаем: если следующая
-     * запись истории — вход, приложение закрывается.
+     * запись истории — вход, приложение закрывается. Из полноэкранного
+     * видео сначала выходим в обычный вид.
      */
     @Override
     public void onBackPressed() {
+        if (customView != null) {
+            hideCustomView();
+            return;
+        }
         if (webView == null) {
             super.onBackPressed();
             return;

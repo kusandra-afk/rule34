@@ -155,6 +155,26 @@ export class FullscreenViewer {
         g.fullscreenIdx = index;
         g.fullscreenContainer = fsContainer;
 
+        // В APK оболочка сама скрывает системные полосы. WebView рисует
+        // элемент настоящего полного экрана отдельным слоем, из-за этого
+        // при открытии была видна вспышка и дрожание. Здесь достаточно
+        // своего слоя поверх страницы.
+        const nativeShell = window.R34AppShell;
+        if (nativeShell && typeof nativeShell.enterFullscreen === 'function') {
+            try {
+                nativeShell.enterFullscreen();
+            } catch (e) {}
+            requestAnimationFrame(() => {
+                fsContainer.style.opacity = '1';
+                if (typeof closeBtn.focus === 'function') {
+                    try { closeBtn.focus({ preventScroll: true }); } catch (err) {}
+                }
+            });
+            this._renderFullscreenMedia();
+            this._bindFullscreenHandlers();
+            return;
+        }
+
         const requestFs = fsContainer.requestFullscreen
             || fsContainer.webkitRequestFullscreen
             || fsContainer.msRequestFullscreen;
@@ -1353,6 +1373,12 @@ export class FullscreenViewer {
 
     _cleanupFullscreen() {
         const g = this.gallery;
+        const nativeShell = window.R34AppShell;
+        if (nativeShell && typeof nativeShell.exitFullscreen === 'function') {
+            try {
+                nativeShell.exitFullscreen();
+            } catch (e) {}
+        }
         this._stopPhotoTimer();
         this._hideFullscreenLoadingSlide();
         this._hideFullscreenEndSlide();

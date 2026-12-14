@@ -19,6 +19,7 @@ import { initEffects } from './effects/ripple.js';
 import { initI18n } from './i18n/i18n.js?v=1.0.4';
 import { initLanguageSettings } from './settings/languageSettings.js?v=2.0.4';
 import { initBackgroundPause } from './backgroundPause.js';
+import { initAppUpdate } from './settings/appUpdate.js';
 import { DevPanel } from './components/devPanel.js?v=1.8.0';
 
 let _gameChoicePromise = null;
@@ -693,6 +694,9 @@ document.addEventListener('DOMContentLoaded', () => {
         rebuildExcludedTagsInTagSearch: () => excludedTagsSync && excludedTagsSync.syncInitialTagsToSearch(),
         showConfirmModal: (title, msg) => showConfirmModal(title, msg)
     });
+
+    // Блок «Версия приложения» — только в APK, в браузере скрыт
+    initAppUpdate();
 
     // Переключатель языка в настройках (RU / EN)
     initLanguageSettings();

@@ -1,0 +1,104 @@
+/**
+ * Блок «Версия приложения» в настройках.
+ *
+ * Работает только в APK: оболочка подключает window.R34AppUpdate.
+ * В браузере блока нет — там версию приложения проверять не у чего.
+ */
+import { showConfirmModal } from '../modals/confirmModal.js';
+
+export function initAppUpdate() {
+    const section = document.getElementById('settingsAppUpdateSection');
+    const row = document.getElementById('settingsAppVersionRow');
+    const versionEl = document.getElementById('settingsAppVersionValue');
+    const button = document.getElementById('settingsCheckUpdateBtn');
+    const statusEl = document.getElementById('settingsUpdateStatusMsg');
+
+    const bridge = window.R34AppUpdate;
+    if (!section || !row || !button) return;
+    if (!bridge || typeof bridge.checkForUpdate !== 'function') return;
+
+    section.style.display = '';
+    row.style.display = '';
+
+    if (versionEl) {
+        let version = '';
+        try {
+            version = String(bridge.getVersion() || '');
+        } catch (error) {
+            version = '';
+        }
+        versionEl.textContent = version || '—';
+    }
+
+    const setStatus = (text, color) => {
+        if (!statusEl) return;
+        statusEl.style.color = color || 'var(--accent)';
+        statusEl.textContent = text || '';
+    };
+
+    const enableButton = () => {
+        button.disabled = false;
+        button.style.opacity = '1';
+        button.textContent = 'Проверить обновления';
+    };
+
+    // Ответ оболочки на проверку версии.
+    window.r34UpdateResult = async (data) => {
+        enableButton();
+        if (!data || !data.ok) {
+            setStatus(data && data.error ? data.error : 'Не удалось проверить обновления',
+                'var(--danger, #ef4444)');
+            return;
+        }
+        if (!data.update) {
+            setStatus('Установлена последняя версия', 'var(--success, #10b981)');
+            return;
+        }
+        setStatus('Доступна версия ' + data.latest, 'var(--accent)');
+
+        const sizeMb = data.size ? (data.size / (1024 * 1024)).toFixed(1) + ' МБ' : '';
+        const message = 'Новая версия: ' + data.latest
+            + (sizeMb ? ' (' + sizeMb + ')' : '')
+            + '. Приложение скачает файл и откроет установщик. Настройки и вход сохранятся.';
+        const agreed = await showConfirmModal('Доступно обновление', message, {
+            confirmLabel: 'Скачать и установить'
+        });
+        if (!agreed) {
+            setStatus('Обновление отменено', 'var(--text-secondary)');
+            return;
+        }
+        setStatus('Скачивание… 0%', 'var(--accent)');
+        try {
+            bridge.downloadUpdate(data.url);
+        } catch (error) {
+            setStatus('Не удалось начать скачивание', 'var(--danger, #ef4444)');
+        }
+    };
+
+    // Ход скачивания и установки.
+    window.r34UpdateStatus = (data) => {
+        const state = data && data.state;
+        if (state === 'downloading') {
+            setStatus('Скачивание… ' + (data.percent || 0) + '%', 'var(--accent)');
+        } else if (state === 'need-permission') {
+            setStatus('Разрешите установку приложений и вернитесь в приложение', 'var(--warning, #f59e0b)');
+        } else if (state === 'installing') {
+            setStatus('Установщик открыт', 'var(--success, #10b981)');
+        } else if (state === 'error') {
+            setStatus('Не удалось скачать обновление', 'var(--danger, #ef4444)');
+        }
+    };
+
+    button.addEventListener('click', () => {
+        button.disabled = true;
+        button.style.opacity = '0.6';
+        button.textContent = 'Проверка…';
+        setStatus('Проверка обновлений…', 'var(--accent)');
+        try {
+            bridge.checkForUpdate();
+        } catch (error) {
+            enableButton();
+            setStatus('Не удалось проверить обновления', 'var(--danger, #ef4444)');
+        }
+    });
+}
