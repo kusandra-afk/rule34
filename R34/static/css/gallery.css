@@ -454,7 +454,6 @@ body.can-hover .multi-cols-mode .media-container.is-inspected:has(.in-card-contr
   pointer-events: none;
 }
 
-/* Обрезка панорамных изображений — вместо cover даём прокрутить по горизонтали */
 .media-container.wide-media {
   overflow-x: auto;
   overflow-y: hidden;
@@ -506,8 +505,6 @@ body.can-hover .multi-cols-mode .media-container.is-inspected:has(.in-card-contr
   background: var(--dark);
   transition: transform 0.5s var(--ease);
 }
-
-
 
 /* ---------- Угловые кнопки карточки ---------- */
 .fullscreen-btn {
@@ -739,7 +736,6 @@ body.can-hover .sound-toggle-btn:hover svg, body:not(.can-hover) .sound-toggle-b
 
 /* Бейдж длительности видео */
 
-
 /* ---------- Избранное (профиль) ---------- */
 #profile-results {
   width: 100%;
@@ -863,7 +859,6 @@ body.can-hover .like-btn.liked:hover, body:not(.can-hover) .like-btn.liked:activ
 
 /* Ошибка синхронизации */
 
-
 @keyframes shake {
   0%, 100% { transform: translateX(0); }
   25%      { transform: translateX(-5px); }
@@ -871,7 +866,6 @@ body.can-hover .like-btn.liked:hover, body:not(.can-hover) .like-btn.liked:activ
 }
 
 /* Синхронизация (стеклянная пульсация) */
-
 
 @keyframes heart-pulse-glass {
   0%, 100% {
@@ -1537,11 +1531,6 @@ body:not(.can-hover) .media-tags-toggle-btn:active {
 
 /* ---------- Кнопка закрытия зума ---------- */
 
-
-
-
-
-
 /* ============================================================
    БЛОК ИСТОЧНИКА (сливается с низом карточки)
    ============================================================ */
@@ -1850,9 +1839,6 @@ body.can-hover .media-id-badge:hover, body:not(.can-hover) .media-id-badge:activ
 /* ============================================================
    SKELETON LOADING — Карточки-заглушки
    ============================================================ */
-
-
-
 
 /* ============================================================
    СКАЧИВАНИЕ В БЛОКЕ ИСТОЧНИКА

@@ -25,6 +25,13 @@ function ruPlural(n, one, few, many) {
 
 async function copyTextToClipboard(text) {
     if (!text) return false;
+    // В APK WebView буфер обмена иногда недоступен — сначала мост в Android.
+    try {
+        const bridge = window.R34Clipboard;
+        if (bridge && typeof bridge.copyText === 'function' && bridge.copyText(String(text))) {
+            return true;
+        }
+    } catch (_) {}
     if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
         try {
             await navigator.clipboard.writeText(text);

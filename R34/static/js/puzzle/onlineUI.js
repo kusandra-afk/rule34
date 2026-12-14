@@ -4,6 +4,7 @@ import { makeCustomDropdown } from '../components/customDropdown.js';
 import { fetchPostById } from '../api.js';
 import { loadRoomSession, clearRoomSession } from './session.js';
 import { showToast } from '../utils/toast.js';
+import { copyText } from '../clipboard.js';
 
 // ntfy.sh молча превращает сообщение в файл-вложение, если тело превышает
 // ~4096 байт, а клиент такое вложение не читает (JSON.parse падает на тексте
@@ -239,7 +240,7 @@ export class OnlineUI {
         const copyBtn = document.getElementById('pzCopyCodeBtn');
         let copyTimer = null;
         copyBtn.onclick = () => {
-            navigator.clipboard?.writeText(onlineMgr.roomId)?.catch(() => {});
+            copyText(onlineMgr.roomId);
             OnlineUI.showToast('Код комнаты скопирован!', 'success');
             if (copyTimer) clearTimeout(copyTimer);
             copyBtn.classList.add('is-copied');
@@ -257,7 +258,7 @@ export class OnlineUI {
             puzzleIdPill.onclick = () => {
                 const post = onlineMgr.roomData?.post || onlineMgr.game?.post;
                 if (post && post.id) {
-                    navigator.clipboard?.writeText(post.id.toString())?.catch(() => {});
+                    copyText(post.id.toString());
                     OnlineUI.showToast(`ID пазла ${post.id} скопирован!`, 'success');
                 }
             };

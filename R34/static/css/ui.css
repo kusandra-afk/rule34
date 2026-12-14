@@ -7,15 +7,11 @@
 
 /* Кнопка закрытия, парящая в углу модалки */
 
-
 /* Ряд «добавить новый тег» — контейнер для саджестов */
-
 
 /* Саджесты внутри модалки тегов — прижаты к инпуту */
 
-
 /* Кнопка «Подтвердить» на всю ширину */
-
 
 /* Кнопка-иконка настроек в табах (не растягивается) */
 .app-mode-btn--icon {
@@ -2104,8 +2100,6 @@ body.can-hover .expert-link-tools:hover, body:not(.can-hover) .expert-link-tools
   border-color: #10b981;
 }
 
-
-
 /* Ромбики вместо синих ромбов */
 .expert-help-list {
   margin: 0;
@@ -2441,7 +2435,6 @@ body.can-hover .safe-screen-toast-close:hover, body:not(.can-hover) .safe-screen
   }
 }
 
-/* Бейдж "эксперимент" — для сырых, необязательных фич (VR-просмотр и т.п.) */
 .experimental-badge {
   display: inline-block;
   font-size: 0.68rem;
@@ -2944,9 +2937,6 @@ body:not(.can-hover) #favColumnsGroup .fav-col-btn:active {
     padding: 0 6px !important;
   }
 }
-
-
-
 
 /* Safe Screen File List Styles */
 .safe-screen-empty { font-size: 0.85rem; color: rgba(255,255,255,0.5); text-align: center; padding: 12px; }
@@ -4196,7 +4186,6 @@ body.can-hover .puzzle-completed-btn:hover, body:not(.can-hover) .puzzle-complet
     .puzzle-lib-close-btn { position: absolute; top: 0; right: 0; }
 }
 
-
 /* Puzzle HUD & Controls */
 .puzzle-tray-cols-selector { display:flex; align-items:center; justify-content:space-between; gap: 8px; width:100%; background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.08); padding: 6px 10px; border-radius:14px; margin-top: 8px; margin-bottom: 2px; }
 .puzzle-tray-cols-right { display:flex; align-items:center; gap: 8px; }
@@ -4436,3 +4425,18 @@ body:not(.can-hover) .settings-search-clear:active {
   }
 }
 
+/* APK: настройки, которые работают только на компьютере, скрыты.
+   Safe Screen вызывается горячей клавишей — на телефоне её нет. */
+html.r34-apk .safe-screen-settings-wrapper {
+    display: none !important;
+}
+
+/* APK: настройки наведения мышью (эффект, свечение, скорость анимации,
+   теги до наведения) на телефоне ничего не делают — скрываем их целиком,
+   а не просто затемняем. */
+html.r34-apk #pcOnlyHoverEffectOption,
+html.r34-apk #pcOnlyGlowOption,
+html.r34-apk #pcOnlyTransitionOption,
+html.r34-apk #pcOnlyTagsHoverOption {
+    display: none !important;
+}

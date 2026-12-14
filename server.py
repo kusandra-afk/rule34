@@ -322,7 +322,9 @@ def add_cors_headers(response):
     # получить те же байты. Всё остальное (HTML, модули без версии) отдаём с
     # no-cache: браузер перепроверяет файл и получает 304 вместо копии.
     is_static = request.path.startswith('/static/')
-    if is_static and request.args.get('v'):
+    # В APK файлы меняются вместе с версией приложения, поэтому статику
+    # всегда перепроверяем: иначе WebView год держит старые скрипты.
+    if is_static and request.args.get('v') and not app.config.get('NO_STATIC_CACHE'):
         response.headers['Cache-Control'] = 'public, max-age=31536000, immutable'
     elif is_static or request.path.endswith(('.html', '.css', '.js', '/')) or request.path == '/':
         response.headers['Cache-Control'] = 'no-cache, must-revalidate'
@@ -444,7 +446,10 @@ if __name__ == '__main__':
                         help='Запустить по HTTPS с самоподписанным сертификатом. Нужно для гироскопа и WebXR с телефона: браузеры дают эти API только в защищённом контексте (требует пакет cryptography)')
     parser.add_argument('--verbose', '-v', action='store_true',
                         help='Логировать все запросы, включая статику. Без флага в лог попадают только /api и ошибки / log every request, including static files')
+    parser.add_argument('--no-static-cache', action='store_true',
+                        help='Всегда перепроверять статику, даже с ?v= в адресе. Нужно внутри Android-приложения: файлы там меняются вместе с версией')
     args = parser.parse_args()
+    app.config['NO_STATIC_CACHE'] = bool(args.no_static_cache)
 
     # Язык спрашивается ДО режима сети: это первое, что видит пользователь.
     ui_lang = choose_language(args.lang)
@@ -469,12 +474,10 @@ if __name__ == '__main__':
     # gunicorn не выполнялась вообще.
     run_startup_sync(ui_lang)
 
-    # Гироскоп (DeviceOrientation) и WebXR браузеры отдают только в
-    # защищённом контексте: HTTPS либо localhost. При заходе с телефона по
-    # http://<ip-в-локальной-сети>:3000 этих API просто нет — поэтому для
-    # VR-режима с телефона сервер умеет подниматься по HTTPS с самоподписанным
-    # сертификатом. Браузер один раз предупредит, что сертификат неизвестен —
-    # это нормально, надо согласиться продолжить.
+    # Часть браузерных API (например, буфер обмена и датчики) работает только
+    # в защищённом контексте: HTTPS либо localhost. Поэтому сервер умеет
+    # подниматься по HTTPS с самоподписанным сертификатом. Браузер один раз
+    # предупредит, что сертификат неизвестен — надо согласиться продолжить.
     ssl_context = None
     if args.https:
         try:

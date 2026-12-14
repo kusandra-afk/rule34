@@ -4,6 +4,7 @@
 
 import { icon } from '../icons.js';
 import { setRangeGradient } from '../utils.js';
+import { copyText } from '../clipboard.js';
 import { recalculateAllAdaptiveText } from '../theme/adaptiveText.js';
 import { syncScrollbarStyles } from '../theme/themeManager.js?v=2.0.1';
 
@@ -752,7 +753,7 @@ export class ExpertStylesEditor {
                 copyBtn.innerHTML = '<span>Нет изменённых переменных</span>';
             } else {
                 try {
-                    await navigator.clipboard.writeText(cssText);
+                    if (!(await copyText(cssText))) throw new Error('copy failed');
                     copyBtn.innerHTML = `${icon('check', { size: 14 })}<span>Скопировано!</span>`;
                 } catch (_) {
                     copyBtn.innerHTML = '<span>Не удалось скопировать</span>';

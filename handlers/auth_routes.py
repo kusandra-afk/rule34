@@ -1,4 +1,5 @@
 import os
+import secrets
 from flask import Blueprint, request, send_file, redirect, jsonify
 from handlers.core_utils import (
     BASE_DIR, get_saved_api_key, api_key_status, check_api_key_valid,
@@ -12,18 +13,50 @@ from handlers.core_utils import (
 # Смысл: запрос к /api/* без этой метки получает 401. Чужое устройство в той же
 # локальной сети больше не может прочитать настройки, избранное и конфиг Turso.
 #
-# Ограничение: это НЕ проверка личности. Запрос можно повторить с той же cookie
-# вручную. Полноценной авторизацией тут и не пахнет — задача скромнее: закрыть
-# доступ программам и устройствам, которые страницу входа не проходили.
+# Значение случайное и хранится в R34/.secrets/session_token. Раньше там было
+# слово «ok», и любая программа на том же телефоне могла подставить эту cookie
+# и прочитать настройки с 127.0.0.1. Файл лежит в личной папке приложения,
+# другие программы его не видят.
 #
-# Значение не секрет: креды rule34 лежат зашифрованными на диске и в браузер не
-# отдаются. Поэтому cookie намеренно доступна из JS — удобно для отладки.
+# Ограничение: это НЕ проверка личности, а только метка входа. Кто узнал
+# значение, тот сможет повторить запрос с ним.
 SESSION_COOKIE = 'r34_session'
-SESSION_VALUE = 'ok'
+SESSION_TOKEN_FILE = os.path.join(BASE_DIR, 'R34', '.secrets', 'session_token')
+_session_token = None
+
+
+def session_value():
+    """Случайный ключ сессии. Создаётся один раз и живёт между запусками."""
+    global _session_token
+    if _session_token:
+        return _session_token
+
+    token = ''
+    try:
+        with open(SESSION_TOKEN_FILE, 'r', encoding='utf-8') as handle:
+            token = handle.read().strip()
+    except Exception:
+        token = ''
+
+    if len(token) < 32:
+        token = secrets.token_urlsafe(32)
+        try:
+            os.makedirs(os.path.dirname(SESSION_TOKEN_FILE), exist_ok=True)
+            with open(SESSION_TOKEN_FILE, 'w', encoding='utf-8') as handle:
+                handle.write(token)
+            try:
+                os.chmod(SESSION_TOKEN_FILE, 0o600)
+            except Exception:
+                pass
+        except Exception:
+            pass
+
+    _session_token = token
+    return token
 
 
 def session_ok():
-    return request.cookies.get(SESSION_COOKIE) == SESSION_VALUE
+    return request.cookies.get(SESSION_COOKIE) == session_value()
 
 
 def _is_https_request():
@@ -59,14 +92,14 @@ def _append_partitioned_cookie(response):
 def mark_session(response):
     if _is_https_request():
         response.set_cookie(
-            SESSION_COOKIE, SESSION_VALUE,
-            httponly=False, samesite='None', secure=True, path='/'
+            SESSION_COOKIE, session_value(),
+            httponly=True, samesite='None', secure=True, path='/'
         )
         _append_partitioned_cookie(response)
     else:
         response.set_cookie(
-            SESSION_COOKIE, SESSION_VALUE,
-            httponly=False, samesite='Lax', path='/'
+            SESSION_COOKIE, session_value(),
+            httponly=True, samesite='Lax', path='/'
         )
     return response
 

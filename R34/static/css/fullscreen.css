@@ -45,15 +45,6 @@
 
 /* Улучшенные переходы свайпа с визуальным фидбеком */
 
-
-
-
-
-
-
-
-
-
 @keyframes swipeExitLeft {
     from { transform: translateX(0); opacity: 1; }
     to { transform: translateX(-30%); opacity: 0.3; }
@@ -175,7 +166,6 @@ body:not(.can-hover) .media-slide .photo-controls-bar.fullscreen.auto-slide-off 
 }
 
 /* Auto-hide контролов с плавным fade */
-
 
 /* Play/Pause bottom buttons style */
 .video-bottom-play-btn,
@@ -428,8 +418,6 @@ body.can-hover .fullscreen-close-btn:hover, body:not(.can-hover) .fullscreen-clo
 
 /* Кнопка Секретного Пазла (Пазл) */
 
-
-
 /* Кнопка HD */
 .fullscreen-hd-btn {
     background: rgba(255, 255, 255, 0.08);
@@ -519,43 +507,6 @@ body.can-hover .fullscreen-info-toggle-btn:hover, body:not(.can-hover) .fullscre
     stroke-width: 2.2;
     stroke-linecap: round;
     stroke-linejoin: round;
-}
-
-/* Кнопка входа в панорамный (VR) просмотр — рядом с крестиком слева сверху */
-.fullscreen-vr-btn {
-    position: absolute;
-    top: 30px;
-    left: 142px;
-    z-index: 52000;
-    width: 44px;
-    height: 44px;
-    margin: 0;
-    padding: 0;
-    box-sizing: border-box;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: rgba(255, 255, 255, 0.08);
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
-    border: 1px solid rgba(255, 255, 255, 0.15);
-    border-radius: 50%;
-    color: rgba(255, 255, 255, 0.85);
-    cursor: pointer;
-    outline: none;
-    box-shadow: var(--shadow-sm, 0 4px 12px rgba(0,0,0,0.3));
-    transition: background-color var(--dur) var(--ease-in-out), border-color var(--dur) var(--ease-in-out), color var(--dur) var(--ease-in-out), transform var(--dur) var(--ease-in-out), box-shadow var(--dur) var(--ease-in-out), opacity var(--dur) var(--ease);
-}
-.fullscreen-vr-btn svg {
-    width: 20px;
-    height: 20px;
-}
-body.can-hover .fullscreen-vr-btn:hover, body:not(.can-hover) .fullscreen-vr-btn:active {
-    background: rgba(255, 255, 255, 0.18);
-    border-color: var(--accent, #ff3b6b);
-    color: #fff;
-    transform: scale(1.05);
-    box-shadow: 0 0 15px rgba(var(--accent-rgb), 0.4);
 }
 
 /* ============================================================
@@ -1084,24 +1035,12 @@ body.can-hover .fullscreen-info-body .media-tag:hover {
         height: 16px;
     }
 
-    .fullscreen-vr-btn {
-        top: calc(15px + env(safe-area-inset-top, 0px));
-        left: calc(67px + env(safe-area-inset-left, 0px));
-        width: 44px;
-        height: 44px;
-    }
-    .fullscreen-vr-btn svg {
-        width: 16px;
-        height: 16px;
-    }
     .fullscreen-info-drawer {
         max-width: min(92vw, 420px);
         background: rgba(11, 13, 22, 0.98);
-    }
-    .media-fullscreen-container:has(.fullscreen-info-drawer.open) .fullscreen-close-btn,
-    .media-fullscreen-container:has(.fullscreen-info-drawer.open) .fullscreen-download-btn,
-    .media-fullscreen-container:has(.fullscreen-info-drawer.open) .fullscreen-vr-btn,
-    .media-fullscreen-container:has(.fullscreen-info-drawer.open) .media-slide .photo-controls-bar.fullscreen.auto-slide-off {
+    }.media-fullscreen-container:has(.fullscreen-info-drawer.open) .fullscreen-close-btn,
+.media-fullscreen-container:has(.fullscreen-info-drawer.open) .fullscreen-download-btn,
+.media-fullscreen-container:has(.fullscreen-info-drawer.open) .media-slide .photo-controls-bar.fullscreen.auto-slide-off {
         opacity: 0 !important;
         visibility: hidden !important;
         pointer-events: none !important;
@@ -1189,214 +1128,6 @@ body.can-hover .fullscreen-info-body .media-tag:hover {
 /* Fullscreen Loader */
 .fullscreen-loader { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 1000; display: flex; }
 .fullscreen-loader-spinner { width: 40px; height: 40px; border: 3px solid rgba(255,255,255,0.1); border-top-color: var(--accent); border-radius: 50%; animation: spin 1s linear infinite; }
-
-/* ============================================================
-   VR / ПАНОРАМНЫЙ ПРОСМОТР (экспериментально)
-   Оверлей поверх полноэкранного просмотра: WebGL-сфера + свои
-   контролы. Safe Screen намеренно остаётся выше по z-index.
-   ============================================================ */
-.vr-overlay {
-    position: fixed;
-    inset: 0;
-    z-index: 99000;
-    background: #000;
-    overscroll-behavior: contain;
-    touch-action: none;
-}
-
-.vr-stage,
-.vr-stage canvas {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    display: block;
-}
-
-.vr-topbar {
-    position: absolute;
-    top: 18px;
-    left: 18px;
-    right: 18px;
-    z-index: 2;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    flex-wrap: wrap;
-    pointer-events: none;
-}
-
-.vr-topbar-group {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    flex-wrap: wrap;
-}
-
-.vr-topbar > *,
-.vr-topbar-group > * {
-    pointer-events: auto;
-}
-
-.vr-btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-    min-height: 40px;
-    padding: 0 14px;
-    background: var(--glass-bg-strong, rgba(255, 255, 255, 0.12));
-    border: 1px solid var(--glass-border, rgba(255, 255, 255, 0.18));
-    border-radius: 999px;
-    color: #fff;
-    font-size: 0.85rem;
-    font-weight: 600;
-    cursor: pointer;
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
-    transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease);
-}
-
-.vr-close-btn {
-    width: 40px;
-    padding: 0;
-    flex-shrink: 0;
-}
-
-/* display у .vr-btn перебивает браузерное [hidden] { display: none },
-   поэтому кнопку «Войти в VR» надо гасить явно — иначе она видна даже
-   там, где WebXR не поддерживается и жать её бессмысленно. */
-.vr-btn[hidden] {
-    display: none;
-}
-
-body.can-hover .vr-btn:hover, body:not(.can-hover) .vr-btn:active {
-    background: rgba(var(--accent-rgb), 0.28);
-    border-color: var(--accent);
-}
-
-.vr-btn.active {
-    background: var(--accent, #ff3b6b);
-    border-color: var(--accent, #ff3b6b);
-    color: #fff;
-}
-
-.vr-seg {
-    display: inline-flex;
-    padding: 3px;
-    gap: 3px;
-    background: rgba(18, 19, 26, 0.75);
-    border: 1px solid var(--glass-border, rgba(255, 255, 255, 0.18));
-    border-radius: 999px;
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
-}
-
-.vr-seg-btn {
-    min-height: 34px;
-    padding: 0 14px;
-    background: transparent;
-    border: none;
-    border-radius: 999px;
-    color: rgba(255, 255, 255, 0.7);
-    font-size: 0.82rem;
-    font-weight: 600;
-    cursor: pointer;
-    white-space: nowrap;
-    transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
-}
-
-body.can-hover .vr-seg-btn:not(.active):hover,
-body:not(.can-hover) .vr-seg-btn:not(.active):active {
-    background: rgba(255, 255, 255, 0.08);
-    color: #fff;
-}
-
-.vr-seg-btn.active {
-    background: var(--accent, #ff3b6b);
-    color: #fff;
-}
-
-.vr-hint {
-    position: absolute;
-    left: 50%;
-    bottom: 26px;
-    transform: translateX(-50%);
-    z-index: 2;
-    max-width: calc(100% - 36px);
-    padding: 8px 16px;
-    background: rgba(18, 19, 26, 0.7);
-    border: 1px solid var(--glass-border, rgba(255, 255, 255, 0.14));
-    border-radius: 999px;
-    color: rgba(255, 255, 255, 0.75);
-    font-size: 0.8rem;
-    text-align: center;
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
-    pointer-events: none;
-    animation: vrHintFade var(--dur-slow) var(--ease);
-}
-
-@keyframes vrHintFade {
-    from { opacity: 0; transform: translate(-50%, 8px); }
-    to   { opacity: 1; transform: translate(-50%, 0); }
-}
-
-
-.vr-loading {
-    position: absolute;
-    inset: 0;
-    z-index: 3;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 14px;
-    background: rgba(0, 0, 0, 0.85);
-    color: rgba(255, 255, 255, 0.8);
-    font-size: 0.92rem;
-}
-
-.vr-spinner {
-    width: 44px;
-    height: 44px;
-    border: 3px solid rgba(255, 255, 255, 0.12);
-    border-top-color: var(--accent, #ff3b6b);
-    border-radius: 50%;
-    animation: spin 0.9s linear infinite;
-}
-
-.vr-loading--error .vr-fatal {
-    max-width: 420px;
-    padding: 0 24px;
-    text-align: center;
-}
-
-.vr-fatal-title {
-    color: var(--error, #ff5c5c);
-    font-weight: 700;
-    margin-bottom: 8px;
-}
-
-.vr-fatal-text {
-    color: rgba(255, 255, 255, 0.65);
-    font-size: 0.85rem;
-    line-height: 1.4;
-}
-
-@media (max-width: 600px) {
-    .vr-topbar { top: calc(12px + env(safe-area-inset-top, 0px)); left: 12px; right: 12px; gap: 8px; }
-    .vr-topbar-group { gap: 6px; }
-    .vr-seg { gap: 2px; padding: 2px; }
-    .vr-seg-btn { min-height: 40px; padding: 0 10px; font-size: 0.78rem; }
-    /* На телефоне у кнопок стерео остаются только стрелки — со словом
-       «Стерео» панель занимала четыре строки и половину экрана. */
-    .vr-seg-word { display: none; }
-    .vr-btn { min-height: 44px; padding: 0 14px; font-size: 0.8rem; }
-    .vr-close-btn { width: 44px; }
-    .vr-hint { bottom: calc(16px + env(safe-area-inset-bottom, 0px)); font-size: 0.74rem; }
-}
 
 /* APK: полный экран без requestFullscreen. Фон под просмотром должен быть
    непрозрачным, иначе сквозь него видна галерея и экран похож на модалку. */

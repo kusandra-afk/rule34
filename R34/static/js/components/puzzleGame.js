@@ -4,6 +4,7 @@ import { icon } from '../icons.js';
 import { PuzzleUI } from '../puzzle/puzzleUI.js?v=2.5.17';
 import { PuzzleStorage } from '../puzzle/puzzleStorage.js?v=2.5.14';
 import { playSound, stopPuzzleSounds } from '../puzzle/puzzleAudio.js?v=2.5.3';
+import { copyText } from '../clipboard.js';
 import { spawnConfetti } from '../puzzle/puzzleConfetti.js';
 import { drawJigsawEdge } from '../puzzle/puzzleGeometry.js';
 import { rememberScroll, restoreScroll } from '../scrollState.js?v=2.5.6';
@@ -749,7 +750,7 @@ export class PuzzleGame {
             this.trayIdBadge.innerHTML = `<span style="display:flex;align-items:center;">${icon('tag', { size: 12 })}</span><span>ID: ${currentPostId || 'N/A'}</span>`;
             if (currentPostId) {
                 this.trayIdContainer.onclick = () => {
-                    navigator.clipboard.writeText(String(currentPostId)).then(() => {
+                    copyText(String(currentPostId)).then(() => {
                         this.trayIdBadge.style.background = 'rgba(16,185,129,0.2)';
                         this.trayIdBadge.style.borderColor = '#10b981';
                         this.trayIdBadge.style.color = '#10b981';
@@ -1799,7 +1800,7 @@ export class PuzzleGame {
         idBadge.innerHTML = `<span style="display:flex;align-items:center;">${icon('tag', { size: 12 })}</span><span>ID: ${currentPostId || 'N/A'}</span>`;
         if (currentPostId) {
             rightIdContainer.onclick = () => {
-                navigator.clipboard.writeText(String(currentPostId)).then(() => {
+                copyText(String(currentPostId)).then(() => {
                     const oldHtml = idBadge.innerHTML;
                     idBadge.classList.add('copied');
                     idBadge.innerHTML = `<span>Скопировано!</span>`;

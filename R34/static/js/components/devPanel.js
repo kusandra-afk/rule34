@@ -22,6 +22,7 @@
  */
 
 import { t as i18n } from '../i18n/i18n.js';
+import { copyText } from '../clipboard.js';
 
 const ENABLED_KEY = 'r34_dev_mode';
 const POS_KEY = 'r34_dev_pos';
@@ -140,7 +141,7 @@ export class DevPanel {
                 '#settings-modal.open, #tutorial-modal.open, #confirm-modal.open, ' +
                 '#game-choice-modal:not([data-closing="1"]), .instr-modal-overlay:not([data-closing="1"]), ' +
                 '.puzzle-overlay, .puzzle-lib-modal-overlay.open, .puzzle-stats-modal-overlay.open, ' +
-                '.guess-overlay, .vr-overlay, .preview-fullscreen-active'
+                '.guess-overlay, .preview-fullscreen-active'
             )
         );
     }
@@ -978,13 +979,13 @@ export class DevPanel {
             }))],
 
             ['Сессия', () => {
-                // Cookie выдаётся на странице входа и восстанавливается сама,
-                // если ключи на диске целы. Без неё /api/* отвечает 401.
-                const has = document.cookie
-                    .split(';')
-                    .map((part) => part.trim())
-                    .includes('r34_session=ok');
-                return { ok: has, detail: has ? 'r34_session' : 'no r34_session cookie' };
+                // Cookie сессии теперь закрыта от JS (httponly) и её значение
+                // случайное, поэтому смотрим по делу: пускает ли сервер
+                // запрос с текущей сессией.
+                return this._probe('/api/settings', (response, data) => ({
+                    ok: response.ok && Boolean(data && data.ok === true),
+                    detail: response.ok ? 'cookie принята' : ((data && data.error) || null),
+                }));
             }],
 
             ['API закрыт без сессии', async () => {
@@ -1315,7 +1316,7 @@ export class DevPanel {
     async _copyReport() {
         const text = JSON.stringify(this._buildReport(), null, 2);
         try {
-            await navigator.clipboard.writeText(text);
+            if (!(await copyText(text))) throw new Error('copy failed');
         } catch (e) {
             // Буфер обмена без HTTPS недоступен — показываем отчёт в новом окне,
             // чтобы его можно было скопировать руками.

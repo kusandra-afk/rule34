@@ -91,24 +91,8 @@ export class FullscreenViewer {
             e.stopPropagation();
             this._downloadCurrentMedia();
         };
+        this.downloadButton = downloadBtn;
         fsContainer.appendChild(downloadBtn);
-
-        // Кнопка VR/панорамы появляется только если включена экспериментальная
-        // настройка — иначе она бы мозолила глаза всем, кому панорамный
-        // контент вообще не встречается.
-        if (localStorage.getItem('r34_vr_mode_enabled') === 'true') {
-            const vrBtn = document.createElement('button');
-            vrBtn.type = 'button';
-            vrBtn.className = 'fullscreen-vr-btn';
-            vrBtn.title = 'Панорамный просмотр 360°/180° (эксперимент)';
-            vrBtn.setAttribute('aria-label', 'Панорамный просмотр 360/180');
-            vrBtn.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 0 1 18 0"/><ellipse cx="12" cy="12" rx="9" ry="4"/><circle cx="12" cy="12" r="9"/></svg>`;
-            vrBtn.onclick = (e) => {
-                e.stopPropagation();
-                this._openVrForCurrentPost();
-            };
-            fsContainer.appendChild(vrBtn);
-        }
 
         const backdrop = document.createElement('div');
         backdrop.className = 'fullscreen-info-backdrop';
@@ -163,6 +147,7 @@ export class FullscreenViewer {
         if (nativeShell && typeof nativeShell.enterFullscreen === 'function') {
             try {
                 nativeShell.enterFullscreen();
+                if (typeof nativeShell.keepAwake === 'function') nativeShell.keepAwake(true);
             } catch (e) {}
             // Фон под просмотром делаем чёрным: иначе сквозь него видна
             // галерея и полный экран выглядит как обычная модалка.
@@ -215,8 +200,9 @@ export class FullscreenViewer {
         const toast = document.createElement('div');
         toast.className = 'r34-toast r34-toast-danger';
         toast.innerHTML = '<span class="r34-toast-text"></span>';
-        toast.querySelector('.r34-toast-text').textContent =
-            'Браузер не разрешил полноэкранный режим. Разрешите его для этого сайта и попробуйте снова.';
+        toast.querySelector('.r34-toast-text').textContent = window.R34AppShell
+            ? 'Не удалось открыть полный экран. Попробуйте ещё раз.'
+            : 'Браузер не разрешил полноэкранный режим. Разрешите его для этого сайта и попробуйте снова.';
         document.body.appendChild(toast);
         setTimeout(() => toast.classList.add('show'), 10);
         setTimeout(() => {
@@ -232,7 +218,7 @@ export class FullscreenViewer {
         const post = posts ? posts[g.fullscreenIdx] : null;
         if (!post || !post.file_url) return;
 
-        downloadMedia(post);
+        downloadMedia(post, this.downloadButton);
     }
 
     _renderFullscreenMedia(direction = 'down') {
@@ -931,7 +917,7 @@ export class FullscreenViewer {
         const isInteractiveTouchTarget = (target) => Boolean(
             target.closest(
                 'input[type="range"], button, a[href], .fullscreen-close-btn, .fullscreen-info-toggle-btn, ' +
-                '.fullscreen-info-close, .fullscreen-download-btn, .fullscreen-vr-btn, .fullscreen-nav-btn, ' +
+                '.fullscreen-info-close, .fullscreen-download-btn, .fullscreen-nav-btn, ' +
                 '.video-bottom-volume, .photo-controls-bar, .gallery-video-controls-wrapper, ' +
                 '.media-tag, .media-tags-toggle-btn, .r34-source-btn, .like-btn'
             )
@@ -1216,12 +1202,6 @@ export class FullscreenViewer {
         const keyHandler = (e) => {
             if (window.safeScreen && window.safeScreen.isActive) return;
             if (!g.fullscreenContainer) return;
-            // Поверх полноэкранного просмотра может быть открыт VR-оверлей —
-            // тогда клавиши принадлежат ему. Этот обработчик висит на window
-            // в capture-фазе, то есть срабатывает раньше любого обработчика
-            // на document, и без явной проверки Esc закрывал бы полноэкранный
-            // просмотр из-под VR, оставляя сам VR висеть на экране.
-            if (document.querySelector('.vr-overlay')) return;
             const isShiftEsc = e.shiftKey && e.key === 'Escape';
             const isCtrlShiftS = e.ctrlKey && e.shiftKey && (e.key === 's' || e.key === 'S' || e.key === 'ы' || e.key === 'Ы');
             const isAltS = e.altKey && (e.key === 's' || e.key === 'S' || e.key === 'ы' || e.key === 'Ы');
@@ -1380,6 +1360,7 @@ export class FullscreenViewer {
         if (nativeShell && typeof nativeShell.exitFullscreen === 'function') {
             try {
                 nativeShell.exitFullscreen();
+                if (typeof nativeShell.keepAwake === 'function') nativeShell.keepAwake(false);
             } catch (e) {}
         }
         document.documentElement.classList.remove('r34-native-fullscreen');
@@ -1747,51 +1728,6 @@ export class FullscreenViewer {
         if (!mediaWrapper) return null;
         const slides = mediaWrapper.querySelectorAll('.media-slide, .fullscreen-slide');
         return slides[slides.length - 1] || null;
-    }
-
-    // Открывает панорамный (VR) просмотр для поста, который сейчас на экране.
-    // Модуль и three.js подгружаются только здесь — при выключенной настройке
-    // за них вообще ничего не платится.
-    async _openVrForCurrentPost() {
-        const g = this.gallery;
-        const postsList = g._activeFullscreenPosts || (g.isFavoritesActive ? g.favoritesPosts : g.currentPosts);
-        const post = postsList && g.fullscreenIdx != null ? postsList[g.fullscreenIdx] : null;
-        if (!post) return;
-
-        // Под VR-оверлеем не должно продолжать играть исходное видео и
-        // тикать слайд-шоу: иначе получаем двойной звук и перелистывание
-        // «вслепую», пока пользователь смотрит панораму.
-        const slide = this._getCurrentFullscreenSlide();
-        const underlyingVideo = slide ? slide.querySelector('video') : null;
-        const wasPlaying = underlyingVideo && !underlyingVideo.paused;
-        if (underlyingVideo) underlyingVideo.pause();
-        if (g._photoViewer && !g._photoViewer.paused) {
-            g._photoViewer.pause();
-            g._vrPausedPhotoViewer = true;
-        }
-
-        try {
-            const { VRViewer } = await import('./vrViewer.js');
-            await VRViewer.open(post, {
-                projection: localStorage.getItem('r34_vr_projection') || '360',
-                stereo: localStorage.getItem('r34_vr_stereo') || 'mono',
-                onChangeSettings: ({ projection, stereo }) => {
-                    localStorage.setItem('r34_vr_projection', projection);
-                    localStorage.setItem('r34_vr_stereo', stereo);
-                },
-                onClose: () => {
-                    if (wasPlaying && underlyingVideo && underlyingVideo.isConnected) {
-                        underlyingVideo.play().catch(() => {});
-                    }
-                    if (g._vrPausedPhotoViewer && g._photoViewer) {
-                        g._photoViewer.resume();
-                    }
-                    g._vrPausedPhotoViewer = false;
-                }
-            });
-        } catch (err) {
-            console.error('[VR] Не удалось загрузить модуль панорамного просмотра:', err);
-        }
     }
 
     _showVideoControls() {

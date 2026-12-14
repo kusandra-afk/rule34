@@ -19,6 +19,8 @@ export function initAppUpdate() {
 
     section.style.display = '';
     row.style.display = '';
+    // Метка для CSS: ниже скрыты настройки, которые нужны только на ПК.
+    document.documentElement.classList.add('r34-apk');
 
     if (versionEl) {
         let version = '';

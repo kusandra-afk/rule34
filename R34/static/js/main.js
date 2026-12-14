@@ -1,5 +1,5 @@
 import { TagSearch } from './components/tagSearch.js?v=2.4.9';
-import { Gallery } from './components/gallery.js?v=2.7.0';
+import { Gallery } from './components/gallery.js?v=2.8.0';
 import { SafeScreen } from './components/safeScreen.js';
 import { ExcludedTagsSync } from './modals/excludedTagsSync.js';
 import { initTutorialModal, checkAndRemoveModalOpenClass } from './modals/tutorialModal.js';
@@ -11,7 +11,7 @@ import { applyThemeSettings, debouncedApplyThemeSettings, applyAdaptiveText, set
 import { colorPresets, bgPresets, hoverPresets, fontPresets, getContrastYIQ, getBgLuminance, getAccentGlow, getAccentAlt } from './theme/themePresets.js';
 import { GalleryController } from './controllers/galleryController.js?v=2.5.18';
 import { ModeController } from './controllers/modeController.js?v=2.5.6';
-import { initServerSync, getSavedExcludedTags, saveSavedExcludedTags, loadSettingsFromServer, loadTursoConfigFromServer, loadExcludedTagsFromServer } from './init/initServerSync.js?v=2.5.1';
+import { initServerSync, getSavedExcludedTags, saveSavedExcludedTags, loadSettingsFromServer, saveSettingsToServer, loadTursoConfigFromServer, loadExcludedTagsFromServer } from './init/initServerSync.js?v=2.5.1';
 import { initSafeScreen } from './init/initSafeScreen.js';
 import { setRangeGradient } from './utils.js';
 import { tursoSync } from './tursoSync.js';
@@ -500,7 +500,27 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     } catch (e) {}
 
+    // VR-просмотр удалён из приложения. Убираем его следы из настроек: в APK
+    // старые ключи лежат и в localStorage, и в settings.json на телефоне,
+    // поэтому чистим после загрузки с сервера и сохраняем список обратно.
+    const removeVrSettings = () => {
+        try {
+            if (localStorage.getItem('r34_feature_vr_removed_v1')) return;
+            let removed = 0;
+            for (let i = localStorage.length - 1; i >= 0; i--) {
+                const key = localStorage.key(i);
+                if (key && key.indexOf('r34_vr_') === 0) {
+                    localStorage.removeItem(key);
+                    removed++;
+                }
+            }
+            localStorage.setItem('r34_feature_vr_removed_v1', '1');
+            if (removed > 0) saveSettingsToServer();
+        } catch (e) {}
+    };
+
     loadSettingsFromServer().then(() => {
+        removeVrSettings();
         applyThemeSettings();
         // Настройки с сервера могли принести язык, выбранный на другом
         // устройстве, — повторно применяем его, чтобы интерфейс совпадал.

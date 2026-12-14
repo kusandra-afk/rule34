@@ -241,9 +241,7 @@ svg {
   vertical-align: middle;
   flex-shrink: 0;
   max-width: 100%;
-}
-
-/* ============================================================
+}/* ============================================================
    GLOBAL BUTTON & ICON CENTERING RESET
    ============================================================ */
 button,
@@ -276,7 +274,6 @@ input[type="reset"],
 .fullscreen-close-btn,
 .fullscreen-info-toggle-btn,
 .fullscreen-download-btn,
-.fullscreen-vr-btn,
 .fullscreen-puzzle-btn,
 .scroll-to-top-btn,
 .r34-search-arrow-btn,
@@ -1245,7 +1242,6 @@ body:not(.can-hover) .rate-limit-retry-btn:active {
    UTILITIES & ACCESSIBILITY
    ============================================================ */
 
-
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -1487,9 +1483,6 @@ body::after {
    SKELETON LOADER STYLES
    ============================================================ */
 
-
-
-
 /* ============================================================
    RIPPLE EFFECT — Material Design стиль
    ============================================================ */
@@ -1511,18 +1504,8 @@ body::after {
    STAGGERED ANIMATION UTILITIES
    ============================================================ */
 
-
-
-
-
-
-
-
-
-
 /* ============================================================
    ENHANCED FOCUS STATES — Accessibility + Visual
    ============================================================ */
-
 
 /* Единые стили .scroll-to-top-btn живут в search.css и adaptive.css */

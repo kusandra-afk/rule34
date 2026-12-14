@@ -122,6 +122,21 @@ sh run_termux.sh
    **Add python.exe to PATH** during setup.
 2. Run `run_windows.bat` — it checks Python, installs dependencies and starts the server.
 
+### Windows as a desktop app
+
+`run_desktop.bat` starts the same server but opens the gallery in its own window: no browser tab
+and no black console. On first run it installs the `pywebview` package. It needs the Edge WebView2
+runtime, which Windows 10 and 11 already have.
+
+Build a single `R34 Gallery.exe`:
+
+```bash
+python desktop/build_exe.py
+```
+
+The file appears in `dist/`. The exe keeps its data in `%LOCALAPPDATA%\R34 Gallery\app`, so
+updating the app does not erase your login and favorites.
+
 ### Linux / macOS
 
 ```bash

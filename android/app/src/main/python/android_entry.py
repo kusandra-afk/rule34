@@ -45,8 +45,10 @@ def start(project_dir, port, lang):
         sys.path.insert(0, project_dir)
 
     language = _saved_language(project_dir, lang)
+    # --no-static-cache: файлы проекта меняются вместе с версией APK, а
+    # WebView иначе держит старые скрипты в кэше на год.
     sys.argv = ['server.py', '--mode', 'local', '--port', str(int(port)),
-                '--lang', language]
+                '--lang', language, '--no-static-cache']
 
     try:
         runpy.run_path(os.path.join(project_dir, 'server.py'),

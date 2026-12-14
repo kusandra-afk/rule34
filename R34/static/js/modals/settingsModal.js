@@ -336,10 +336,6 @@ export function initSettingsModal(options = {}) {
                 if (settingsAutoVideoSlideCheckbox) {
                     settingsAutoVideoSlideCheckbox.checked = localStorage.getItem('r34_auto_video_slide') !== 'false';
                 }
-                const settingsVrModeCheckboxSync = document.getElementById('settingsVrModeCheckbox');
-                if (settingsVrModeCheckboxSync) {
-                    settingsVrModeCheckboxSync.checked = localStorage.getItem('r34_vr_mode_enabled') === 'true';
-                }
                 settingsLongImageCheckbox.checked = localStorage.getItem('r34_long_image_protection') !== 'false';
                 if (settingsLowPowerCheckbox) {
                     settingsLowPowerCheckbox.checked = localStorage.getItem('r34_low_power_mode') === 'true';
@@ -2047,15 +2043,6 @@ export function initSettingsModal(options = {}) {
     if (settingsAutoVideoSlideCheckbox) {
         settingsAutoVideoSlideCheckbox.addEventListener('change', () => {
             localStorage.setItem('r34_auto_video_slide', settingsAutoVideoSlideCheckbox.checked ? 'true' : 'false');
-        });
-    }
-
-    // VR-просмотр (экспериментально): сама настройка только включает кнопку
-    // "VR" в полноэкранном режиме — всё остальное решается уже там.
-    const settingsVrModeCheckbox = document.getElementById('settingsVrModeCheckbox');
-    if (settingsVrModeCheckbox) {
-        settingsVrModeCheckbox.addEventListener('change', () => {
-            localStorage.setItem('r34_vr_mode_enabled', settingsVrModeCheckbox.checked ? 'true' : 'false');
         });
     }
 

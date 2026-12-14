@@ -3,8 +3,8 @@ import { localeTag } from '../i18n/i18n.js';
 import { VideoPlayer } from './videoPlayer.js?v=2.6.38';
 import { icon } from '../icons.js';
 import { StorageManager } from '../storage.js';
-import { CardComponent } from './cardComponent.js?v=2.6.36';
-import { FullscreenViewer } from './fullscreenViewer.js?v=2.7.0';
+import { CardComponent } from './cardComponent.js?v=2.7.0';
+import { FullscreenViewer } from './fullscreenViewer.js?v=2.9.0';
 import { FavoritesManager } from './favoritesManager.js';
 
 export class Gallery {

@@ -337,7 +337,7 @@ export class CardComponent {
             downloadBtn.addEventListener('click', (e) => {
                 e.stopPropagation();
                 e.preventDefault();
-                downloadMedia(post);
+                downloadMedia(post, downloadBtn);
             });
         }
 
@@ -581,6 +581,12 @@ export class CardComponent {
                 const id = idBadge.dataset.id;
                 if (id && id !== '?') {
                     const copyToClipboard = (text) => {
+                        try {
+                            const bridge = window.R34Clipboard;
+                            if (bridge && typeof bridge.copyText === 'function' && bridge.copyText(String(text))) {
+                                return Promise.resolve();
+                            }
+                        } catch (_) {}
                         if (navigator.clipboard && navigator.clipboard.writeText) {
                             return navigator.clipboard.writeText(text);
                         } else {

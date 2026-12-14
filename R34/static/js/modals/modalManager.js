@@ -24,8 +24,7 @@ const EXTERNAL_MODAL_SELECTOR = [
     '.puzzle-lib-modal-overlay.open',
     '.puzzle-stats-modal-overlay.open',
     '.puzzle-lightbox-overlay.open',
-    '.guess-overlay',
-    '.vr-overlay'
+    '.guess-overlay'
 ].join(', ');
 
 const modalStack = [];
@@ -59,7 +58,6 @@ function handleGlobalKeydown(e) {
 
     // Do not hijack keys while higher-priority portals or overlays are active
     if (window.safeScreen && window.safeScreen.isActive) return;
-    if (document.querySelector('.vr-overlay')) return;
 
     const top = modalStack[modalStack.length - 1];
     if (!top || !top.element || !top.element.isConnected) {

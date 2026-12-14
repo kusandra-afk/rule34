@@ -21,8 +21,8 @@ android {
         applicationId 'ru.rule34.gallery'
         minSdk 24
         targetSdk 35
-        versionCode 6
-        versionName '0.1.0'
+        versionCode 16
+        versionName '0.1.1'
 
         // Только 64-битные ABI: Python 3.12 в Chaquopy их и требует.
         ndk {
@@ -81,7 +81,9 @@ chaquopy {
 // чтобы в APK попал сервер вместе со страницами и статикой.
 def projectRoot = rootProject.projectDir.parentFile
 
-tasks.register('copyAppFiles', Copy) {
+// Sync, а не Copy: удалённые из проекта файлы должны исчезать и из assets,
+// иначе старый код остаётся в APK после обновления.
+tasks.register('copyAppFiles', Sync) {
     from(projectRoot) {
         include 'server.py'
         include 'handlers/**'

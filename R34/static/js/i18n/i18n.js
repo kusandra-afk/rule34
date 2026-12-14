@@ -83,7 +83,6 @@ const PATTERNS = [
     [/^Ваш экран слишком мал для (\d+) колонок — сейчас доступно максимум (\d+)$/, (m) => `Your screen is too small for ${m[1]} columns — the maximum is ${m[2]}`],
     [/^Нажмите на поиск (.+) для загрузки медиа$/, (m) => `Tap search ${m[1]} to load media`],
     [/^Safe Screen • Нажмите (.+) или Esc, чтобы выйти$/, (m) => `Safe Screen • Press ${m[1]} or Esc to exit`],
-    [/^\[VR\] Не удалось загрузить модуль панорамного просмотра: (.+)$/, (m) => `[VR] Failed to load the panorama viewer module: ${m[1]}`],
     [/^Верно! У (.+) (больше|меньше)$/, (m) => `Correct! ${m[1]} has ${m[2] === 'больше' ? 'more' : 'less'}`],
     [/^Мимо! У (.+) (больше|меньше)$/, (m) => `Missed! ${m[1]} has ${m[2] === 'больше' ? 'more' : 'less'}`],
     [/^Серия оборвалась на (.+)$/, (m) => `Streak ended at ${m[1]}`],

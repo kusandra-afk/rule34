@@ -13,7 +13,8 @@
 <link rel="stylesheet" href="static/css/fullscreen.css?v=3.1.0">
 <link rel="stylesheet" href="static/css/controls.css?v=3.0.9">
 <link rel="stylesheet" href="static/css/adaptive.css?v=3.0.37">
-<link rel="stylesheet" href="static/css/ui.css?v=3.0.35">
+<link rel="stylesheet" href="static/css/ui.css?v=3.0.36">
+<link rel="stylesheet" href="static/css/downloadButton.css?v=1.0.0">
 <link rel="stylesheet" href="static/css/lobby.css?v=3.2.1">
 <link rel="stylesheet" href="static/css/devpanel.css?v=1.3.4">
 </head>
@@ -420,25 +421,6 @@
             </div>
             <div class="info-help-box" id="info-autoslide" style="display: none;">
               Указывает время показа одного изображения или GIF (в секундах) при включённом «Автопролистывании изображений» в полноэкранном режиме. Видео при включённом «Автопролистывании видео» переключается сразу после завершения.
-            </div>
-          </div>
-
-          <!-- VR / панорамный просмотр (экспериментально) -->
-          <div class="settings-option settings-option--divided-top">
-            <div class="settings-row">
-              <div class="settings-label-group">
-                <label class="settings-label">VR-просмотр 360°/180° <span class="experimental-badge">эксперимент</span></label>
-                <button class="info-btn" data-info="vr-mode" title="Инструкция">!</button>
-              </div>
-              <label class="r34-toggle-switch">
-                <input type="checkbox" id="settingsVrModeCheckbox">
-                <span class="r34-slider"></span>
-              </label>
-            </div>
-            <div class="info-help-box" id="info-vr-mode" style="display: none;">
-              Добавляет в полноэкранный просмотр кнопку <b>VR</b>. Она натягивает медиа изнутри на сферу — так, как и задумано для панорамных съёмок 360° и 180°: можно осмотреться мышью, пальцем или надеть VR-шлем (кнопка «Войти в VR» появляется, если браузер и шлем поддерживают WebXR).<br><br>
-              <b>Важно:</b> режим не создаёт объём из плоской картинки. Он полезен только для контента, который изначально снят панорамой — обычное фото или видео в нём будет выглядеть растянутым по сфере.<br><br>
-              Прямо в VR-просмотре можно переключить проекцию (360°/180°) и раскладку стерео-пары (моно, кадры бок-о-бок, кадры сверху-вниз) — подберите то, при котором картинка перестаёт двоиться и выглядит правильно.
             </div>
           </div>
 
@@ -1593,7 +1575,7 @@
         </p>
         <ul class="tutorial-list">
           <li><b>Поиск и лента:</b> прокрутка (скролл или страницы), сортировка, фильтры GIF и длительности видео, колонки и качество медиа.</li>
-          <li><b>Плеер и экран:</b> повтор видео, громкость, автопролистывание, панорамный VR-просмотр 360°/180° и Safe Screen (на ПК).</li>
+          <li><b>Плеер и экран:</b> повтор видео, громкость, автопролистывание и Safe Screen (на ПК).</li>
           <li><b>Оформление:</b> акцент, фон, шрифты, сетка и скроллбар с <b>живым интерактивным предпросмотром мини-сайта</b> и отдельной кнопкой <b>«Сбросить стили»</b>.</li>
           <li><b>CSS-редактор:</b> прямая настройка CSS-переменных с ползунками, палитрами, фильтром изменённых токенов и экспортом CSS.</li>
           <li><b>Система и отладка:</b> режим для слабых устройств, предзагрузка, упрощение пазлов, язык (RU/EN), синхронизация Turso, API и отдельная кнопка <b>«Сбросить API»</b>.</li>
@@ -1640,7 +1622,7 @@
 
 <p id="error" class="error"></p>
 
-<script type="module" src="static/js/main.js?v=2.7.0"></script>
+<script type="module" src="static/js/main.js?v=2.9.1"></script>
 
 <!-- Мобильная нижняя навигация -->
 <nav class="mobile-bottom-nav" aria-label="Мобильная навигация">

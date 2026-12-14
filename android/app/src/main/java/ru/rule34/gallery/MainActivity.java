@@ -7,6 +7,7 @@ import android.content.ClipData;
 import android.content.Intent;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
+import android.database.Cursor;
 import android.graphics.Color;
 import android.graphics.Insets;
 import android.net.Uri;
@@ -55,6 +56,8 @@ import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.URL;
 import java.util.Locale;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Оболочка приложения: копирует проект во внутреннюю папку, запускает
@@ -65,8 +68,16 @@ public class MainActivity extends Activity {
     private static final String TAG = "Rule34";
     // Меняйте при обновлении файлов проекта: тогда они копируются заново.
     private static final String ASSET_VERSION = "4";
+    // Один постоянный порт: адрес страницы не меняется, значит localStorage
+    // (все настройки) живёт между запусками.
     private static final int FIRST_PORT = 8765;
     private static final int LAST_PORT = 8775;
+
+    // Сервер один на процесс. Activity может создаться заново, пока старый
+    // сервер жив — второй поднимать нельзя, иначе два сервера на разных
+    // портах и два разных localStorage.
+    private static volatile int runningPort;
+    private static volatile boolean serverReady;
 
     private WebView webView;
     private FrameLayout content;
@@ -202,6 +213,8 @@ public class MainActivity extends Activity {
         // не отдаёт в JavaScript, и вызовы молча падают.
         webView.addJavascriptInterface(new UpdateBridge(this), "R34AppUpdate");
         webView.addJavascriptInterface(new FullscreenBridge(this), "R34AppShell");
+        webView.addJavascriptInterface(new ClipboardBridge(this), "R34Clipboard");
+        webView.addJavascriptInterface(new DownloadBridge(this), "R34Download");
 
         webView.setWebViewClient(new WebViewClient() {
             @Override
@@ -280,10 +293,18 @@ public class MainActivity extends Activity {
 
     // Android 9 и ниже пишет в общую папку «Загрузки» только с разрешением.
     private static final int REQUEST_WRITE_STORAGE = 41;
+    private static final int REQUEST_NOTIFICATIONS = 42;
     private String[] pendingDownload;
 
     private void startDownload(String url, String userAgent, String contentDisposition,
                                String mimeType) {
+        // Android 13+: без разрешения не будет уведомления о загрузке.
+        if (Build.VERSION.SDK_INT >= 33
+                && checkSelfPermission("android.permission.POST_NOTIFICATIONS")
+                != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},
+                    REQUEST_NOTIFICATIONS);
+        }
         if (Build.VERSION.SDK_INT < 29
                 && checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)
                 != PackageManager.PERMISSION_GRANTED) {
@@ -305,13 +326,131 @@ public class MainActivity extends Activity {
             request.addRequestHeader("User-Agent", userAgent);
             request.setNotificationVisibility(
                     DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
-            request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name);
+            // Картинки и видео кладём в "Галерею" (Pictures/Movies): их
+            // увидят галереи телефона, а не только файловый менеджер.
+            String dir = Environment.DIRECTORY_DOWNLOADS;
+            String toast = "Скачивание: ";
+            if (mimeType != null && mimeType.startsWith("image/")) {
+                dir = Environment.DIRECTORY_PICTURES;
+                toast = "В галерею: ";
+            } else if (mimeType != null && mimeType.startsWith("video/")) {
+                dir = Environment.DIRECTORY_MOVIES;
+                toast = "В галерею: ";
+            }
+            request.setDestinationInExternalPublicDir(dir, name);
             DownloadManager manager = (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
             manager.enqueue(request);
-            Toast.makeText(this, "Скачивание: " + name, Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, toast + name, Toast.LENGTH_SHORT).show();
         } catch (Exception error) {
             Log.e(TAG, "download failed", error);
             Toast.makeText(this, "Не удалось начать скачивание", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    // ── Скачивание с показом процентов ──────────────────────────────
+    //
+    // Страница просит скачать файл и потом спрашивает, сколько байт уже
+    // получено. Качает по-прежнему DownloadManager: файл попадает в общую
+    // галерею и появляется в уведомлениях, а память приложения не растёт.
+
+    private long startMediaDownload(String url, String name) {
+        if (url == null || name == null || name.isEmpty()) {
+            return -1;
+        }
+        // Android 9 и ниже без разрешения на запись DownloadManager не сможет
+        // положить файл в общую папку — тогда страница скачает обычной ссылкой.
+        if (Build.VERSION.SDK_INT < 29
+                && checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(
+                    new String[]{android.Manifest.permission.WRITE_EXTERNAL_STORAGE},
+                    REQUEST_WRITE_STORAGE);
+            return -1;
+        }
+        if (Build.VERSION.SDK_INT >= 33
+                && checkSelfPermission("android.permission.POST_NOTIFICATIONS")
+                != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},
+                    REQUEST_NOTIFICATIONS);
+        }
+        try {
+            String lower = name.toLowerCase();
+            String dir = Environment.DIRECTORY_DOWNLOADS;
+            if (lower.endsWith(".jpg") || lower.endsWith(".jpeg") || lower.endsWith(".png")
+                    || lower.endsWith(".gif") || lower.endsWith(".webp")) {
+                dir = Environment.DIRECTORY_PICTURES;
+            } else if (lower.endsWith(".mp4") || lower.endsWith(".webm")
+                    || lower.endsWith(".mov")) {
+                dir = Environment.DIRECTORY_MOVIES;
+            }
+            DownloadManager.Request request =
+                    new DownloadManager.Request(Uri.parse(baseUrl + url));
+            request.setNotificationVisibility(
+                    DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+            request.setDestinationInExternalPublicDir(dir, name);
+            DownloadManager manager = (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
+            return manager.enqueue(request);
+        } catch (Exception error) {
+            Log.e(TAG, "media download failed", error);
+            return -1;
+        }
+    }
+
+    /** Состояние загрузки в виде JSON: state, done, total. */
+    private String mediaDownloadStatus(long id) {
+        try {
+            DownloadManager manager = (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
+            Cursor cursor = manager.query(new DownloadManager.Query().setFilterById(id));
+            if (cursor == null) {
+                return "{\"state\":\"missing\",\"done\":0,\"total\":0}";
+            }
+            try {
+                if (!cursor.moveToFirst()) {
+                    return "{\"state\":\"missing\",\"done\":0,\"total\":0}";
+                }
+                int status = cursor.getInt(
+                        cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS));
+                long done = cursor.getLong(
+                        cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR));
+                long total = cursor.getLong(
+                        cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES));
+                String state;
+                if (status == DownloadManager.STATUS_SUCCESSFUL) {
+                    state = "done";
+                } else if (status == DownloadManager.STATUS_FAILED) {
+                    state = "failed";
+                } else if (status == DownloadManager.STATUS_RUNNING) {
+                    state = "running";
+                } else {
+                    state = "pending";
+                }
+                return "{\"state\":\"" + state + "\",\"done\":" + Math.max(0, done)
+                        + ",\"total\":" + Math.max(0, total) + "}";
+            } finally {
+                cursor.close();
+            }
+        } catch (Exception error) {
+            Log.e(TAG, "media download status failed", error);
+            return "{\"state\":\"failed\",\"done\":0,\"total\":0}";
+        }
+    }
+
+    /** Мост window.R34Download: скачивание с процентами для кнопки «Скачать». */
+    public static class DownloadBridge {
+        private final MainActivity activity;
+
+        DownloadBridge(MainActivity activity) {
+            this.activity = activity;
+        }
+
+        @JavascriptInterface
+        public long start(String url, String name) {
+            return activity.startMediaDownload(url, name);
+        }
+
+        @JavascriptInterface
+        public String status(long id) {
+            return activity.mediaDownloadStatus(id);
         }
     }
 
@@ -401,20 +540,29 @@ public class MainActivity extends Activity {
             copyAssets(projectDir);
             ui.post(() -> status.setText("Запуск сервера…"));
 
-            port = freePort();
-            String lang = Locale.getDefault().getLanguage();
+            if (serverReady && runningPort > 0) {
+                // Сервер уже работает в этом процессе: второй не нужен.
+                port = runningPort;
+            } else {
+                port = fixedPort();
+                String lang = Locale.getDefault().getLanguage();
+                askLanguageOnce(projectDir, lang);
 
-            Thread python = new Thread(() -> {
-                try {
-                    Python.getInstance().getModule("android_entry")
-                            .callAttr("start", projectDir.getAbsolutePath(), port, lang);
-                } catch (Throwable error) {
-                    Log.e(TAG, "server stopped", error);
-                    fail("Сервер остановился: " + error.getMessage());
-                }
-            }, "python-server");
-            python.setDaemon(true);
-            python.start();
+                int serverPort = port;
+                String serverLang = lang;
+                Thread python = new Thread(() -> {
+                    try {
+                        Python.getInstance().getModule("android_entry")
+                                .callAttr("start", projectDir.getAbsolutePath(), serverPort, serverLang);
+                    } catch (Throwable error) {
+                        Log.e(TAG, "server stopped", error);
+                        fail("Сервер остановился: " + error.getMessage());
+                    }
+                }, "python-server");
+                python.setDaemon(true);
+                python.start();
+                runningPort = port;
+            }
         } catch (Exception error) {
             Log.e(TAG, "boot failed", error);
             fail("Не удалось подготовить приложение: " + error.getMessage());
@@ -426,6 +574,7 @@ public class MainActivity extends Activity {
             fail("Сервер не ответил за 60 секунд.");
             return;
         }
+        serverReady = true;
         // Открываем корень, а не /login: адрес /login всегда показывает форму
         // входа, поэтому сохранённые ключи не использовались и вход
         // спрашивался при каждом запуске.
@@ -457,16 +606,102 @@ public class MainActivity extends Activity {
         return false;
     }
 
-    private int freePort() throws IOException {
-        for (int port = FIRST_PORT; port <= LAST_PORT; port++) {
-            try (ServerSocket socket = new ServerSocket()) {
-                socket.bind(new InetSocketAddress("127.0.0.1", port));
-                return port;
-            } catch (IOException busy) {
-                Log.w(TAG, "port busy: " + port);
+    /**
+     * Порт 8765 — основной. Другой порт значит другой адрес страницы и
+     * потерю localStorage, поэтому сначала ждём освобождения основного порта.
+     * Если он так и занят, берём следующий из диапазона, чтобы приложение
+     * всё-таки запустилось, и говорим об этом на экране загрузки.
+     */
+    private int fixedPort() throws IOException {
+        long deadline = System.currentTimeMillis() + 8_000;
+        while (true) {
+            if (canBind(FIRST_PORT)) {
+                return FIRST_PORT;
+            }
+            if (System.currentTimeMillis() > deadline) {
+                break;
+            }
+            try {
+                Thread.sleep(250);
+            } catch (InterruptedException error) {
+                break;
             }
         }
-        throw new IOException("нет свободного порта");
+        for (int port = FIRST_PORT + 1; port <= LAST_PORT; port++) {
+            if (canBind(port)) {
+                Log.w(TAG, "port " + FIRST_PORT + " busy, using " + port);
+                final int used = port;
+                ui.post(() -> {
+                    status.setText("Порт " + FIRST_PORT + " занят. Запуск на " + used + ".\n"
+                            + "Если что-то не так — закройте приложение и откройте снова.");
+                    Toast.makeText(this, "Порт " + FIRST_PORT + " занят, запуск на " + used,
+                            Toast.LENGTH_LONG).show();
+                });
+                return port;
+            }
+        }
+        throw new IOException("порты " + FIRST_PORT + "–" + LAST_PORT
+                + " заняты. Закройте другие копии приложения и запустите снова.");
+    }
+
+    private boolean canBind(int port) {
+        try (ServerSocket socket = new ServerSocket()) {
+            socket.bind(new InetSocketAddress("127.0.0.1", port));
+            return true;
+        } catch (IOException busy) {
+            return false;
+        }
+    }
+
+    // ── Выбор языка при первом запуске ───────────────────────────────
+
+    /**
+     * Один раз показывает окно выбора языка: до загрузки страницы сервер
+     * не знает, какой язык ставить. Файл language.json тогда считается
+     * «уже выбрано».
+     */
+    private void askLanguageOnce(File projectDir, String systemLang) {
+        File file = new File(projectDir, "R34/.secrets/language.json");
+        if (file.isFile()) {
+            return;
+        }
+        final CountDownLatch latch = new CountDownLatch(1);
+        ui.post(() -> {
+            AlertDialog.Builder builder = new AlertDialog.Builder(MainActivity.this);
+            builder.setTitle("Выберите язык / Choose language");
+            builder.setCancelable(false);
+            builder.setPositiveButton("Русский", (dialog, which) -> {
+                saveLanguageFile(file, "ru");
+                latch.countDown();
+            });
+            builder.setNegativeButton("English", (dialog, which) -> {
+                saveLanguageFile(file, "en");
+                latch.countDown();
+            });
+            builder.show();
+        });
+        try {
+            latch.await(120, TimeUnit.SECONDS);
+        } catch (InterruptedException error) {
+            Log.w(TAG, "language dialog interrupted");
+        }
+        if (!file.isFile()) {
+            saveLanguageFile(file, "ru".equals(systemLang) ? "ru" : "en");
+        }
+    }
+
+    private void saveLanguageFile(File file, String lang) {
+        try {
+            File parent = file.getParentFile();
+            if (parent != null && !parent.isDirectory() && !parent.mkdirs()) {
+                return;
+            }
+            try (OutputStream out = new FileOutputStream(file)) {
+                out.write(("{\"lang\": \"" + lang + "\"}").getBytes("UTF-8"));
+            }
+        } catch (IOException error) {
+            Log.w(TAG, "cannot save language: " + error.getMessage());
+        }
     }
 
     /**
@@ -791,6 +1026,43 @@ public class MainActivity extends Activity {
                 activity.setImmersiveBars(false);
                 activity.pullContentInsets();
             });
+        }
+
+        @JavascriptInterface
+        public void keepAwake(boolean on) {
+            activity.ui.post(() -> {
+                if (on) {
+                    activity.getWindow().addFlags(
+                            WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                } else {
+                    activity.getWindow().clearFlags(
+                            WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                }
+            });
+        }
+    }
+
+    /** Мост window.R34Clipboard: буфер обмена не всегда доступен в WebView. */
+    public static class ClipboardBridge {
+        private final MainActivity activity;
+
+        ClipboardBridge(MainActivity activity) {
+            this.activity = activity;
+        }
+
+        @JavascriptInterface
+        public boolean copyText(String text) {
+            if (text == null || text.isEmpty()) {
+                return false;
+            }
+            try {
+                android.content.ClipboardManager manager =
+                        (android.content.ClipboardManager) activity.getSystemService(CLIPBOARD_SERVICE);
+                manager.setPrimaryClip(ClipData.newPlainText("Rule34", text));
+                return true;
+            } catch (Exception error) {
+                return false;
+            }
         }
     }
 
