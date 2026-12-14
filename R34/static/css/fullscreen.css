@@ -1397,3 +1397,15 @@ body:not(.can-hover) .vr-seg-btn:not(.active):active {
     .vr-close-btn { width: 44px; }
     .vr-hint { bottom: calc(16px + env(safe-area-inset-bottom, 0px)); font-size: 0.74rem; }
 }
+
+/* APK: полный экран без requestFullscreen. Фон под просмотром должен быть
+   непрозрачным, иначе сквозь него видна галерея и экран похож на модалку. */
+html.r34-native-fullscreen,
+html.r34-native-fullscreen body {
+    background: #000 !important;
+    overflow: hidden !important;
+}
+
+html.r34-native-fullscreen .media-fullscreen-container {
+    background: #000 !important;
+}

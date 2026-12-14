@@ -3,7 +3,9 @@ package ru.rule34.gallery;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.DownloadManager;
+import android.content.ClipData;
 import android.content.Intent;
+import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.Insets;
@@ -78,6 +80,8 @@ public class MainActivity extends Activity {
     private String baseUrl;
     private int updatePercent = -1;
     private File pendingApk;
+    // Пока скрыты системные полосы, отступы не нужны: страница на весь экран.
+    private boolean immersive;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -148,6 +152,10 @@ public class MainActivity extends Activity {
     private void applyInsets(View root) {
         if (Build.VERSION.SDK_INT >= 30) {
             root.setOnApplyWindowInsetsListener((view, insets) -> {
+                if (immersive) {
+                    view.setPadding(0, 0, 0, 0);
+                    return insets;
+                }
                 Insets bars = insets.getInsets(
                         WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
                 view.setPadding(bars.left, bars.top, bars.right, bars.bottom);
@@ -155,6 +163,10 @@ public class MainActivity extends Activity {
             });
         } else {
             root.setOnApplyWindowInsetsListener((view, insets) -> {
+                if (immersive) {
+                    view.setPadding(0, 0, 0, 0);
+                    return insets;
+                }
                 view.setPadding(insets.getSystemWindowInsetLeft(),
                         insets.getSystemWindowInsetTop(),
                         insets.getSystemWindowInsetRight(),
@@ -261,25 +273,64 @@ public class MainActivity extends Activity {
             @Override
             public void onDownloadStart(String url, String userAgent, String contentDisposition,
                                         String mimeType, long contentLength) {
-                try {
-                    String name = URLUtil.guessFileName(url, contentDisposition, mimeType);
-                    DownloadManager.Request request = new DownloadManager.Request(Uri.parse(url));
-                    request.setMimeType(mimeType);
-                    request.addRequestHeader("User-Agent", userAgent);
-                    request.setNotificationVisibility(
-                            DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
-                    request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name);
-                    DownloadManager manager =
-                            (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
-                    manager.enqueue(request);
-                    Toast.makeText(MainActivity.this, "Скачивание: " + name, Toast.LENGTH_SHORT).show();
-                } catch (Exception error) {
-                    Log.e(TAG, "download failed", error);
-                    Toast.makeText(MainActivity.this, "Не удалось начать скачивание",
-                            Toast.LENGTH_SHORT).show();
-                }
+                startDownload(url, userAgent, contentDisposition, mimeType);
             }
         });
+    }
+
+    // Android 9 и ниже пишет в общую папку «Загрузки» только с разрешением.
+    private static final int REQUEST_WRITE_STORAGE = 41;
+    private String[] pendingDownload;
+
+    private void startDownload(String url, String userAgent, String contentDisposition,
+                               String mimeType) {
+        if (Build.VERSION.SDK_INT < 29
+                && checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                != PackageManager.PERMISSION_GRANTED) {
+            pendingDownload = new String[]{url, userAgent, contentDisposition, mimeType};
+            requestPermissions(
+                    new String[]{android.Manifest.permission.WRITE_EXTERNAL_STORAGE},
+                    REQUEST_WRITE_STORAGE);
+            return;
+        }
+        enqueueDownload(url, userAgent, contentDisposition, mimeType);
+    }
+
+    private void enqueueDownload(String url, String userAgent, String contentDisposition,
+                                 String mimeType) {
+        try {
+            String name = URLUtil.guessFileName(url, contentDisposition, mimeType);
+            DownloadManager.Request request = new DownloadManager.Request(Uri.parse(url));
+            request.setMimeType(mimeType);
+            request.addRequestHeader("User-Agent", userAgent);
+            request.setNotificationVisibility(
+                    DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+            request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name);
+            DownloadManager manager = (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
+            manager.enqueue(request);
+            Toast.makeText(this, "Скачивание: " + name, Toast.LENGTH_SHORT).show();
+        } catch (Exception error) {
+            Log.e(TAG, "download failed", error);
+            Toast.makeText(this, "Не удалось начать скачивание", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions,
+                                           int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQUEST_WRITE_STORAGE && pendingDownload != null) {
+            boolean granted = grantResults.length > 0
+                    && grantResults[0] == PackageManager.PERMISSION_GRANTED;
+            String[] job = pendingDownload;
+            pendingDownload = null;
+            if (granted) {
+                enqueueDownload(job[0], job[1], job[2], job[3]);
+            } else {
+                Toast.makeText(this, "Нужно разрешение на запись, чтобы сохранить файл",
+                        Toast.LENGTH_LONG).show();
+            }
+        }
     }
 
     // ── Полноэкранный режим (видео и просмотр медиа) ─────────────────
@@ -318,6 +369,7 @@ public class MainActivity extends Activity {
 
     /** Скрывает или возвращает строку состояния и панель навигации. */
     private void setImmersiveBars(boolean on) {
+        immersive = on;
         if (Build.VERSION.SDK_INT >= 30) {
             WindowInsetsController controller = getWindow().getInsetsController();
             if (controller == null) {
@@ -339,6 +391,7 @@ public class MainActivity extends Activity {
                     | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
                     : 0);
         }
+        pullContentInsets();
     }
 
     private void boot() {
@@ -416,9 +469,24 @@ public class MainActivity extends Activity {
         throw new IOException("нет свободного порта");
     }
 
+    /**
+     * Метка файлов проекта. Привязана к версии APK: после установки новой
+     * версии файлы копируются заново даже без правки ASSET_VERSION.
+     */
+    private String assetMarker() {
+        try {
+            PackageInfo info = getPackageManager().getPackageInfo(getPackageName(), 0);
+            String name = info.versionName == null ? ASSET_VERSION : info.versionName;
+            return ASSET_VERSION + "/" + info.versionCode + "-" + name;
+        } catch (PackageManager.NameNotFoundException error) {
+            return ASSET_VERSION;
+        }
+    }
+
     private void copyAssets(File target) throws IOException {
+        String wanted = assetMarker();
         File marker = new File(target, ".asset-version");
-        if (marker.isFile() && readMarker(marker).equals(ASSET_VERSION)) {
+        if (marker.isFile() && readMarker(marker).equals(wanted)) {
             return;
         }
 
@@ -449,13 +517,13 @@ public class MainActivity extends Activity {
         }
 
         try (OutputStream out = new FileOutputStream(marker)) {
-            out.write(ASSET_VERSION.getBytes("UTF-8"));
+            out.write(wanted.getBytes("UTF-8"));
         }
     }
 
     private String readMarker(File marker) {
         try (InputStream in = new java.io.FileInputStream(marker)) {
-            byte[] buffer = new byte[32];
+            byte[] buffer = new byte[64];
             int read = in.read(buffer);
             return read > 0 ? new String(buffer, 0, read, "UTF-8") : "";
         } catch (IOException error) {
@@ -533,11 +601,18 @@ public class MainActivity extends Activity {
     }
 
     private void sendUpdateStatus(String state, int percent) {
+        sendUpdateStatus(state, percent, null);
+    }
+
+    private void sendUpdateStatus(String state, int percent, String message) {
         JSONObject data = new JSONObject();
         try {
             data.put("state", state);
             if (percent >= 0) {
                 data.put("percent", percent);
+            }
+            if (message != null) {
+                data.put("message", message);
             }
         } catch (Exception ignored) {
             // JSONObject.put не бросает для String и int.
@@ -591,14 +666,44 @@ public class MainActivity extends Activity {
                     }
                 });
                 updatePercent = -1;
+                String problem = checkDownloadedApk(apk);
+                if (problem != null) {
+                    // Битый или более старый файл: установщик откажет, а без
+                    // проверки пользователь видел бы только «не установлено».
+                    sendUpdateStatus("error", -1, problem);
+                    return;
+                }
                 pendingApk = apk;
                 ui.post(this::installPendingApk);
             } catch (Exception error) {
                 Log.e(TAG, "update download failed", error);
                 updatePercent = -1;
-                sendUpdateStatus("error", -1);
+                sendUpdateStatus("error", -1, "Ошибка загрузки: " + error.getMessage());
             }
         }, "update-download").start();
+    }
+
+    /** Проверка скачанного файла. null — всё в порядке. */
+    private String checkDownloadedApk(File apk) {
+        if (!apk.isFile() || apk.length() < 1024 * 1024) {
+            return "Скачался пустой файл. Попробуйте ещё раз.";
+        }
+        PackageInfo info = getPackageManager().getPackageArchiveInfo(apk.getAbsolutePath(), 0);
+        if (info == null) {
+            return "Файл обновления повреждён. Попробуйте ещё раз.";
+        }
+        if (!getPackageName().equals(info.packageName)) {
+            return "Файл принадлежит другому приложению.";
+        }
+        int current = 0;
+        try {
+            current = getPackageManager().getPackageInfo(getPackageName(), 0).versionCode;
+        } catch (PackageManager.NameNotFoundException ignored) {
+        }
+        if (info.versionCode <= current) {
+            return "В релизе нет версии новее установленной.";
+        }
+        return null;
     }
 
     private void installPendingApk() {
@@ -620,7 +725,11 @@ public class MainActivity extends Activity {
             Uri uri = Uri.parse("content://" + UpdateFileProvider.AUTHORITY + "/update.apk");
             Intent intent = new Intent(Intent.ACTION_VIEW);
             intent.setDataAndType(uri, "application/vnd.android.package-archive");
-            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+            // ClipData даёт установщику право читать файл даже на старых
+            // версиях Android, где одного флага мало.
+            intent.setClipData(ClipData.newRawUri("update.apk", uri));
+            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    | Intent.FLAG_ACTIVITY_NEW_TASK);
             pendingApk = null;
             startActivity(intent);
             sendUpdateStatus("installing", -1);

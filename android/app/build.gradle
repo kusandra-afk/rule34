@@ -3,6 +3,16 @@ plugins {
     id 'com.chaquo.python'
 }
 
+// Ключ выпуска лежит вне репозитория: android/keystore.properties. Если файла
+// нет, release-сборка подписывается отладочным ключом, чтобы проект собирался
+// у любого, кто склонировал репозиторий.
+def keystorePropsFile = rootProject.file('keystore.properties')
+def keystoreProps = new Properties()
+if (keystorePropsFile.exists()) {
+    keystorePropsFile.withInputStream { keystoreProps.load(it) }
+}
+def hasReleaseKey = keystorePropsFile.exists()
+
 android {
     namespace 'ru.rule34.gallery'
     compileSdk 35
@@ -11,7 +21,7 @@ android {
         applicationId 'ru.rule34.gallery'
         minSdk 24
         targetSdk 35
-        versionCode 4
+        versionCode 6
         versionName '0.1.0'
 
         // Только 64-битные ABI: Python 3.12 в Chaquopy их и требует.
@@ -20,9 +30,23 @@ android {
         }
     }
 
+    signingConfigs {
+        release {
+            if (hasReleaseKey) {
+                storeFile rootProject.file(keystoreProps['storeFile'])
+                storePassword keystoreProps['storePassword']
+                keyAlias keystoreProps['keyAlias']
+                keyPassword keystoreProps['keyPassword']
+            }
+        }
+    }
+
     buildTypes {
         release {
             minifyEnabled false
+            if (hasReleaseKey) {
+                signingConfig signingConfigs.release
+            }
         }
     }
 

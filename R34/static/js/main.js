@@ -1,5 +1,5 @@
 import { TagSearch } from './components/tagSearch.js?v=2.4.9';
-import { Gallery } from './components/gallery.js?v=2.6.42';
+import { Gallery } from './components/gallery.js?v=2.7.0';
 import { SafeScreen } from './components/safeScreen.js';
 import { ExcludedTagsSync } from './modals/excludedTagsSync.js';
 import { initTutorialModal, checkAndRemoveModalOpenClass } from './modals/tutorialModal.js';

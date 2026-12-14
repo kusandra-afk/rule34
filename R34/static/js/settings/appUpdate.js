@@ -85,7 +85,7 @@ export function initAppUpdate() {
         } else if (state === 'installing') {
             setStatus('Установщик открыт', 'var(--success, #10b981)');
         } else if (state === 'error') {
-            setStatus('Не удалось скачать обновление', 'var(--danger, #ef4444)');
+            setStatus(data.message || 'Не удалось скачать обновление', 'var(--danger, #ef4444)');
         }
     };
 

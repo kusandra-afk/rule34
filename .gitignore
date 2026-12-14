@@ -14,11 +14,19 @@ __pycache__/
 /tmp/
 
 # Android
+# Ключ выпуска и его пароли: только локально, не в репозиторий.
+android/keystore/
+android/keystore.properties
 android/.gradle/
 android/build/
 android/app/build/
 android/local.properties
 android/app/src/main/assets/project/
+
+# Desktop app (Windows exe)
+build/
+dist/
+*.spec
 
 # OS / editor
 .DS_Store

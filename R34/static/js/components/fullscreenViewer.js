@@ -164,6 +164,9 @@ export class FullscreenViewer {
             try {
                 nativeShell.enterFullscreen();
             } catch (e) {}
+            // Фон под просмотром делаем чёрным: иначе сквозь него видна
+            // галерея и полный экран выглядит как обычная модалка.
+            document.documentElement.classList.add('r34-native-fullscreen');
             requestAnimationFrame(() => {
                 fsContainer.style.opacity = '1';
                 if (typeof closeBtn.focus === 'function') {
@@ -1379,6 +1382,7 @@ export class FullscreenViewer {
                 nativeShell.exitFullscreen();
             } catch (e) {}
         }
+        document.documentElement.classList.remove('r34-native-fullscreen');
         this._stopPhotoTimer();
         this._hideFullscreenLoadingSlide();
         this._hideFullscreenEndSlide();
