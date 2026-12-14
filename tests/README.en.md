@@ -9,7 +9,7 @@
 ![Python](https://img.shields.io/badge/Python-3.8%2B-3776AB?style=flat-square&logo=python&logoColor=white)
 ![Deps](https://img.shields.io/badge/dependencies-stdlib%20only-2ea44f?style=flat-square)
 ![Node](https://img.shields.io/badge/node-optional-339933?style=flat-square&logo=node.js&logoColor=white)
-![Checks](https://img.shields.io/badge/checks-47-8b5cf6?style=flat-square)
+![Checks](https://img.shields.io/badge/checks-53-8b5cf6?style=flat-square)
 ![Time](https://img.shields.io/badge/run-~6%20s-f59e0b?style=flat-square)
 
 </div>
@@ -138,7 +138,7 @@ The console shows the first 6 problems per check and collapses the rest into
 
 | Title | Key | What it checks |
 |---|---|---|
-| `PYTHON` | `python` | every `.py` compiles, `server` imports, routes, protected `/api` prefixes, `/api` calls from JS/HTML |
+| `PYTHON` | `python` | every `.py` compiles, `server` imports, routes, protected `/api` prefixes, `/api` calls from JS/HTML, session login |
 | `ASSETS` | `assets` | static links on every page, duplicate `id`s per page, HTML tag pairing, CSS braces, undefined `var(--x)`, `url()`/`@import` |
 | `JS: MODULES` | `js` | relative imports, `node --check` |
 | `TRANSLATIONS` | `i18n` | ru→en pairs, the `EN` dictionary, translations with no matching text in the UI, console strings in both languages |
@@ -200,10 +200,11 @@ A check must never modify user data.
 
 ---
 
-## ⚠️ Careful: GET /
+## 🔐 Session check
 
-**Never request `GET /`.** That route validates the key against rule34 and on
-failure deletes `R34/.secrets/api_credentials.json` — a run would wipe the login.
-Use `/login` for the "page is served" check. The HTTP run disables proxies
+The login check uses an isolated Flask test client: without a cookie, `GET /`
+must show the login form and a protected API must return `401`. It then performs
+a login with a mocked key check and verifies that the session opens the home page.
+No real credentials or network access are used. The HTTP run disables proxies
 (`ProxyHandler({})`), otherwise loopback goes through the system proxy on Windows
-and hangs, and it forbids redirects (`NoRedirect`) so `/login` cannot drag it to `/`.
+and hangs; redirects are disabled (`NoRedirect`).

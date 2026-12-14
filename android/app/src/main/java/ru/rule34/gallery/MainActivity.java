@@ -731,28 +731,50 @@ public class MainActivity extends Activity {
         // стирало бы вход.
         File secrets = new File(target, "R34/.secrets");
         File backup = new File(getFilesDir(), "secrets-backup");
-        boolean savedSecrets = false;
-        if (secrets.isDirectory()) {
+        boolean savedSecrets = backup.exists() && !secrets.exists();
+        if (secrets.exists()) {
             deleteTree(backup);
-            savedSecrets = secrets.renameTo(backup);
+            if (!secrets.renameTo(backup)) {
+                throw new IOException("не удалось сохранить пользовательские данные " + secrets);
+            }
+            savedSecrets = true;
         }
 
-        deleteTree(target);
-        if (!target.mkdirs() && !target.isDirectory()) {
-            throw new IOException("нет папки " + target);
+        try {
+            deleteTree(target);
+            if (!target.mkdirs() && !target.isDirectory()) {
+                throw new IOException("нет папки " + target);
+            }
+            copyAssetDir("project", target);
+        } catch (IOException | RuntimeException error) {
+            if (savedSecrets) {
+                try {
+                    restoreSecrets(target, backup);
+                } catch (IOException restoreError) {
+                    error.addSuppressed(restoreError);
+                }
+            }
+            throw error;
         }
-        copyAssetDir("project", target);
 
         if (savedSecrets) {
-            File restored = new File(target, "R34/.secrets");
-            deleteTree(restored);
-            if (!backup.renameTo(restored)) {
-                Log.w(TAG, "не удалось вернуть R34/.secrets");
-            }
+            restoreSecrets(target, backup);
         }
 
         try (OutputStream out = new FileOutputStream(marker)) {
             out.write(wanted.getBytes("UTF-8"));
+        }
+    }
+
+    private void restoreSecrets(File target, File backup) throws IOException {
+        File restored = new File(target, "R34/.secrets");
+        File parent = restored.getParentFile();
+        if (parent != null && !parent.mkdirs() && !parent.isDirectory()) {
+            throw new IOException("не удалось подготовить папку для пользовательских данных");
+        }
+        deleteTree(restored);
+        if (!backup.renameTo(restored)) {
+            throw new IOException("не удалось восстановить пользовательские данные из " + backup);
         }
     }
 
@@ -795,15 +817,21 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void deleteTree(File file) {
+    private void deleteTree(File file) throws IOException {
+        if (!file.exists()) {
+            return;
+        }
         File[] children = file.listFiles();
         if (children != null) {
             for (File child : children) {
                 deleteTree(child);
             }
+        } else if (file.isDirectory()) {
+            throw new IOException("не удалось прочитать папку " + file);
         }
-        //noinspection ResultOfMethodCallIgnored
-        file.delete();
+        if (!file.delete()) {
+            throw new IOException("не удалось удалить " + file);
+        }
     }
 
     private void fail(String message) {

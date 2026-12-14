@@ -8,14 +8,14 @@
 <meta property="og:title" content="Rule34 Gallery">
 <meta property="og:description" content="Rule34 Gallery web application with search, favorites, games, and offline/online modes.">
 <link rel="stylesheet" href="static/css/base.css?v=3.0.25">
-<link rel="stylesheet" href="static/css/search.css?v=3.0.30">
+<link rel="stylesheet" href="static/css/search.css?v=3.0.31">
 <link rel="stylesheet" href="static/css/gallery.css?v=3.0.44">
 <link rel="stylesheet" href="static/css/fullscreen.css?v=3.1.0">
 <link rel="stylesheet" href="static/css/controls.css?v=3.0.9">
 <link rel="stylesheet" href="static/css/adaptive.css?v=3.0.37">
-<link rel="stylesheet" href="static/css/ui.css?v=3.0.36">
+<link rel="stylesheet" href="static/css/ui.css?v=3.0.37">
 <link rel="stylesheet" href="static/css/downloadButton.css?v=1.0.0">
-<link rel="stylesheet" href="static/css/lobby.css?v=3.2.1">
+<link rel="stylesheet" href="static/css/lobby.css?v=3.2.3">
 <link rel="stylesheet" href="static/css/devpanel.css?v=1.3.4">
 </head>
 <body>
@@ -29,6 +29,10 @@
   <button id="modeProfileBtn" class="app-mode-btn">
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
     Избранное
+  </button>
+  <button id="openGamesBtn" type="button" class="app-mode-btn" title="Игры" aria-label="Игры">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 12h4m-2-2v4"/><path d="M16 11h.01M19 13h.01"/><path d="M7 6h10a4 4 0 0 1 3.9 3.1l1 4.2a2.3 2.3 0 0 1-3.8 2.2l-2.2-1.9H8.1l-2.2 1.9a2.3 2.3 0 0 1-3.8-2.2l1-4.2A4 4 0 0 1 7 6z"/></svg>
+    Игры
   </button>
   <button id="settingsBtn" class="app-mode-btn app-mode-btn--icon" title="Настройки" aria-label="Настройки">
     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.594 3.94c.09-.542.56-.94 1.11-.94h2.593c.55 0 1.02.398 1.11.94l.213 1.281c.063.374.313.686.645.87.074.04.147.083.22.127.324.196.72.257 1.075.124l1.217-.456a1.125 1.125 0 011.37.49l1.296 2.247a1.125 1.125 0 01-.26 1.431l-1.003.827c-.293.24-.438.613-.431.992a6.759 6.759 0 010 .255c-.007.378.138.75.43.99l1.005.828c.424.35.534.954.26 1.43l-1.298 2.247a1.125 1.125 0 01-1.369.491l-1.217-.456c-.355-.133-.75-.072-1.076.124a6.57 6.57 0 01-.22.128c-.331.183-.581.495-.644.869l-.213 1.28c-.09.543-.56.941-1.11.941h-2.594c-.55 0-1.02-.398-1.11-.94l-.213-1.281c-.062-.374-.312-.686-.644-.87a6.52 6.52 0 01-.22-.127c-.325-.196-.72-.257-1.076-.124l-1.217.456a1.125 1.125 0 01-1.369-.49l-1.297-2.247a1.125 1.125 0 01.26-1.431l1.004-.827c.292-.24.437-.613.43-.992a6.932 6.932 0 010-.255c.007-.378-.138-.75-.43-.99l-1.004-.828a1.125 1.125 0 01-.26-1.43l1.297-2.247a1.125 1.125 0 011.37-.491l1.216.456c.356.133.751.072 1.076-.124.072-.044.146-.087.22-.128.332-.183.582-.495.644-.869l.214-1.281z"/><path d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
@@ -187,7 +191,7 @@
 
           <!-- Совместить случайный поиск с лайками -->
           <div id="settingsCombineRandomLikesGroup" class="settings-option settings-option-row settings-option--divided">
-            <label class="settings-label" title="Применять порог лайков (минимальный score) при случайном поиске">Совместить случайный поиск с лайками</label>
+            <label class="settings-label" for="settingsCombineRandomLikesCheckbox" title="Применять порог лайков (минимальный score) при случайном поиске">Совместить случайный поиск с лайками</label>
             <label class="r34-toggle-switch">
               <input type="checkbox" id="settingsCombineRandomLikesCheckbox">
               <span class="r34-slider"></span>
@@ -198,7 +202,7 @@
           <div class="settings-option settings-option--divided">
             <div class="settings-row">
               <div class="settings-label-group">
-                <label class="settings-label" title="Показывать только анимации в формате GIF">Только GIF</label>
+                <label class="settings-label" for="settingsOnlyGifsCheckbox" title="Показывать только анимации в формате GIF">Только GIF</label>
                 <button class="info-btn" data-info="only-gifs" title="Инструкция">!</button>
               </div>
               <label class="r34-toggle-switch">
@@ -217,7 +221,7 @@
           <div class="settings-option settings-option--divided">
             <div class="settings-row">
               <div class="settings-label-group">
-                <label class="settings-label settings-label-sub">Фильтр мин. длительности видео</label>
+                <label class="settings-label settings-label-sub" for="settingsMinDurationEnabledCheckbox">Фильтр мин. длительности видео</label>
                 <button class="info-btn" data-info="duration" title="Инструкция">!</button>
               </div>
               <label class="r34-toggle-switch">
@@ -274,7 +278,7 @@
 
           <!-- Защита от длинных изображений -->
           <div class="settings-option settings-option-row">
-            <label class="settings-label" title="Сворачивать слишком длинные изображения (манга) и добавлять кнопку развернуть">Защита от длинных изображений</label>
+            <label class="settings-label" for="settingsLongImageCheckbox" title="Сворачивать слишком длинные изображения (манга) и добавлять кнопку развернуть">Защита от длинных изображений</label>
             <label class="r34-toggle-switch">
               <input type="checkbox" id="settingsLongImageCheckbox" checked>
               <span class="r34-slider"></span>
@@ -312,7 +316,7 @@
           <div class="settings-option settings-option--divided-top">
             <div class="settings-row">
               <div class="settings-label-group">
-                <label class="settings-label" title="Загружать оригинальное качество для фото, GIF и видео вместо оптимизированных превью">Оригинальное качество</label>
+                <label class="settings-label" for="settingsHdCheckbox" title="Загружать оригинальное качество для фото, GIF и видео вместо оптимизированных превью">Оригинальное качество</label>
                 <button class="info-btn" data-info="original-quality" title="Инструкция">!</button>
               </div>
               <label class="r34-toggle-switch">
@@ -333,7 +337,7 @@
           <div class="settings-option settings-option--divided-top">
             <div class="settings-row">
               <div class="settings-label-group">
-                <label class="settings-label" title="Подгружать только легкое превью для экономии трафика">Экономия трафика (только превью)</label>
+                <label class="settings-label" for="settingsSaveDataCheckbox" title="Подгружать только легкое превью для экономии трафика">Экономия трафика (только превью)</label>
                 <button class="info-btn" data-info="save-data" title="Инструкция">!</button>
               </div>
               <label class="r34-toggle-switch">
@@ -1559,7 +1563,7 @@
           <h3>Навигация и работа на телефоне</h3>
         </div>
         <ul class="tutorial-list">
-          <li>Переключение между разделами <b>«Галерея»</b>, <b>«Избранное»</b> и <b>«Настройки»</b> на ПК находится сверху, а при прокрутке шапка сворачивается в компактную плавающую полосу с быстрыми кнопками.</li>
+          <li>Основные действия <b>«Галерея»</b>, <b>«Избранное»</b>, <b>«Игры»</b> и <b>«Настройки»</b> доступны сверху на ПК, а при прокрутке шапка сворачивается в компактную плавающую полосу с быстрыми кнопками.</li>
           <li>На смартфонах и в узком окне основные кнопки всегда доступны в <b>нижней панели управления</b> для удобной работы одной рукой (в том числе в альбомном режиме).</li>
         </ul>
       </div>
@@ -1622,7 +1626,7 @@
 
 <p id="error" class="error"></p>
 
-<script type="module" src="static/js/main.js?v=2.9.1"></script>
+<script type="module" src="static/js/main.js?v=2.9.2"></script>
 
 <!-- Мобильная нижняя навигация -->
 <nav class="mobile-bottom-nav" aria-label="Мобильная навигация">
@@ -1633,6 +1637,10 @@
   <button class="mobile-nav-item" id="mobileNavFavorites" title="Избранное" aria-label="Избранное">
     <svg viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
     <span>Избранное</span>
+  </button>
+  <button class="mobile-nav-item" id="mobileNavGames" title="Игры" aria-label="Игры">
+    <svg viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 12h4m-2-2v4"/><path d="M16 11h.01M19 13h.01"/><path d="M7 6h10a4 4 0 0 1 3.9 3.1l1 4.2a2.3 2.3 0 0 1-3.8 2.2l-2.2-1.9H8.1l-2.2 1.9a2.3 2.3 0 0 1-3.8-2.2l1-4.2A4 4 0 0 1 7 6z"/></svg>
+    <span>Игры</span>
   </button>
   <button class="mobile-nav-item" id="mobileNavSettings" title="Настройки" aria-label="Настройки">
     <svg viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M9.594 3.94c.09-.542.56-.94 1.11-.94h2.593c.55 0 1.02.398 1.11.94l.213 1.281c.063.374.313.686.645.87.074.04.147.083.22.127.324.196.72.257 1.075.124l1.217-.456a1.125 1.125 0 011.37.49l1.296 2.247a1.125 1.125 0 01-.26 1.431l-1.003.827c-.293.24-.438.613-.431.992a6.759 6.759 0 010 .255c-.007.378.138.75.43.99l1.005.828c.424.35.534.954.26 1.43l-1.298 2.247a1.125 1.125 0 01-1.369.491l-1.217-.456c-.355-.133-.75-.072-1.076.124a6.57 6.57 0 01-.22.128c-.331.183-.581.495-.644.869l-.213 1.28c-.09.543-.56.941-1.11.941h-2.594c-.55 0-1.02-.398-1.11-.94l-.213-1.281c-.062-.374-.312-.686-.644-.87a6.52 6.52 0 01-.22-.127c-.325-.196-.72-.257-1.076-.124l-1.217.456a1.125 1.125 0 01-1.369-.49l-1.297-2.247a1.125 1.125 0 01.26-1.431l1.004-.827c.292-.24.437-.613.43-.992a6.932 6.932 0 010-.255c.007-.378-.138-.75-.43-.99l-1.004-.828a1.125 1.125 0 01-.26-1.43l1.297-2.247a1.125 1.125 0 011.37-.491l1.216.456c.356.133.751.072 1.076-.124.072-.044.146-.087.22-.128.332-.183.582-.495.644-.869l.214-1.281z"/><path d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>

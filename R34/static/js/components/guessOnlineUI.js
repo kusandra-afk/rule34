@@ -62,7 +62,7 @@ export class GuessOnlineUI {
         GuessOnlineUI.closeModal();
         const modal = document.createElement('div');
         modal.id = 'guess-online-modal';
-        modal.className = 'game-overlay open';
+        modal.className = 'game-overlay guess-mobile-shell open';
 
         const card = document.createElement('div');
         card.className = 'game-card guess-shell';
@@ -343,8 +343,9 @@ export class GuessOnlineUI {
                 ${GuessOnlineUI._slotHtml(hid, 'right', true)}
             </div>
             <div class="guess-prompt">
-                У <b>${escapeHtml(prettifyTag(hid.tag))}</b> постов больше или меньше, чем
-                <span class="guess-prompt-num">${cur.count.toLocaleString(localeTag())}</span>?
+                <span class="guess-prompt-subject">У <b>${escapeHtml(prettifyTag(hid.tag))}</b></span>
+                <span class="guess-prompt-question">больше или меньше постов, чем</span>
+                <span class="guess-prompt-answer"><span class="guess-prompt-num">${cur.count.toLocaleString(localeTag())}</span>?</span>
             </div>
             <div class="guess-actions">
                 <button class="guess-btn guess-btn-more" id="gzMoreBtn">

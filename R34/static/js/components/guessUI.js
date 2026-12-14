@@ -1,7 +1,7 @@
 /**
  * UI для игры "Больше / Меньше"
  */
-import { GuessGame, prettifyTag, postImageUrl, MAX_ARTS_PER_ENTRY } from './guessGame.js';
+import { GuessGame, prettifyTag, postImageUrl, normalizeTag, MAX_ARTS_PER_ENTRY } from './guessGame.js';
 import { icon } from '../icons.js';
 import { localeTag } from '../i18n/i18n.js';
 
@@ -51,13 +51,21 @@ function fmt(n) {
  * ("re:zero"), а не полное японское название на всю строку.
  */
 // Служебные copyright-теги: франшизу они не называют.
-const JUNK_COPYRIGHT = /^(original(_character)?|crossover|real_life|no_copyright|unknown|misc|other)$/i;
+const JUNK_COPYRIGHT = new Set([
+    'original', 'original character', 'crossover', 'real life',
+    'no copyright', 'unknown', 'misc', 'other', 'character', 'characters',
+    'unknown character', 'generic character', 'unnamed character',
+    'unidentified character', 'character placeholder', 'character tag',
+]);
 
 function fallbackFranchise(entry) {
-    const tags = (entry && entry.copyrightTags || []).filter(t => t && !JUNK_COPYRIGHT.test(t));
+    const tags = (entry && entry.copyrightTags || [])
+        .filter(t => typeof t === 'string' && t.trim())
+        .map(t => ({ tag: t.trim(), normalized: normalizeTag(t) }))
+        .filter(item => item.normalized && !JUNK_COPYRIGHT.has(item.normalized));
     if (tags.length) {
-        const shortest = tags.slice().sort((a, b) => a.length - b.length)[0];
-        return prettifyTag(shortest);
+        const shortest = tags.slice().sort((a, b) => a.normalized.length - b.normalized.length)[0];
+        return prettifyTag(shortest.tag);
     }
     // Раньше здесь была догадка по скобкам в имени персонажа
     // ("makima_(chainsaw_man)" → "Chainsaw Man"). Убрана намеренно: в скобках
@@ -79,7 +87,7 @@ export class GuessUI {
 
         const modal = document.createElement('div');
         modal.id = 'guess-mode-modal';
-        modal.className = 'game-overlay open';
+        modal.className = 'game-overlay guess-mobile-shell guess-mode-overlay open';
 
         modal.innerHTML = `
             <div class="game-header">
@@ -169,7 +177,7 @@ export class GuessUI {
 
         const modal = document.createElement('div');
         modal.id = 'guess-game-modal';
-        modal.className = 'game-overlay open';
+        modal.className = 'game-overlay guess-mobile-shell guess-round-overlay open';
 
         const card = document.createElement('div');
         card.className = 'game-card guess-shell';
@@ -254,6 +262,7 @@ export class GuessUI {
     static _slotHtml(entry, side, hiddenCount) {
         const total = entry.posts.length || 1;
         const img = postImageUrl(entry.posts[entry.artIndex] || entry.posts[0]);
+        const franchise = fallbackFranchise(entry);
         // Стрелки и счётчик рисуются ВСЕГДА и просто скрыты классом, пока арт
         // один. Раньше они существовали только если к моменту отрисовки артов
         // уже набралось больше одного — а если догрузка запаздывала или не
@@ -286,8 +295,8 @@ export class GuessUI {
                 </div>
                 <div class="guess-name">${escapeHtml(prettifyTag(entry.tag))}</div>
                 <div class="guess-type" id="guessType-${side}">${
-                    fallbackFranchise(entry)
-                        ? `<span class="guess-type-chip guess-type-unverified" title="Из тегов поста, ещё не подтверждено справочником"><span>${escapeHtml(fallbackFranchise(entry))}</span></span>`
+                    franchise
+                        ? `<span class="guess-type-chip guess-type-unverified" title="Из тегов поста, ещё не подтверждено справочником"><span>${escapeHtml(franchise)}</span></span>`
                         : ''
                 }</div>
                 ${countBlock}
@@ -314,8 +323,9 @@ export class GuessUI {
                 ${GuessUI._slotHtml(hid, 'right', true)}
             </div>
             <div class="guess-prompt">
-                У <b>${escapeHtml(prettifyTag(hid.tag))}</b> постов больше или меньше, чем
-                <span class="guess-prompt-num">${fmt(cur.count)}</span>?
+                <span class="guess-prompt-subject">У <b>${escapeHtml(prettifyTag(hid.tag))}</b></span>
+                <span class="guess-prompt-question">больше или меньше постов, чем</span>
+                <span class="guess-prompt-answer"><span class="guess-prompt-num">${fmt(cur.count)}</span>?</span>
             </div>
             <div class="guess-actions">
                 <button class="guess-btn guess-btn-more" id="guessMoreBtn">
@@ -506,7 +516,10 @@ export class GuessUI {
         if (!el) return;
         const meta = res && TYPE_META[res.type];
         if (!meta) return;
-        const label = res.title || fallbackFranchise(entry) || meta.label;
+        const title = typeof res.title === 'string' && !JUNK_COPYRIGHT.has(normalizeTag(res.title))
+            ? prettifyTag(res.title)
+            : '';
+        const label = title || fallbackFranchise(entry) || meta.label;
         el.innerHTML = `<span class="guess-type-chip guess-type-typed">${typeIcon(meta.icon)}<span>${escapeHtml(label)}</span></span>`;
     }
 

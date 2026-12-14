@@ -1,4 +1,4 @@
-import { TagSearch } from './components/tagSearch.js?v=2.4.9';
+import { TagSearch } from './components/tagSearch.js?v=2.4.10';
 import { Gallery } from './components/gallery.js?v=2.8.0';
 import { SafeScreen } from './components/safeScreen.js';
 import { ExcludedTagsSync } from './modals/excludedTagsSync.js';
@@ -192,6 +192,7 @@ document.addEventListener('DOMContentLoaded', () => {
             [
                 { id: 'modeGalleryBtn', label: 'Галерея' },
                 { id: 'modeProfileBtn', label: 'Избранное' },
+                { id: 'openGamesBtn', label: 'Игры' },
                 { id: 'settingsBtn', label: 'Настройки' }
             ].forEach(({ id, label }) => {
                 const source = document.getElementById(id);
@@ -742,9 +743,11 @@ document.addEventListener('DOMContentLoaded', () => {
     // 21. Мобильная нижняя навигация — синхронизация с табами режимов
     const mobileNavGallery = document.getElementById('mobileNavGallery');
     const mobileNavFavorites = document.getElementById('mobileNavFavorites');
+    const mobileNavGames = document.getElementById('mobileNavGames');
     const mobileNavSettings = document.getElementById('mobileNavSettings');
     const modeGalleryBtn = document.getElementById('modeGalleryBtn');
     const modeProfileBtn = document.getElementById('modeProfileBtn');
+    const openGamesBtn = document.getElementById('openGamesBtn');
     const settingsBtn = document.getElementById('settingsBtn');
 
     const mobileNavItems = [mobileNavGallery, mobileNavFavorites, mobileNavSettings].filter(Boolean);
@@ -785,6 +788,14 @@ document.addEventListener('DOMContentLoaded', () => {
     if (mobileNavSettings && settingsBtn) {
       mobileNavSettings.addEventListener('click', () => clickTab(settingsBtn));
     }
+
+    const openGames = (event) => {
+      event.stopPropagation();
+      openGameChoiceModal(startPuzzleGame);
+    };
+    [openGamesBtn, mobileNavGames].filter(Boolean).forEach(btn => {
+      btn.addEventListener('click', openGames);
+    });
 
     // Переключили режим не с нижней панели (свёрнутая шапка, хоткей,
     // профиль) — подсветка и капсула всё равно должны переехать.

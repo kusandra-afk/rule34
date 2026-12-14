@@ -1024,6 +1024,66 @@
     "title": "NARUTO: Ultimate Ninja STORM",
     "type": "game"
   },
+  "v2:character:jolyne kujo|copyright:jojo 039 s bizarre adventure|stone ocean": {
+    "source": "none",
+    "title": null,
+    "type": "unknown"
+  },
+  "v2:character:princess zelda|copyright:nintendo|ocarina of time|the legend of zelda|the legend of zelda ocarina of time remake": {
+    "source": "none",
+    "title": null,
+    "type": "unknown"
+  },
+  "v2:franchise:bocchi the rock|patreon": {
+    "source": "kitsu",
+    "title": "Bocchi the Rock!",
+    "type": "anime"
+  },
+  "v2:franchise:boruto naruto next generations|naruto|naruto classic|naruto series|naruto shippuden|naruto the last": {
+    "source": "wikidata",
+    "title": "Boruto",
+    "type": "manga"
+  },
+  "v2:franchise:christmas|demon slayer|kimetsu no yaiba|merry christmas|new year|patreon": {
+    "source": "wikidata",
+    "title": "Demon Slayer",
+    "type": "game"
+  },
+  "v2:franchise:high school dxd|patreon": {
+    "source": "wikidata",
+    "title": "High School DxD",
+    "type": "game"
+  },
+  "v2:franchise:jujutsu kaisen|jujutsu kaisen 0": {
+    "source": "wikidata",
+    "title": "Jujutsu Kaisen",
+    "type": "manga"
+  },
+  "v2:franchise:kono subarashii sekai ni shukufuku wo": {
+    "source": "wikidata",
+    "title": "KonoSuba",
+    "type": "franchise"
+  },
+  "v2:franchise:marvel|marvel rivals": {
+    "source": "steam",
+    "title": "Marvel Rivals",
+    "type": "game"
+  },
+  "v2:franchise:my little pony": {
+    "source": "vndb",
+    "title": "My Little Pony: Super Ethical Shipping Climax!",
+    "type": "visual_novel"
+  },
+  "v2:franchise:patreon|spy x family": {
+    "source": "wikidata",
+    "title": "Spy × Family",
+    "type": "manga"
+  },
+  "v2:franchise:splatoon|splatoon 2": {
+    "source": "wikidata",
+    "title": "Splatoon",
+    "type": "game"
+  },
   "vegeta": {
     "source": "steam",
     "title": "DRAGON BALL: Sparking! ZERO",

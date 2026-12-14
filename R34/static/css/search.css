@@ -485,15 +485,32 @@ body:not(.can-hover) .search-container.is-floating #activeTags::-webkit-scrollba
   letter-spacing: 0.12em;
   color: rgba(255, 255, 255, 0.45);
   user-select: none;
-  transition: color var(--dur);
-  cursor: pointer;
+  min-width: 0;
 }
 
-body.can-hover .tags-group-label:hover, body:not(.can-hover) .tags-group-label:active {
+.tags-group-collapse-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: left;
+  text-transform: inherit;
+  cursor: pointer;
+  transition: color var(--dur);
+}
+
+body.can-hover .tags-group-collapse-btn:hover,
+body:not(.can-hover) .tags-group-collapse-btn:active {
   color: rgba(255, 255, 255, 0.75);
 }
 
-.tags-group-label:focus-visible {
+.tags-group-collapse-btn:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 4px;
   border-radius: 6px;

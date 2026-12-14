@@ -6,7 +6,7 @@
  */
 
 import { EXTRA } from './en-recovered.js?v=1.0.4';
-import { UI } from './en-ui.js?v=1.0.4';
+import { UI } from './en-ui.js?v=1.0.5';
 import { DYNAMIC } from './en-dynamic.js?v=1.0.4';
 
 const PART1 = [

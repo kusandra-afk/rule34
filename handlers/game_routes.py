@@ -10,7 +10,15 @@ from handlers.core_utils import (
 
 game_bp = Blueprint('game_bp', __name__)
 
-_cache = load_character_franchise_cache()
+_cache = {
+    key: value
+    for key, value in load_character_franchise_cache().items()
+    if not (
+        key.startswith('v2:franchise:')
+        and isinstance(value, dict)
+        and value.get('type') in ('unknown', 'original')
+    )
+}
 _cache_lock = threading.RLock()
 
 # Троттлинг внешних вызовов — РАЗДЕЛЬНЫЙ по сервисам. Раньше здесь был один общий
@@ -54,9 +62,14 @@ MAX_WIKIDATA_TAGS = 2
 # классифицировать персонажей, которые появятся в следующих раундах, пока игрок
 # смотрит на текущий. К моменту показа ответ уже лежит в кэше и отдаётся мгновенно.
 _prefetch_pool = ThreadPoolExecutor(max_workers=3)
-_inflight = set()
+_inflight = {}
 _inflight_lock = threading.Lock()
+_classification_context = threading.local()
 MAX_PREFETCH_ITEMS = 24
+CLASSIFICATION_REQUEST_TIMEOUT = 4
+CLASSIFICATION_RETRIES = 1
+CLASSIFICATION_RETRY_BACKOFF = 0.5
+CLASSIFICATION_BUDGET_SECONDS = 8
 
 ANILIST_URL = 'https://graphql.anilist.co'
 WIKIDATA_API = 'https://www.wikidata.org/w/api.php'
@@ -142,16 +155,29 @@ def _throttle(service):
         state['last'] = time.time()
 
 
-def _request_with_retry(method, url, label, service, retries=2, backoff=1.5, **kwargs):
-    """GET/POST с логом статуса и коротким ретраем на 429/5xx — публичные API
-    AniList и Wikidata периодически отвечают отказом под нагрузкой, а молчаливый
-    return None на первый же не-200 ответ (как было раньше) неотличим по логам
-    от "такого персонажа правда нигде нет". `service` выбирает, чьим лимитом
-    троттлить запрос — у AniList и Wikidata они очень разные."""
+def _request_with_retry(method, url, label, service,
+                        retries=CLASSIFICATION_RETRIES,
+                        backoff=CLASSIFICATION_RETRY_BACKOFF, **kwargs):
+    """GET/POST с логом статуса и коротким ретраем — публичные API AniList и
+    Wikidata периодически отвечают отказом под нагрузкой, а молчаливый return
+    None на первый же не-200 ответ неотличим от «ничего не нашлось».
+    `service` выбирает независимый лимит. Классификация необязательна для раунда,
+    поэтому повторы ограничены общим бюджетом ожидания."""
+    deadline = getattr(_classification_context, 'deadline', None)
     for attempt in range(retries + 1):
+        if deadline is not None and time.monotonic() >= deadline:
+            print(f'[game_routes] classification budget exhausted before {label}')
+            break
         _throttle(service)
+        timeout = CLASSIFICATION_REQUEST_TIMEOUT
+        if deadline is not None:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                print(f'[game_routes] classification budget exhausted before {label}')
+                break
+            timeout = min(timeout, remaining)
         try:
-            resp = requests.request(method, url, timeout=8, **kwargs)
+            resp = requests.request(method, url, timeout=timeout, **kwargs)
         except Exception as e:
             print(f'[game_routes] {label} network error (attempt {attempt + 1}):', e)
             resp = None
@@ -160,7 +186,10 @@ def _request_with_retry(method, url, label, service, retries=2, backoff=1.5, **k
         if resp is not None:
             print(f'[game_routes] {label} returned HTTP {resp.status_code} (attempt {attempt + 1})')
         if attempt < retries:
-            time.sleep(backoff * (attempt + 1))
+            delay = backoff * (attempt + 1)
+            if deadline is not None and time.monotonic() + delay >= deadline:
+                break
+            time.sleep(delay)
     return None
 
 
@@ -426,7 +455,7 @@ def _vndb_classify(name, errors=None):
     return None
 
 
-ORIGINAL_TAGS = {'original', 'original_character'}
+ORIGINAL_TAGS = {'original', 'original character'}
 
 
 def _classify(character_tag, copyright_tags):
@@ -442,12 +471,10 @@ def _classify(character_tag, copyright_tags):
 
     copyright_norms = [_normalize(t.replace('_', ' ')) for t in (copyright_tags or []) if t]
 
-    # Отметки о НЕДОСТУПНОСТИ внешних сервисов — это НЕ то же самое, что "ничего
-    # не нашлось". Если Wikidata не ответила (её rate-limit 429, сеть, 5xx), то
-    # любой ответ с шагов 2-3 получен по запасному пути через AniList, а он для
-    # игровых франшиз подсовывает мангу/аниме-адаптацию вместо самой игры. Такой
-    # ответ помечается 'degraded' и НЕ кэшируется навсегда (см. _classify_and_cache),
-    # иначе минута лимитов у Wikidata портит запись о персонаже насовсем.
+    # Недоступность источника отличается от отсутствия совпадения. Точные
+    # совпадения профильных каталогов ниже надёжны даже при сбое Wikidata;
+    # ответы AniList при таком сбое помечаются временными, поскольку он может
+    # подменить игру её аниме/манга-адаптацией.
     errors = []
 
     # 1) Wikidata по франшизе — идёт ПЕРВЫМ. AniList знает только про аниме/мангу,
@@ -461,7 +488,7 @@ def _classify(character_tag, copyright_tags):
             return result
 
     def _fallback(result):
-        if errors:
+        if errors and result.get('source', '').startswith('anilist'):
             result['degraded'] = True
         return result
 
@@ -536,8 +563,31 @@ def _classify(character_tag, copyright_tags):
     return _fallback({'type': 'unknown', 'title': None, 'source': 'none'})
 
 
+def _normalized_copyright_tags(copyright_tags):
+    return sorted({
+        normalized
+        for tag in (copyright_tags or [])
+        if isinstance(tag, str)
+        for normalized in [_normalize(tag.replace('_', ' '))]
+        if normalized and normalized not in ORIGINAL_TAGS
+    })
+
+
 def _cache_key_for(character_tag, copyright_tags):
-    return character_tag or ('copyright:' + '|'.join(sorted(copyright_tags)))
+    franchise_tags = _normalized_copyright_tags(copyright_tags)
+    if franchise_tags:
+        return 'v2:franchise:' + '|'.join(franchise_tags)
+    character = _normalize(_strip_paren_suffix(character_tag))
+    return 'v2:character:' + (character or str(character_tag or '').strip().lower())
+
+
+def _character_cache_key_for(character_tag, copyright_tags):
+    character = _normalize(_strip_paren_suffix(character_tag))
+    character = character or str(character_tag or '').strip().lower()
+    franchise_tags = _normalized_copyright_tags(copyright_tags)
+    if franchise_tags:
+        return 'v2:character:' + character + '|copyright:' + '|'.join(franchise_tags)
+    return 'v2:character:' + character
 
 
 def _read_request_entry(data):
@@ -569,17 +619,21 @@ def _schedule_cache_save():
 
 
 def _classify_and_cache(cache_key, character_tag, copyright_tags):
+    character_cache_key = _character_cache_key_for(character_tag, copyright_tags)
     try:
-        result = _classify(character_tag, copyright_tags)
-        # 'degraded' означает, что Wikidata была недоступна и ответ пришёл с
-        # запасного пути — почти наверняка не тот медиа-тип. Такое НЕ кэшируем:
-        # запись живёт вечно, а лимит у Wikidata — минуты. В следующий раз
-        # посчитаем заново и получим правильный ответ.
+        result = _classify_with_budget(character_tag, copyright_tags)
+        # Ответы AniList после ошибки другого источника остаются временными;
+        # точные совпадения профильных каталогов можно безопасно кэшировать.
         if result.get('degraded'):
             print('[game_routes] degraded classification for', cache_key, '— not caching')
             return result
+        result_cache_key = (
+            character_cache_key
+            if result.get('type') in ('unknown', 'original')
+            else cache_key
+        )
         with _cache_lock:
-            _cache[cache_key] = result
+            _cache[result_cache_key] = result
             _schedule_cache_save()
         return result
     except Exception as e:
@@ -588,7 +642,41 @@ def _classify_and_cache(cache_key, character_tag, copyright_tags):
                 'failed': True, 'error': str(e)}
     finally:
         with _inflight_lock:
-            _inflight.discard(cache_key)
+            _inflight.pop(character_cache_key, None)
+
+
+def _classify_with_budget(character_tag, copyright_tags):
+    previous_deadline = getattr(_classification_context, 'deadline', None)
+    _classification_context.deadline = time.monotonic() + CLASSIFICATION_BUDGET_SECONDS
+    try:
+        return _classify(character_tag, copyright_tags)
+    finally:
+        if previous_deadline is None:
+            del _classification_context.deadline
+        else:
+            _classification_context.deadline = previous_deadline
+
+
+def _submit_classification(cache_key, character_tag, copyright_tags):
+    character_cache_key = _character_cache_key_for(character_tag, copyright_tags)
+    with _cache_lock:
+        cached = _cache.get(cache_key)
+        if cached is not None and cache_key != character_cache_key \
+                and cached.get('type') in ('unknown', 'original'):
+            cached = None
+        if cached is None:
+            cached = _cache.get(character_cache_key)
+        if cached is not None:
+            return None, False, dict(cached)
+        with _inflight_lock:
+            future = _inflight.get(character_cache_key)
+            if future is not None:
+                return future, False, None
+            future = _prefetch_pool.submit(
+                _classify_and_cache, cache_key, character_tag, copyright_tags
+            )
+            _inflight[character_cache_key] = future
+            return future, True, None
 
 
 @game_bp.route('/api/game/classify', methods=['POST', 'OPTIONS'])
@@ -604,19 +692,11 @@ def api_game_classify():
 
         cache_key = _cache_key_for(character_tag, copyright_tags)
 
-        with _cache_lock:
-            cached = _cache.get(cache_key)
-        if cached is not None:
-            result = dict(cached)
-            result['cached'] = True
-            return jsonify({'ok': True, 'result': result})
-
-        with _inflight_lock:
-            _inflight.add(cache_key)
-        result = _classify_and_cache(cache_key, character_tag, copyright_tags)
+        future, _, cached = _submit_classification(cache_key, character_tag, copyright_tags)
+        result = cached if cached is not None else future.result()
 
         out = dict(result)
-        out['cached'] = False
+        out['cached'] = cached is not None
         return jsonify({'ok': True, 'result': out})
     except Exception as e:
         return jsonify({'ok': False, 'error': str(e)}), 500
@@ -646,16 +726,11 @@ def api_game_prefetch():
                 continue
             cache_key = _cache_key_for(character_tag, copyright_tags)
 
-            with _cache_lock:
-                if cache_key in _cache:
-                    continue
-            with _inflight_lock:
-                if cache_key in _inflight:
-                    continue
-                _inflight.add(cache_key)
-
-            _prefetch_pool.submit(_classify_and_cache, cache_key, character_tag, copyright_tags)
-            queued += 1
+            _, submitted, cached = _submit_classification(cache_key, character_tag, copyright_tags)
+            if cached is not None:
+                continue
+            if submitted:
+                queued += 1
 
         return jsonify({'ok': True, 'queued': queued})
     except Exception as e:

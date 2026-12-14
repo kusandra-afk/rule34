@@ -21,8 +21,8 @@
 определяются по `if __name__ == '__main__'` и лаунчерам. Новый файл или
 папка попадают в проверки без правки теста.
 
-ВНИМАНИЕ: не запрашивайте GET /. Маршрут проверяет ключ на rule34 и при
-неудаче удаляет R34/.secrets/api_credentials.json — прогон стёр бы вход.
+GET / без сессионной cookie должен показывать форму входа и не проверять
+сохранённые ключи. Этот сценарий проверяется изолированным Flask test client.
 """
 
 import argparse
@@ -34,6 +34,7 @@ import re
 import socket
 import subprocess
 import sys
+import threading
 import tempfile
 import time
 import traceback
@@ -42,6 +43,7 @@ import urllib.request
 from collections import Counter
 from contextlib import redirect_stdout
 from pathlib import Path
+from unittest.mock import patch
 
 # __pycache__ не создаём: тесты не должны оставлять мусор в проекте.
 sys.dont_write_bytecode = True
@@ -192,6 +194,8 @@ TRANSLATIONS = [
     ('CSS со страницы с Content-Type', 'CSS from the page has a Content-Type'),
     ('JS со страницы отдаётся как модуль', 'JS from the page is served as a module'),
     ('API без входа → 401', 'API without login → 401'),
+    ('GET / без сессии → вход, API → 401',
+     'GET / without a session → login, API → 401'),
     ('нет API → 404 JSON', 'missing API → 404 JSON'),
     ('нет модуля → 404 text/plain', 'missing module → 404 text/plain'),
     ('пустой вход → 400', 'empty login → 400'),
@@ -735,6 +739,95 @@ def check_python(r):
     r.check(f'{len(required)} ключевых маршрутов', problems,
             note=f'(всего {len(rules)})')
 
+    from handlers import game_routes
+    problems = []
+    same_franchise = (
+        game_routes._cache_key_for('character one', ['Example Series'])
+        == game_routes._cache_key_for('character two', ['example_series'])
+    )
+    if not same_franchise:
+        problems.append('персонажи одной франшизы должны использовать общий ключ кэша')
+    if game_routes._cache_key_for('oc_name', ['original_character']) != 'v2:character:oc name':
+        problems.append('служебный copyright original_character не должен становиться франшизой')
+    r.check('ключ кэша игры нормализует франшизу', problems)
+
+    def failed_wikidata(_name, errors):
+        errors.append('wikidata')
+        return None
+
+    def exact_vndb(name, _errors):
+        return {'type': 'visual_novel', 'title': name, 'source': 'vndb'}
+
+    with patch.object(game_routes, '_wikidata_classify', failed_wikidata), \
+            patch.object(game_routes, '_vndb_classify', exact_vndb):
+        result = game_routes._classify('test character', ['test franchise'])
+    problems = []
+    if result.get('source') != 'vndb' or result.get('degraded'):
+        problems.append('точное совпадение VNDB не должно терять кэшируемость при сбое Wikidata')
+    r.check('точный профильный результат сохраняется при сбое Wikidata', problems)
+
+    test_suffix = str(time.time_ns())
+    first_tag = f'test first {test_suffix}'
+    second_tag = f'test second {test_suffix}'
+    copyright_tags = [f'test franchise {test_suffix}']
+    franchise_key = game_routes._cache_key_for(first_tag, copyright_tags)
+    first_character_key = game_routes._character_cache_key_for(first_tag, copyright_tags)
+    second_character_key = game_routes._character_cache_key_for(second_tag, copyright_tags)
+    started = threading.Event()
+    release = threading.Event()
+    calls = []
+
+    def fake_classify(_character_tag, _copyright_tags):
+        calls.append(True)
+        started.set()
+        if not release.wait(5):
+            raise TimeoutError('test did not release in-flight classification')
+        return {'type': 'unknown', 'title': None, 'source': 'test'}
+
+    problems = []
+    cache_key_problems = []
+    try:
+        with patch.object(game_routes, '_classify_with_budget', fake_classify), \
+                patch.object(game_routes, '_schedule_cache_save', lambda: None):
+            first, first_submitted, _ = game_routes._submit_classification(
+                franchise_key, first_tag, copyright_tags
+            )
+            if not started.wait(1):
+                problems.append('первая классификация не стартовала')
+            same_character, same_submitted, _ = game_routes._submit_classification(
+                franchise_key, first_tag, copyright_tags
+            )
+            other_character, other_submitted, _ = game_routes._submit_classification(
+                franchise_key, second_tag, copyright_tags
+            )
+            release.set()
+            first.result(timeout=3)
+            other_character.result(timeout=3)
+            if (first is not same_character or first is other_character
+                    or not first_submitted or same_submitted or not other_submitted
+                    or len(calls) != 2):
+                problems.append('объединяются только запросы одного персонажа')
+            with game_routes._cache_lock:
+                if franchise_key in game_routes._cache:
+                    cache_key_problems.append('неизвестный результат записан в общий кэш франшизы')
+                if (game_routes._cache.get(first_character_key) or {}).get('type') != 'unknown':
+                    cache_key_problems.append('неизвестный результат первого персонажа не сохранён отдельно')
+                if (game_routes._cache.get(second_character_key) or {}).get('type') != 'unknown':
+                    cache_key_problems.append('неизвестный результат второго персонажа не сохранён отдельно')
+    except Exception as exc:
+        problems.append(f'проверка объединения запросов: {type(exc).__name__}: {exc}')
+    finally:
+        release.set()
+        with game_routes._cache_lock:
+            game_routes._cache.pop(franchise_key, None)
+            game_routes._cache.pop(first_character_key, None)
+            game_routes._cache.pop(second_character_key, None)
+        with game_routes._inflight_lock:
+            game_routes._inflight.pop(first_character_key, None)
+            game_routes._inflight.pop(second_character_key, None)
+    r.check('игровые запросы объединяются без блокировки других персонажей', problems)
+    r.check('неизвестный результат не блокирует поиск по франшизе', cache_key_problems)
+
     server_lines = read(Path(server.__file__)).splitlines()
     problems = []
     for prefix in server.PROTECTED_API_PREFIXES:
@@ -758,6 +851,60 @@ def check_python(r):
                                 f'{match.group(1)}: такого маршрута нет в server.py')
     r.check(f'{calls} обращений к /api из страниц и JS', problems)
 
+    from handlers import auth_routes
+    original = {
+        'get_saved_api_key': auth_routes.get_saved_api_key,
+        'api_key_status': auth_routes.api_key_status,
+        'check_api_key_valid': auth_routes.check_api_key_valid,
+        'save_api_creds': auth_routes.save_api_creds,
+        'session_value': auth_routes.session_value,
+        'auth_session_ok': server.auth_session_ok,
+    }
+    saved_key_reads = []
+    try:
+        auth_routes.get_saved_api_key = lambda: (
+            saved_key_reads.append(True) or ('12345', 'test-api-key')
+        )
+        auth_routes.api_key_status = lambda *_args: 'valid'
+        auth_routes.check_api_key_valid = lambda *_args: True
+        auth_routes.save_api_creds = lambda *_args: True
+        auth_routes.session_value = lambda: 'test-session-token'
+        server.auth_session_ok = auth_routes.session_ok
+
+        with server.app.test_client() as client:
+            response = client.get('/')
+            problems = []
+            if response.status_code != 200 or b'api-login-form' not in response.data:
+                problems.append('GET / без сессии не показывает форму входа')
+            if any('r34_session=test-session-token' in cookie
+                   for cookie in response.headers.getlist('Set-Cookie')):
+                problems.append('GET / без сессии выдал авторизационную cookie')
+            if saved_key_reads:
+                problems.append('GET / без сессии прочитал сохранённые ключи')
+
+            response = client.get('/api/turso-config')
+            if response.status_code != 401:
+                problems.append(f'защищённый API без сессии вернул {response.status_code}')
+
+            response = client.post('/api_key_login_ajax', json={
+                'user_id': '12345', 'api_key': 'test-api-key'
+            })
+            if response.status_code != 200:
+                problems.append(f'валидный вход вернул {response.status_code}')
+            response = client.get('/')
+            if response.status_code != 200 or b'api-login-form' in response.data:
+                problems.append('после входа главная страница не открылась')
+            r.check('GET / без сессии → вход, API → 401',
+                    problems)
+    except Exception as exc:                       # noqa: BLE001
+        r.check('GET / без сессии → вход, API → 401', [exception_place(exc)])
+    finally:
+        auth_routes.get_saved_api_key = original['get_saved_api_key']
+        auth_routes.api_key_status = original['api_key_status']
+        auth_routes.check_api_key_valid = original['check_api_key_valid']
+        auth_routes.save_api_creds = original['save_api_creds']
+        auth_routes.session_value = original['session_value']
+        server.auth_session_ok = original['auth_session_ok']
 
 # ---------------------------------------------------------------------------
 # СТАТИКА

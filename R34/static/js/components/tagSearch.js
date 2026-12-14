@@ -288,22 +288,19 @@ export class TagSearch {
                     inactiveWrapper = document.createElement('div');
                     inactiveWrapper.className = 'tags-group-wrapper tags-group-wrapper-inactive';
                     
-                    const label = document.createElement('div');
-                    label.className = 'tags-group-label';
-                    label.setAttribute('role', 'button');
-                    label.setAttribute('tabindex', '0');
-                    label.setAttribute('aria-expanded', this.excludedTagsCollapsed ? 'false' : 'true');
+                    const groupHeader = document.createElement('div');
+                    groupHeader.className = 'tags-group-label';
                     
                     const ignoreExcluded = localStorage.getItem('r34_ignore_excluded_tags') === 'true';
                     
-                    label.innerHTML = `
-                        <div class="tags-group-title">
+                    groupHeader.innerHTML = `
+                        <button type="button" class="tags-group-title tags-group-collapse-btn" aria-expanded="${this.excludedTagsCollapsed ? 'false' : 'true'}">
                             <span class="group-dot inactive-dot"></span>
                             Исключенные теги
                             <svg class="tags-group-toggle ${this.excludedTagsCollapsed ? 'collapsed' : ''}" viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                 <polyline points="6 9 12 15 18 9"></polyline>
                             </svg>
-                        </div>
+                        </button>
                         <div class="tags-group-ignore-wrap">
                             <span class="tags-group-ignore-text">Игнорировать</span>
                             <label class="r34-toggle-switch r34-toggle-switch--compact">
@@ -316,39 +313,24 @@ export class TagSearch {
                     const toggleCollapse = () => {
                         this.excludedTagsCollapsed = !this.excludedTagsCollapsed;
                         localStorage.setItem('r34_excluded_tags_collapsed', this.excludedTagsCollapsed ? 'true' : 'false');
-                        const toggle = label.querySelector('.tags-group-toggle');
-                        const listWrapper = label.nextElementSibling;
+                        const toggle = groupHeader.querySelector('.tags-group-toggle');
+                        const listWrapper = groupHeader.nextElementSibling;
                         if (toggle) toggle.classList.toggle('collapsed', this.excludedTagsCollapsed);
                         if (listWrapper) listWrapper.classList.toggle('collapsed', this.excludedTagsCollapsed);
-                        label.setAttribute('aria-expanded', this.excludedTagsCollapsed ? 'false' : 'true');
+                        collapseButton.setAttribute('aria-expanded', this.excludedTagsCollapsed ? 'false' : 'true');
                     };
                     
-                    label.querySelector('.tags-group-toggle').onclick = (e) => {
-                        e.stopPropagation();
-                        toggleCollapse();
-                    };
+                    const collapseButton = groupHeader.querySelector('.tags-group-collapse-btn');
+                    collapseButton.addEventListener('click', toggleCollapse);
                     
-                    label.onclick = (e) => {
-                        if (e.target.closest('.r34-toggle-switch')) return;
-                        toggleCollapse();
-                    };
-
-                    label.addEventListener('keydown', (e) => {
-                        if (e.target.closest('.r34-toggle-switch')) return;
-                        if (e.key === 'Enter' || e.key === ' ') {
-                            e.preventDefault();
-                            toggleCollapse();
-                        }
-                    });
-                    
-                    const ignoreToggle = label.querySelector('#ignoreExcludedToggle');
+                    const ignoreToggle = groupHeader.querySelector('#ignoreExcludedToggle');
                     ignoreToggle.onclick = (e) => {
                         e.stopPropagation();
                         localStorage.setItem('r34_ignore_excluded_tags', ignoreToggle.checked ? 'true' : 'false');
                         if (this.onTagsChange) this.onTagsChange(this.getTagsQuery());
                     };
                     
-                    inactiveWrapper.appendChild(label);
+                    inactiveWrapper.appendChild(groupHeader);
                     
                     const listWrapper = document.createElement('div');
                     listWrapper.className = 'tags-group-list-wrapper' + (this.excludedTagsCollapsed ? ' collapsed' : '');
@@ -374,22 +356,19 @@ export class TagSearch {
                     activeWrapper = document.createElement('div');
                     activeWrapper.className = 'tags-group-wrapper tags-group-wrapper-active';
                     
-                    const label = document.createElement('div');
-                    label.className = 'tags-group-label';
-                    label.setAttribute('role', 'button');
-                    label.setAttribute('tabindex', '0');
-                    label.setAttribute('aria-expanded', this.includedTagsCollapsed ? 'false' : 'true');
+                    const groupHeader = document.createElement('div');
+                    groupHeader.className = 'tags-group-label';
                     
                     const ignoreIncluded = localStorage.getItem('r34_ignore_included_tags') === 'true';
                     
-                    label.innerHTML = `
-                        <div class="tags-group-title">
+                    groupHeader.innerHTML = `
+                        <button type="button" class="tags-group-title tags-group-collapse-btn" aria-expanded="${this.includedTagsCollapsed ? 'false' : 'true'}">
                             <span class="group-dot active-dot"></span>
                             Включенные теги
                             <svg class="tags-group-toggle ${this.includedTagsCollapsed ? 'collapsed' : ''}" viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                 <polyline points="6 9 12 15 18 9"></polyline>
                             </svg>
-                        </div>
+                        </button>
                         <div class="tags-group-ignore-wrap">
                             <span class="tags-group-ignore-text">Игнорировать</span>
                             <label class="r34-toggle-switch r34-toggle-switch--compact">
@@ -402,39 +381,24 @@ export class TagSearch {
                     const toggleCollapse = () => {
                         this.includedTagsCollapsed = !this.includedTagsCollapsed;
                         localStorage.setItem('r34_included_tags_collapsed', this.includedTagsCollapsed ? 'true' : 'false');
-                        const toggle = label.querySelector('.tags-group-toggle');
-                        const listWrapper = label.nextElementSibling;
+                        const toggle = groupHeader.querySelector('.tags-group-toggle');
+                        const listWrapper = groupHeader.nextElementSibling;
                         if (toggle) toggle.classList.toggle('collapsed', this.includedTagsCollapsed);
                         if (listWrapper) listWrapper.classList.toggle('collapsed', this.includedTagsCollapsed);
-                        label.setAttribute('aria-expanded', this.includedTagsCollapsed ? 'false' : 'true');
+                        collapseButton.setAttribute('aria-expanded', this.includedTagsCollapsed ? 'false' : 'true');
                     };
                     
-                    label.querySelector('.tags-group-toggle').onclick = (e) => {
-                        e.stopPropagation();
-                        toggleCollapse();
-                    };
+                    const collapseButton = groupHeader.querySelector('.tags-group-collapse-btn');
+                    collapseButton.addEventListener('click', toggleCollapse);
                     
-                    label.onclick = (e) => {
-                        if (e.target.closest('.r34-toggle-switch')) return;
-                        toggleCollapse();
-                    };
-
-                    label.addEventListener('keydown', (e) => {
-                        if (e.target.closest('.r34-toggle-switch')) return;
-                        if (e.key === 'Enter' || e.key === ' ') {
-                            e.preventDefault();
-                            toggleCollapse();
-                        }
-                    });
-                    
-                    const ignoreToggle = label.querySelector('#ignoreIncludedToggle');
+                    const ignoreToggle = groupHeader.querySelector('#ignoreIncludedToggle');
                     ignoreToggle.onclick = (e) => {
                         e.stopPropagation();
                         localStorage.setItem('r34_ignore_included_tags', ignoreToggle.checked ? 'true' : 'false');
                         if (this.onTagsChange) this.onTagsChange(this.getTagsQuery());
                     };
                     
-                    activeWrapper.appendChild(label);
+                    activeWrapper.appendChild(groupHeader);
                     
                     const listWrapper = document.createElement('div');
                     listWrapper.className = 'tags-group-list-wrapper' + (this.includedTagsCollapsed ? ' collapsed' : '');

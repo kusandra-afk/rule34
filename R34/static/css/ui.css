@@ -319,7 +319,7 @@ body.can-hover .settings-tab-btn:not(.active):hover, body:not(.can-hover) .setti
 }
 .duration-label-text {
   font-size: 0.8rem;
-  color: rgba(255, 255, 255, 0.7);
+  color: rgba(255, 255, 255, 0.8);
 }
 .duration-preset-row {
   display: flex;
@@ -2550,7 +2550,7 @@ body.can-hover .safe-screen-toast-close:hover, body:not(.can-hover) .safe-screen
   min-height: 34px;
   background: rgba(var(--accent-rgb), 0.15);
   border: 1px solid rgba(var(--accent-rgb), 0.35);
-  color: var(--accent);
+  color: #ffffff;
   font-size: 0.8rem;
   font-weight: 600;
   padding: 6px 14px;

@@ -26,10 +26,13 @@ const COUNT_THRESHOLDS = [4000, 1500, 500, 100, 2];
 // вообще не связанные между собой посты.
 const JUNK_CHARACTER_TAGS = new Set([
     'fan character', 'fan characters', 'fanmade character',
-    'original character', 'original characters', 'oc', 'ocs',
+    'original character', 'original characters', 'original', 'oc', 'ocs',
     'unknown character', 'unknown', 'character request', 'no character',
     'self insert', 'reader', 'you', 'viewer', 'male protagonist', 'female protagonist',
     'protagonist', 'player character', 'player', 'nameless character',
+    'character', 'characters', 'persona', 'personas',
+    'generic character', 'unidentified character', 'character placeholder',
+    'character tag',
 ]);
 
 // Rule34 помечает типом "character" не только персонажей, но и ГРУППЫ и
@@ -45,6 +48,9 @@ const JUNK_CHARACTER_PATTERNS = [
     /\bunnamed\b/,
     /\bbackground[_ ]character\b/,
     /\bnpc\b/,
+    /^characters?(?:\s+\d+)?$/,
+    /^personas?(?:\s+\d+)?$/,
+    /\b(?:generic|unnamed|unidentified)\s+(?:character|persona)\b/,
     // "generation 3 pokemon", "gen 5 pokemon"
     /^(generation|gen)[_ ]?\d+\b/,
     /\bgeneration[_ ]?\d+\b/,
@@ -59,6 +65,7 @@ const JUNK_CHARACTER_PATTERNS = [
 ];
 
 function isJunkCharacterTag(tag) {
+    if (typeof tag !== 'string' || !tag.trim()) return true;
     const n = normalizeTag(tag);
     if (!n) return true;
     if (JUNK_CHARACTER_TAGS.has(n)) return true;
@@ -66,8 +73,10 @@ function isJunkCharacterTag(tag) {
 }
 
 /** Приводит тег к сравнимому виду: нижний регистр, только буквы и цифры. */
-function normalizeTag(tag) {
-    return (tag || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+export function normalizeTag(tag) {
+    return typeof tag === 'string'
+        ? tag.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
+        : '';
 }
 
 /**
@@ -83,10 +92,14 @@ function dedupeKey(tag) {
 }
 
 export function prettifyTag(tag) {
-    return (tag || '')
+    if (typeof tag !== 'string') return '';
+    return tag
         .replace(/_/g, ' ')
         .replace(/\s*\([^)]*\)\s*$/, '')
+        .replace(/[\u0000-\u001f\u007f-\u009f]/g, '')
+        .replace(/\s+/g, ' ')
         .trim()
+        .replace(/^[\p{P}\p{S}\s]+|[\p{P}\p{S}\s]+$/gu, '')
         .replace(/\b\w/g, c => c.toUpperCase());
 }
 
@@ -130,15 +143,20 @@ export class GuessGame {
         for (const post of (posts || [])) {
             const tagInfo = post && post.tag_info;
             if (!Array.isArray(tagInfo)) continue;
-            const copyrightTags = tagInfo.filter(x => x.type === 'copyright' && x.tag).map(x => x.tag);
+            const copyrightTags = tagInfo
+                .filter(x => x && x.type === 'copyright' && typeof x.tag === 'string' && x.tag.trim())
+                .map(x => x.tag.trim());
             for (const t of tagInfo) {
                 // Минимальный отсев мусора; настоящий порог популярности
                 // применяется позже, в _eligible() — так понижение порога не
                 // требует заново ходить в API за уже виденными постами.
-                if (t.type !== 'character' || !t.tag || !t.count || t.count < 2) continue;
-                if (isJunkCharacterTag(t.tag)) continue;
+                if (!t || t.type !== 'character' || typeof t.tag !== 'string' || !t.tag.trim()) continue;
+                const count = Number(t.count);
+                if (!Number.isFinite(count) || count < 2) continue;
+                const tag = t.tag.trim();
+                if (isJunkCharacterTag(tag)) continue;
 
-                const existing = this.byTag.get(t.tag);
+                const existing = this.byTag.get(tag);
                 if (existing) {
                     // Персонаж уже в пуле — этот пост просто пополняет его галерею
                     this._addArt(existing, post);
@@ -148,27 +166,27 @@ export class GuessGame {
                 // Тег-двойник того, кто уже в пуле (различается только пунктуацией):
                 // не заводим второго персонажа, а оставляем вариант с бо́льшим
                 // счётчиком — он и есть основной, а мелкий это неслитый алиас.
-                const key = dedupeKey(t.tag);
+                const key = dedupeKey(tag);
                 const twin = this.byKey.get(key);
                 if (twin) {
-                    if (t.count > twin.count) {
-                        twin.tag = t.tag;
-                        twin.count = t.count;
+                    if (count > twin.count) {
+                        twin.tag = tag;
+                        twin.count = count;
                         twin.copyrightTags = copyrightTags;
                         // Арты собраны по прежнему написанию тега — их можно
                         // оставить, персонаж тот же; но догрузку надо повторить
                         // уже по новому, основному тегу.
                         twin._artsLoaded = false;
                     }
-                    this.byTag.set(t.tag, twin);
+                    this.byTag.set(tag, twin);
                     this._addArt(twin, post);
                     continue;
                 }
 
-                const entry = { tag: t.tag, count: t.count, copyrightTags, posts: [], artIndex: 0 };
+                const entry = { tag, count, copyrightTags, posts: [], artIndex: 0 };
                 this._addArt(entry, post);
                 if (!entry.posts.length) continue;
-                this.byTag.set(t.tag, entry);
+                this.byTag.set(tag, entry);
                 this.byKey.set(key, entry);
                 this.pool.push(entry);
             }
@@ -408,14 +426,11 @@ export class GuessGame {
     }
 
     /**
-     * Просит сервер заранее определить франшизы персонажей из пула, пока игрок
-     * смотрит текущий раунд. Классификация ходит во внешние API (Wikidata, Steam,
-     * Kitsu, VNDB) и на холодную занимает секунды — без прогрева плашка франшизы
-     * появлялась заметно позже самой картинки. Ответ не ждём: это фоновая задача.
+     * Ставит в приоритет только видимую пару: внешний поиск может занять несколько
+     * секунд, а очередь из всего пула задерживает персонажей следующих раундов.
      */
     warmUp() {
-        const items = this._eligible()
-            .slice(0, 24)
+        const items = [...new Set([this.current, this.hidden].filter(Boolean))]
             .map(e => ({ characterTag: e.tag, copyrightTags: e.copyrightTags }));
         if (!items.length) return;
         fetch('/api/game/prefetch', {
