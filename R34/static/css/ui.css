@@ -27,6 +27,14 @@
   -webkit-backdrop-filter: var(--btn-primary-backdrop-filter, none);
   box-shadow: var(--btn-primary-shadow, none);
 }
+.r34-btn-primary.rate-limit-login-btn {
+  display: inline-block;
+  margin-top: 8px;
+  padding: 6px 16px;
+  font-size: 0.85rem;
+  text-decoration: none;
+  border-radius: 10px;
+}
 
 body.can-hover .r34-btn-primary:hover, body:not(.can-hover) .r34-btn-primary:active {
   background: var(--btn-primary-hover-bg, var(--accent-alt));
@@ -51,6 +59,10 @@ body.can-hover .r34-btn-primary:hover, body:not(.can-hover) .r34-btn-primary:act
   -webkit-backdrop-filter: var(--btn-secondary-backdrop-filter, none);
   box-shadow: var(--btn-secondary-shadow, none);
 }
+
+/* Кнопки Safe Screen: ширина была inline-стилем в index.html. */
+#safeScreenChangeHotkeyBtn { min-width: 140px; }
+#safeScreenTestBtn { min-width: 90px; }
 
 body.can-hover .r34-btn-secondary:hover, body:not(.can-hover) .r34-btn-secondary:active {
   background: var(--btn-secondary-hover-bg, var(--glass-border-strong));
@@ -202,9 +214,12 @@ body.can-hover .settings-tab-btn:not(.active):hover, body:not(.can-hover) .setti
 
 /* Панель вкладки */
 .settings-tab-pane {
+  display: none;
   flex-direction: column;
   gap: 20px;
 }
+
+.r34-hidden { display: none; }
 
 /* Заголовок секции (вместо эмодзи — SVG) */
 .settings-section-title {
@@ -222,6 +237,12 @@ body.can-hover .settings-tab-btn:not(.active):hover, body:not(.can-hover) .setti
   color: var(--adaptive-text-main, var(--light));
 }
 .settings-section-title:first-child { margin-top: 4px; }
+.settings-section-title.expert-pane-title {
+  margin-top: 0;
+  border-bottom: none;
+  padding-bottom: 0;
+}
+#info-expert-mode { margin-top: 0; }
 .section-icon {
   width: 16px;
   height: 16px;
@@ -234,6 +255,41 @@ body.can-hover .settings-tab-btn:not(.active):hover, body:not(.can-hover) .setti
   align-items: center;
   justify-content: space-between;
   min-height: 42px;
+  gap: 12px;
+}
+/* Контейнер строки настроек: раньше был inline-стилем в index.html. */
+.settings-row-container {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+}
+/* Подпись результата сохранения/обновления в настройках. */
+.settings-status-msg {
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+.settings-status-msg--accent { color: var(--accent); }
+.settings-status-msg--success { color: var(--success, #10b981); }
+.settings-status-msg--warning { color: var(--warning, #f59e0b); }
+.settings-status-row {
+  margin-top: 10px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.col-btn.settings-turso-save-btn {
+  padding: 6px 16px;
+  font-size: 0.85rem;
+  height: 36px;
+  border-radius: 8px;
+}
+.col-btn.settings-turso-save-btn:disabled { opacity: 0.6; }
+.settings-control-disabled { opacity: 0.62; pointer-events: none; }
+.settings-combine-disabled { opacity: 0.6; pointer-events: none; }
+.settings-row--wrap.settings-update-row {
+  margin-top: 10px;
   gap: 12px;
 }
 .settings-label-group,
@@ -282,6 +338,7 @@ body.can-hover .settings-tab-btn:not(.active):hover, body:not(.can-hover) .setti
 
 /* Блок-подсказка */
 .info-help-box {
+  display: none;
   background: rgba(var(--accent-rgb), 0.08);
   border-left: 3px solid var(--accent);
   padding: 12px 16px;
@@ -336,13 +393,13 @@ body.can-hover .settings-tab-btn:not(.active):hover, body:not(.can-hover) .setti
   text-align: center;
   line-height: 1;
   white-space: nowrap;
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
   border-radius: var(--radius-xs, 6px);
-  color: rgba(255, 255, 255, 0.85);
+  color: rgba(255, 255, 255, 0.8);
   padding: 7px 12px;
   font-size: 0.82rem;
-  font-weight: 500;
+  font-weight: normal;
   cursor: pointer;
   transition: background-color var(--dur) var(--ease), border-color var(--dur) var(--ease), color var(--dur) var(--ease);
 }
@@ -355,6 +412,12 @@ body.can-hover .duration-preset-btn:hover, body:not(.can-hover) .duration-preset
   background: rgba(var(--accent-rgb), 0.2);
   border-color: var(--accent);
   color: #fff;
+}
+.duration-preset-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+  font-weight: 600;
 }
 
 /* Шапка блока колонок */
@@ -915,6 +978,8 @@ body.can-hover .preview-fullscreen-close:hover, body:not(.can-hover) .preview-fu
   display: flex;
   flex-direction: column;
   position: relative;
+  width: var(--forced-width-scaled, 100%);
+  height: var(--forced-height-scaled, auto);
 }
 
 .preview-media {
@@ -1190,7 +1255,14 @@ body.can-hover .theme-color-dot:hover, body:not(.can-hover) .theme-color-dot:act
 .theme-color-dot.active {
   border-color: #fff;
   box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.15), 0 0 12px var(--accent-glow);
+  transform: scale(1.15);
 }
+/* Цвета точек-пресетов: были inline-стилями в index.html. */
+.theme-color-dot[data-color="pink"] { background: #ff3b6b; }
+.theme-color-dot[data-color="cyan"] { background: #00f0ff; }
+.theme-color-dot[data-color="green"] { background: #39ff14; }
+.theme-color-dot[data-color="purple"] { background: #9b51e0; }
+.theme-color-dot[data-color="gold"] { background: #f2c94c; }
 
 /* Селекты с отступами */
 .settings-select-spaced { margin-top: 10px; }
@@ -1204,6 +1276,9 @@ body.can-hover .theme-color-dot:hover, body:not(.can-hover) .theme-color-dot:act
   padding: 16px;
   margin-top: 14px;
   margin-bottom: 20px;
+}
+.settings-perf-block.settings-perf-block--flush {
+  margin-top: 0;
 }
 .settings-perf-block-title {
   display: flex;
@@ -1811,21 +1886,21 @@ body.can-hover .expert-hover-demo--scale:hover,
 body.can-hover .expert-hover-demo--speed:hover,
 .expert-hover-demo--speed.is-demo-active {
   transform: translateX(18px);
-  background: var(--accent-alt) !important;
+  background: var(--accent-alt);
 }
 
 body.can-hover .expert-hover-demo--tag:hover,
 .expert-hover-demo--tag.is-demo-active {
-  background: var(--accent) !important;
-  border-color: var(--accent) !important;
-  color: #fff !important;
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
 }
 
 body.can-hover .expert-hover-demo--suggestion:hover,
 .expert-hover-demo--suggestion.is-demo-active {
   background: rgba(var(--accent-rgb), 0.18);
   color: #fff;
-  opacity: 1 !important;
+  opacity: 1;
 }
 
 body.can-hover .expert-hover-demo--transform:hover,
@@ -1835,7 +1910,7 @@ body.can-hover .expert-hover-demo--transform:hover,
 
 body.can-hover .expert-hover-demo--border:hover,
 .expert-hover-demo--border.is-demo-active {
-  border-color: var(--hover-border-color) !important;
+  border-color: var(--hover-border-color);
 }
 
 body.can-hover .expert-hover-demo--shadow:hover,
@@ -2584,6 +2659,14 @@ body.can-hover .tutorial-badge-btn:hover, body:not(.can-hover) .tutorial-badge-b
   gap: 16px;
   padding: 22px 26px;
 }
+.tutorial-header-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.tutorial-modal-card .settings-modal-header h2 {
+  font-size: 1.25rem;
+}
 
 .tutorial-card {
   background: var(--ctrl-bg, rgba(255, 255, 255, 0.035));
@@ -2628,6 +2711,27 @@ body.can-hover .tutorial-card:hover, body:not(.can-hover) .tutorial-card:active 
   font-weight: 600;
   color: var(--modal-text-color, #ffffff);
   line-height: 1.3;
+}
+
+.help-demo-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 6px;
+}
+.help-trigger-demo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  background: rgba(var(--accent-rgb), 0.22);
+  border: 1px solid rgba(var(--accent-rgb), 0.5);
+  border-radius: 50%;
+  color: var(--accent);
+  font-weight: bold;
+  font-size: 0.85rem;
+  flex-shrink: 0;
 }
 
 .tutorial-card p,
@@ -2936,6 +3040,96 @@ body:not(.can-hover) #favColumnsGroup .fav-col-btn:active {
     font-size: 0.95rem !important;
     padding: 0 6px !important;
   }
+}
+
+/* Safe Screen: было inline-стилями в index.html (CH-010). */
+.safe-screen-settings-wrapper {
+  border: none;
+  padding: 0;
+  background: none;
+  margin-top: 0;
+}
+.settings-option.safe-screen-pc-only {
+  border: none;
+  padding: 0;
+}
+.safe-screen-title-text {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.settings-row--wrap.safe-screen-row {
+  gap: 12px;
+  align-items: center;
+}
+.settings-label-group.safe-screen-label-group {
+  flex: 1;
+}
+.safe-screen-hint {
+  font-size: 0.85rem;
+  color: rgba(255, 255, 255, 0.6);
+  margin-top: 4px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.safe-screen-hotkey {
+  background: var(--accent);
+  padding: 3px 8px;
+  border-radius: 6px;
+  color: #fff;
+  font-weight: 600;
+  font-size: 0.85rem;
+}
+.safe-screen-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.safe-screen-files-block {
+  margin-top: 16px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  padding-top: 12px;
+}
+.safe-screen-files-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+}
+.settings-label.safe-screen-files-label {
+  font-size: 0.9rem;
+}
+.safe-screen-upload-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.r34-btn-secondary.safe-screen-upload-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.85rem;
+  padding: 6px 12px;
+}
+.safe-screen-upload-status {
+  font-size: 0.85rem;
+  color: #2ecc71;
+}
+.safe-screen-file-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 180px;
+  overflow-y: auto;
+  background: rgba(0, 0, 0, 0.25);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 8px;
+  padding: 8px;
 }
 
 /* Safe Screen File List Styles */
@@ -4200,6 +4394,8 @@ body.can-hover .puzzle-hud-id-badge:hover, body:not(.can-hover) .puzzle-hud-id-b
 .puzzle-id-selector { display:flex; gap: 8px; width:100%; background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.08); padding: 6px; border-radius:14px; margin-top: 8px; margin-bottom: 2px; align-items:center; }
 .puzzle-id-label { font-size:0.8rem; font-weight:bold; color:var(--accent,#a78bfa); margin-left: 4px; white-space:nowrap; }
 .puzzle-id-input { flex:1; background:rgba(0,0,0,0.2); border:1px solid rgba(255,255,255,0.1); color:#ffffff; font-size:0.8rem; padding: 6px 12px; border-radius:8px; outline:none; text-align:center; transition:border-color var(--dur-slow),box-shadow var(--dur-slow); }
+.puzzle-id-input--error { border-color:#f87171; box-shadow:0 0 8px rgba(248,113,113,0.4); }
+.puzzle-id-btn:hover { opacity: 0.9; }
 .puzzle-id-load-btn { background:linear-gradient(135deg,var(--accent,#a78bfa),var(--accent-alt,#7c3aed)); color:var(--btn-primary-color,#ffffff); border:none; padding: 6px 14px; border-radius:8px; font-weight:bold; font-size:0.8rem; cursor:pointer; transition:opacity var(--dur); }
 body.can-hover .puzzle-id-load-btn:hover, body:not(.can-hover) .puzzle-id-load-btn:active { opacity:0.9; }
 
@@ -4207,7 +4403,11 @@ body.can-hover .puzzle-id-load-btn:hover, body:not(.can-hover) .puzzle-id-load-b
 .puzzle-allow-long-left { display:flex; align-items:center; gap: 6px; font-size:0.8rem; font-weight:bold; color:var(--adaptive-text-main, #ffffff); }
 .puzzle-info-btn { margin-left: 8px; font-size:0.75rem; padding: 2px 8px; background:rgba(255,255,255,0.1); border:1px solid rgba(255,255,255,0.2); color:#fff; border-radius:4px; cursor:pointer; }
 .puzzle-info-warn-box { font-size:0.72rem; color:rgba(255,255,255,0.85); margin-top: 4px; margin-bottom: 6px; padding: 8px 12px; line-height:1.4; background:rgba(255,59,107,0.1); border:1px solid rgba(255,59,107,0.3); border-radius:8px; display:none; }
+.puzzle-info-warn-box .warn-icon { vertical-align: middle; margin: 0 2px; }
 
+.puzzle-tray { position:relative; width:100%; flex:1; min-height:200px; background:linear-gradient(180deg,rgba(15,15,25,0.9),rgba(10,10,18,0.95)); border-radius:16px; border:1px solid rgba(255,255,255,0.08); z-index:0; box-sizing:border-box; overflow:auto; display:none; box-shadow:0 4px 20px rgba(0,0,0,0.3),inset 0 1px 0 rgba(255,255,255,0.05); }
+.puzzle-hint-img { width:100%; height:100%; object-fit:fill; display:block; }
+.puzzle-status-indicator { position:absolute; top:0; left:0; right:0; bottom:0; font-size:1.2rem; font-weight:700; color:#fff; pointer-events:none; z-index:1000; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:30px; background:linear-gradient(rgba(12,12,22,0.95),rgba(12,12,22,0.95)) padding-box, linear-gradient(135deg,#8b5cf6,#ec4899,#f59e0b) border-box; border:2px solid transparent; border-radius:16px; }
 .puzzle-tray-progress-bar { position:absolute; bottom:15px; left:20px; right:20px; height:8px; background:rgba(255,255,255,0.1); border-radius:6px; overflow:hidden; display:none; z-index:1001; }
 @keyframes puzzle-progress-shine { 0% { background-position: 100% 0; } 100% { background-position: -100% 0; } }
 .puzzle-tray-progress-fill { height:100%; background:linear-gradient(90deg,#8b5cf6,#ec4899,#f59e0b); background-size:200% 100%; animation:puzzle-progress-shine 2s linear infinite; width:0%; transition:width var(--dur-slow) var(--ease); box-shadow:0 0 12px rgba(139,92,246,0.4); border-radius:6px; }

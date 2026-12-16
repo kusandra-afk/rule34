@@ -1,3 +1,4 @@
+import { appRefs } from '../state/refs.js';
 /**
  * "Больше / Меньше" — угадай, у какого персонажа больше постов на Rule34.
  * Счёт строится на реальных данных (tag_info.count из уже загруженных постов),
@@ -256,9 +257,9 @@ export class GuessGame {
     }
 
     async ensurePool(minSize = 6) {
-        const isFavActive = window.gallery && window.gallery.isFavoritesActive;
-        const posts = (window.gallery && Array.isArray(isFavActive ? window.gallery.favoritesPosts : window.gallery.currentPosts))
-            ? (isFavActive ? window.gallery.favoritesPosts : window.gallery.currentPosts)
+        const isFavActive = appRefs.gallery && appRefs.gallery.isFavoritesActive;
+        const posts = (appRefs.gallery && Array.isArray(isFavActive ? appRefs.gallery.favoritesPosts : appRefs.gallery.currentPosts))
+            ? (isFavActive ? appRefs.gallery.favoritesPosts : appRefs.gallery.currentPosts)
             : [];
         this._collectFromPosts(posts);
 

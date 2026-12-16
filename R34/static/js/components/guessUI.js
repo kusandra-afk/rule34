@@ -3,7 +3,8 @@
  */
 import { GuessGame, prettifyTag, postImageUrl, normalizeTag, MAX_ARTS_PER_ENTRY } from './guessGame.js';
 import { icon } from '../icons.js';
-import { localeTag } from '../i18n/i18n.js';
+import { localeTag } from '../i18n/i18n.js?v=1.0.8';
+import { openGameChoiceModal, startPuzzleGame } from '../features/gameLaunchers.js';
 
 const TYPE_META = {
     anime: { label: 'Аниме', icon: 'tv' },
@@ -150,9 +151,7 @@ export class GuessUI {
         modal.querySelector('#guessModeCloseBtn').onclick = closeModal;
         modal.querySelector('#guessModeBackBtn').onclick = () => {
             closeModal();
-            if (typeof window.openGameChoiceModal === 'function') {
-                window.openGameChoiceModal(window.startPuzzleGame);
-            }
+            openGameChoiceModal(startPuzzleGame);
         };
         modal.onclick = (e) => { if (e.target === modal) closeModal(); };
 
@@ -228,9 +227,9 @@ export class GuessUI {
     static _renderError(card, modal) {
         card.innerHTML = `
             <div class="guess-loading">
-                <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="opacity:.5"><circle cx="12" cy="12" r="9"/><path d="M9 15s1-1.5 3-1.5S15 15 15 15M9 9h.01M15 9h.01"/></svg>
+                <svg class="guess-error-icon" width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9 15s1-1.5 3-1.5S15 15 15 15M9 9h.01M15 9h.01"/></svg>
                 <div>Недостаточно постов с известными персонажами.<br>Попробуйте снять часть фильтров тегов и попробовать снова.</div>
-                <button class="game-btn-secondary" id="guessBackBtn" style="margin-top:16px;">Назад в меню</button>
+                <button class="game-btn-secondary" id="guessBackBtn">Назад в меню</button>
             </div>
         `;
         card.querySelector('#guessBackBtn').onclick = () => {

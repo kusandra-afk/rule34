@@ -1,3 +1,4 @@
+import { appRefs } from '../state/refs.js';
 /**
  * SafeScreen Component
  * Triggers full-screen Safe Screen display on hotkey (Shift+Esc / Ctrl+Shift+S / Alt+S)
@@ -209,43 +210,43 @@ export class SafeScreen {
     pauseAllMedia() {
         try {
             // 1. Pause gallery playback but KEEP the fullscreen container
-            if (window.gallery) {
-                this.galleryWasFullscreen = !!window.gallery.fullscreenContainer;
+            if (appRefs.gallery) {
+                this.galleryWasFullscreen = !!appRefs.gallery.fullscreenContainer;
                 this.galleryWasAutoplay = false;
                 this.galleryWasVideoPlaying = false;
 
-                if (window.gallery._photoViewer) {
-                    if (!window.gallery._photoViewer.paused) {
+                if (appRefs.gallery._photoViewer) {
+                    if (!appRefs.gallery._photoViewer.paused) {
                         this.galleryWasAutoplay = true;
-                        window.gallery._photoViewer.pause();
+                        appRefs.gallery._photoViewer.pause();
                     }
                 }
 
-                if (window.gallery.fullscreenContainer) {
-                    const video = window.gallery.fullscreenContainer.querySelector('video');
+                if (appRefs.gallery.fullscreenContainer) {
+                    const video = appRefs.gallery.fullscreenContainer.querySelector('video');
                     if (video && !video.paused) {
                         this.galleryWasVideoPlaying = true;
                         video.pause();
                         video.muted = true;
                     }
                 }
-                window.gallery._autoSlidePausedByUser = true;
+                appRefs.gallery._autoSlidePausedByUser = true;
             }
 
             // Exit general browser fullscreen ONLY if it is not the gallery's fullscreen container.
             // Keeping gallery fullscreen active allows the Safe Screen overlay to render seamlessly inside it.
-            if (document.fullscreenElement && (!window.gallery || document.fullscreenElement !== window.gallery.fullscreenContainer)) {
+            if (document.fullscreenElement && (!appRefs.gallery || document.fullscreenElement !== appRefs.gallery.fullscreenContainer)) {
                 document.exitFullscreen().catch(() => {});
             }
 
             // 2. Pause active puzzle game timer and audio/video without hiding elements (SafeScreen overlay covers full screen)
-            if (window.activePuzzleGame) {
-                if (window.activePuzzleGame.overlay && document.body.contains(window.activePuzzleGame.overlay)) {
-                    if (typeof window.activePuzzleGame.pauseForSafeScreen === 'function') {
-                        window.activePuzzleGame.pauseForSafeScreen();
+            if (appRefs.activePuzzleGame) {
+                if (appRefs.activePuzzleGame.overlay && document.body.contains(appRefs.activePuzzleGame.overlay)) {
+                    if (typeof appRefs.activePuzzleGame.pauseForSafeScreen === 'function') {
+                        appRefs.activePuzzleGame.pauseForSafeScreen();
                     }
                 } else {
-                    window.activePuzzleGame = null;
+                    appRefs.activePuzzleGame = null;
                 }
             }
 
@@ -332,8 +333,8 @@ export class SafeScreen {
 
         // If gallery is in fullscreen mode, we append the overlay to the fullscreen container
         // to render on top of native fullscreen without exiting it or breaking layout/playback!
-        if (window.gallery && window.gallery.fullscreenContainer) {
-            window.gallery.fullscreenContainer.appendChild(overlay);
+        if (appRefs.gallery && appRefs.gallery.fullscreenContainer) {
+            appRefs.gallery.fullscreenContainer.appendChild(overlay);
         } else {
             document.body.appendChild(overlay);
         }
@@ -362,41 +363,41 @@ export class SafeScreen {
         }
 
         // Restore active puzzle game timer and update board size
-        if (window.activePuzzleGame) {
-            if (window.activePuzzleGame.overlay && document.body.contains(window.activePuzzleGame.overlay)) {
-                if (typeof window.activePuzzleGame.resumeFromSafeScreen === 'function') {
-                    window.activePuzzleGame.resumeFromSafeScreen();
+        if (appRefs.activePuzzleGame) {
+            if (appRefs.activePuzzleGame.overlay && document.body.contains(appRefs.activePuzzleGame.overlay)) {
+                if (typeof appRefs.activePuzzleGame.resumeFromSafeScreen === 'function') {
+                    appRefs.activePuzzleGame.resumeFromSafeScreen();
                 }
-                if (typeof window.activePuzzleGame.updateBoardSize === 'function') {
-                    window.activePuzzleGame.updateBoardSize();
+                if (typeof appRefs.activePuzzleGame.updateBoardSize === 'function') {
+                    appRefs.activePuzzleGame.updateBoardSize();
                 }
             } else {
-                window.activePuzzleGame = null;
-                window.puzzleGameActive = false;
+                appRefs.activePuzzleGame = null;
+                appRefs.puzzleGameActive = false;
             }
         }
 
         const activePuzzle = document.querySelector('.puzzle-overlay');
         if (!activePuzzle) {
-            window.puzzleGameActive = false;
+            appRefs.puzzleGameActive = false;
         }
 
-        if (window.gallery && window.gallery.observer) {
+        if (appRefs.gallery && appRefs.gallery.observer) {
             document.querySelectorAll('.media-container').forEach(container => {
                 try {
-                    window.gallery.observer.observe(container);
+                    appRefs.gallery.observer.observe(container);
                 } catch (e) {}
             });
         }
 
         // Restore gallery slideshow and video playback state
-        if (window.gallery) {
-            if (this.galleryWasAutoplay && window.gallery._photoViewer) {
-                window.gallery._photoViewer.resume();
-                window.gallery._autoSlidePausedByUser = false;
+        if (appRefs.gallery) {
+            if (this.galleryWasAutoplay && appRefs.gallery._photoViewer) {
+                appRefs.gallery._photoViewer.resume();
+                appRefs.gallery._autoSlidePausedByUser = false;
             }
-            if (this.galleryWasVideoPlaying && window.gallery.fullscreenContainer) {
-                const video = window.gallery.fullscreenContainer.querySelector('video');
+            if (this.galleryWasVideoPlaying && appRefs.gallery.fullscreenContainer) {
+                const video = appRefs.gallery.fullscreenContainer.querySelector('video');
                 if (video) {
                     video.muted = false;
                     video.play().catch(() => {});

@@ -1,3 +1,4 @@
+import { appRefs } from '../state/refs.js';
 import { fetchTagCount, fetchAutocomplete } from '../api.js';
 import { formatCount } from '../utils.js';
 import { icon } from '../icons.js';
@@ -190,8 +191,8 @@ export class TagSearch {
         this._fetchAndStoreTagCount(tag);
         
         // Если тег добавлен в исключенные, синхронизируем с сервером
-        if (!isActive && window.addExcludedTag) {
-            window.addExcludedTag(tag);
+        if (!isActive && appRefs.addExcludedTag) {
+            appRefs.addExcludedTag(tag);
         }
     }
 
@@ -451,8 +452,8 @@ export class TagSearch {
         const handleExclude = (obj) => {
             if (!obj || obj.active === false) return;
             obj.active = false;
-            if (window.addExcludedTag) {
-                window.addExcludedTag(obj.value);
+            if (appRefs.addExcludedTag) {
+                appRefs.addExcludedTag(obj.value);
             }
             this._persistTags();
             this.updateActiveTagsDisplay();
@@ -461,8 +462,8 @@ export class TagSearch {
         const handleInclude = (obj) => {
             if (!obj || obj.active === true) return;
             obj.active = true;
-            if (window.removeExcludedTag) {
-                window.removeExcludedTag(obj.value);
+            if (appRefs.removeExcludedTag) {
+                appRefs.removeExcludedTag(obj.value);
             }
             this._persistTags();
             this.updateActiveTagsDisplay();
@@ -471,8 +472,8 @@ export class TagSearch {
         const handleRemove = (obj) => {
             const currentIdx = this.activeTags.indexOf(obj);
             if (currentIdx === -1) return;
-            if (!obj.active && window.removeExcludedTag) {
-                window.removeExcludedTag(obj.value);
+            if (!obj.active && appRefs.removeExcludedTag) {
+                appRefs.removeExcludedTag(obj.value);
             }
             this.activeTags.splice(currentIdx, 1);
             this._persistTags();

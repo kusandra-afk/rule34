@@ -248,27 +248,47 @@ expert style editor for detailed tweaks.
 
 ## 🗂 Project structure
 
-```
-.
-├── server.py            # Flask app: network modes, API guard, HTTPS
-├── requirements.txt
-├── run_termux.sh        # Android (Termux) launcher
-├── run_windows.bat      # Windows launcher
-├── handlers/            # server logic: auth, proxy, games, rooms, Turso
-├── R34/
-│   ├── index.html       # gallery interface
-│   ├── login.html       # API key login
-│   ├── .secrets/        # keys and local data (do not publish)
-│   └── static/
-│       ├── css/         # themes, gallery, search, responsive rules
-│       └── js/          # UI, puzzle, multiplayer, themes, viewers
-├── game_data/           # cached game data
-└── safe_screen/         # "safe screen" files
-├── tests/               # self-checking test suite (see tests/README.md)
-│   ├── run_tests.py     # walks the project: python, JS, CSS, HTML, i18n, server
-│   └── README.md        # test docs (ru: tests/README.md)
-└── LICENSE              # MIT
-```
+### Root
+- `server.py` — Flask app: network modes, API guard, HTTPS, startup.
+- `requirements.txt`, `requirements.lock` — Python dependencies.
+- `run_termux.sh`, `run_windows.bat` — launchers (Android/Windows).
+- `LICENSE` — MIT.
+
+### Backend
+- `handlers/` — `auth_routes.py` (login/session/pages), `proxy_routes.py` (Rule34 proxy), `user_routes.py` (settings/favorites/puzzles), `safescreen_routes.py`, `game_routes.py`, `room_routes.py`, `startup_sync.py`, `turso_handler.py`, plus `core_utils.py`, `storage_utils.py`, `crypto_utils.py`, `cache_utils.py`, `network_utils.py`, `console_ui.py`, `puzzle_store.py`.
+- `services/` — `favorites.py`, `puzzles.py`, `safe_screen.py`, `errors.py`.
+
+### Frontend — `R34/`
+- `index.html` — SPA shell (gallery, search, settings, games).
+- `login.html` — API key login.
+- `.secrets/` — keys and local data (do not publish).
+- `static/css/` — `base.css`, `search.css`, `gallery.css`, `fullscreen.css`, `controls.css`, `adaptive.css`, `ui.css`, `downloadButton.css`, `lobby.css`, `guess.css`, `devpanel.css`.
+- `static/js/`
+  - root: `main.js`, `api.js`, `icons.js`, `utils.js`, `storage.js`, `scrollState.js`, `backgroundPause.js`, `clipboard.js`, `mediaDownload.js`, `multiplayer.js`, `tursoSync.js`, `login.js`.
+  - `config/constants.js`; `effects/ripple.js`; `vendor/peerjs.min.js`.
+  - `components/` — `gallery.js`, `cardComponent.js`, `tagSearch.js`, `videoPlayer.js`, `photoViewer.js`, `fullscreenViewer.js`, `favoritesManager.js`, `customDropdown.js`, `devPanel.js`, `expertStylesEditor.js`, `safeScreen.js`, `puzzleGame.js`, `puzzleLauncher.js`, `puzzleOnline.js`, `guessGame.js`, `guessUI.js`, `guessOnline.js`, `guessOnlineUI.js`.
+  - `controllers/` — `galleryController.js`, `modeController.js`.
+  - `features/` — `galleryRuntime.js`, `gameLaunchers.js`, `gameTrigger.js`, `compactHeader.js`, `devPanel.js`, `expertStylesEditor.js`, `interactionEnhancements.js`, `mobileNavigation.js`, `rangeGradients.js`, `settingsRuntime.js`.
+  - `gallery/` — `galleryInspector.js`, `galleryLayout.js`, `galleryMediaLoader.js`, `galleryVideoState.js`, `galleryVirtualization.js`.
+  - `init/` — `initSafeScreen.js`, `initServerSync.js`.
+  - `modals/` — `modalManager.js`, `settingsModal.js`, `tutorialModal.js`, `gameChoiceModal.js`, `confirmModal.js`, `excludedTagsSync.js`.
+  - `puzzle/` — `puzzleDom.js`, `puzzleGrid.js`, `puzzleGeometry.js`, `puzzleUI.js`, `puzzleStyles.js`, `puzzleAudio.js`, `puzzleConfetti.js`, `puzzleDragLayout.js`, `puzzleSessionState.js`, `puzzleStorage.js`, `resume.js`, `session.js`, `onlineSync.js`, `onlineUI.js`.
+  - `settings/` — `settingsTabs.js`, `apiSettings.js`, `appUpdate.js`, `appearanceSettings.js`, `demoScroll.js`, `languageSettings.js`, `systemSettings.js`.
+  - `theme/` — `themeManager.js`, `themePresets.js`, `adaptiveText.js`.
+  - `i18n/` — `i18n.js`, `locales/`.
+  - `utils/toast.js`.
+
+### Other
+- `game_data/` — cached game data; `safe_screen/` — safe screen files; `android/` — Android shell (Chaquopy + WebView); `build/`, `dist/` — builds.
+- `docs/architecture/` — project map, audit rules, change register, completed fixes, inline baseline, `!important` justification.
+- `tests/` — self-checking suite (`run_tests.py`, `README.md`).
+- `.audit/`, `.cloud-attachments/`, `.freebuff/` — tooling.
+
+Architecture and refactoring workflow:
+[project map](docs/architecture/PROJECT_MAP.md),
+[audit rules](docs/architecture/AUDIT_RULES.md),
+[change register](docs/architecture/CHANGE_REGISTER.md),
+[completed fixes](docs/architecture/COMPLETED_FIXES.md).
 
 ---
 

@@ -21,8 +21,8 @@ android {
         applicationId 'ru.rule34.gallery'
         minSdk 24
         targetSdk 35
-        versionCode 21
-        versionName '0.1.2'
+        versionCode 26
+        versionName '0.1.3'
 
         // Только 64-битные ABI: Python 3.12 в Chaquopy их и требует.
         ndk {
@@ -44,6 +44,13 @@ android {
     buildTypes {
         release {
             minifyEnabled false
+            if (hasReleaseKey) {
+                signingConfig signingConfigs.release
+            }
+        }
+        // Dev-сборка подписывается тем же ключом, что и release: её можно
+        // ставить поверх релиза без удаления приложения.
+        debug {
             if (hasReleaseKey) {
                 signingConfig signingConfigs.release
             }
@@ -87,6 +94,7 @@ tasks.register('copyAppFiles', Sync) {
     from(projectRoot) {
         include 'server.py'
         include 'handlers/**'
+        include 'services/**'
         include 'R34/**'
         exclude '**/__pycache__/**'
         exclude '**/*.pyc'

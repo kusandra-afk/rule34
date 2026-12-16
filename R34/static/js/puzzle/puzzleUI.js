@@ -2,8 +2,9 @@ import { icon } from '../icons.js';
 import { fetchPuzzleCompleted } from '../api.js';
 import { PuzzleStorage } from './puzzleStorage.js?v=2.5.14';
 import { makeCustomDropdown } from '../components/customDropdown.js';
-import { localeTag, t } from '../i18n/i18n.js?v=1.0.4';
+import { localeTag, t } from '../i18n/i18n.js?v=1.0.8';
 import { showToast } from '../utils/toast.js';
+import { showConfirmModal } from '../modals/confirmModal.js';
 
 const CSS = {
     escape: (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({
@@ -536,7 +537,7 @@ export class PuzzleUI {
             if (!targets.length) return;
 
             if (state.view === 'trash') {
-                const confirmed = await window.showConfirmModal(
+                const confirmed = await showConfirmModal(
                     t('Восстановить выбранные'),
                     t('Вернуть выбранные пазлы в библиотеку?'),
                     { confirmLabel: t('Восстановить') }
@@ -558,7 +559,7 @@ export class PuzzleUI {
                     batchActionBtn.disabled = state.selectedIds.size === 0;
                 }
             } else {
-                const confirmed = await window.showConfirmModal(
+                const confirmed = await showConfirmModal(
                     t('Удалить выбранные'),
                     t('Пазл будет перемещён в корзину на 20 дней.'),
                     { confirmLabel: t('Удалить') }
@@ -586,7 +587,7 @@ export class PuzzleUI {
 
         restoreAllBtn.addEventListener('click', async () => {
             if (state.view !== 'trash' || !state.trash.length) return;
-            const confirmed = await window.showConfirmModal(
+            const confirmed = await showConfirmModal(
                 t('Восстановить всё'),
                 t('Вернуть все пазлы из корзины в библиотеку?'),
                 { confirmLabel: t('Восстановить всё') }
@@ -668,7 +669,7 @@ export class PuzzleUI {
                 const pid = card.dataset.postId || '';
                 const target = completedPuzzles.find(p => PuzzleStorage.getPuzzleId(p) === pid);
                 if (!target) return;
-                const confirmed = await window.showConfirmModal(
+                const confirmed = await showConfirmModal(
                     t('Удалить пазл'),
                     t('Пазл будет перемещён в корзину на 20 дней.'),
                     { confirmLabel: t('Удалить') }
@@ -776,7 +777,7 @@ export class PuzzleUI {
     }
 
     static async _confirmClear(puzzleGame, completedPuzzles) {
-        const confirmed = await window.showConfirmModal(
+        const confirmed = await showConfirmModal(
             t('Очистить библиотеку'),
             t('Удалить все собранные пазлы? Это действие необратимо.'),
             { confirmLabel: t('Очистить всё') }

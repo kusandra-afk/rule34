@@ -4,7 +4,7 @@
 import { showToast } from '../utils/toast.js';
 import { prettifyTag } from './guessGame.js';
 import { icon } from '../icons.js';
-import { localeTag } from '../i18n/i18n.js';
+import { localeTag } from '../i18n/i18n.js?v=1.0.8';
 // GuessOnlineManager НЕ импортируется здесь намеренно — guessOnline.js сам
 // импортирует GuessOnlineUI (чтобы дёргать рендер из хостовой логики раунда),
 // а статический import в обе стороны — циклическая зависимость модулей.
@@ -92,12 +92,12 @@ export class GuessOnlineUI {
         const { card } = GuessOnlineUI._newShell(onlineMgr);
         card.dataset.screen = 'sync';
         card.innerHTML = `
-            <div class="game-menu-container" style="gap:20px;padding:10px;">
+            <div class="game-menu-container guess-sync-menu">
                 <div class="guess-spinner"></div>
-                <h2 class="game-menu-title" style="font-size:1.5rem;margin:0;">${escapeHtml(title)}</h2>
-                <p class="game-menu-desc" style="font-size:0.9rem;color:rgba(255,255,255,0.7);">${escapeHtml(subtitle)}</p>
-                <div id="guess-sync-logs" class="game-sync-logs" style="width:100%;text-align:left;"></div>
-                <button id="gzSyncCancelBtn" class="game-btn-secondary" style="width:100%;">Отмена</button>
+                <h2 class="game-menu-title guess-menu-title--sm">${escapeHtml(title)}</h2>
+                <p class="game-menu-desc guess-sync-desc">${escapeHtml(subtitle)}</p>
+                <div id="guess-sync-logs" class="game-sync-logs guess-sync-logs-left"></div>
+                <button id="gzSyncCancelBtn" class="game-btn-secondary guess-full-width-btn">Отмена</button>
             </div>
         `;
         card.querySelector('#gzSyncCancelBtn').onclick = () => GuessOnlineUI._leaveAndClose(onlineMgr);
@@ -118,8 +118,8 @@ export class GuessOnlineUI {
                 </div>
                 <button class="game-close-btn" id="gzCloseBtn">${icon('x', { size: 18 })}</button>
             </div>
-            <div class="game-menu-container" style="gap:20px;">
-                <h1 class="game-menu-title" style="font-size:1.6rem;">Мультиплеерные Комнаты</h1>
+            <div class="game-menu-container guess-online-menu">
+                <h1 class="game-menu-title guess-menu-title--lg">Мультиплеерные Комнаты</h1>
                 <div class="game-form-box guess-lobby-box">
                     <div class="game-form-field guess-lobby-nick">
                         <label class="game-form-label" for="gzNickInput">Твоё имя:</label>
@@ -131,15 +131,15 @@ export class GuessOnlineUI {
                             <label class="game-form-label" for="gzJoinCodeInput">Присоединиться к комнате:</label>
                             <div class="game-form-row">
                                 <input type="text" id="gzJoinCodeInput" class="game-input game-code-input" placeholder="5-значный код" maxlength="5">
-                                <button class="game-btn-primary" id="gzJoinBtn" style="min-width:auto;padding:10px 18px;">→ Войти</button>
+                                <button class="game-btn-primary guess-join-btn" id="gzJoinBtn">→ Войти</button>
                             </div>
                             <input type="password" id="gzJoinPasswordInput" class="game-input" placeholder="Пароль комнаты (если задан)" autocomplete="new-password">
                         </div>
 
                         <div class="game-form-group guess-lobby-pane guess-lobby-pane--create">
                             <label class="game-form-label">Создать новую комнату:</label>
-                            <div style="display:flex;flex-direction:column;gap:8px;text-align:left;">
-                                <label class="game-form-label" style="font-size:0.85rem;">Очков до победы:</label>
+                            <div class="guess-create-fields">
+                                <label class="game-form-label guess-form-label-sm">Очков до победы:</label>
                                 <div class="game-category-pills" id="gzTargetScorePills">
                                     ${TARGET_SCORE_OPTIONS.map((v, i) => `<div class="game-cat-pill ${i === 0 ? 'active' : ''}" data-score="${v}">${v}</div>`).join('')}
                                 </div>
@@ -228,7 +228,7 @@ export class GuessOnlineUI {
         card.innerHTML = `
             <div class="game-header game-header--static">
                 <div class="game-title-group">
-                    <div class="game-logo-icon" style="background: linear-gradient(135deg, #10b981 0%, #059669 100%);">⚖️</div>
+                    <div class="game-logo-icon guess-online-logo">⚖️</div>
                     <h2 class="game-app-title">Комната ${escapeHtml(onlineMgr.roomId || '')}</h2>
                 </div>
                 <button class="game-close-btn" id="gzWaitCloseBtn">${icon('x', { size: 18 })}</button>
@@ -238,9 +238,9 @@ export class GuessOnlineUI {
                 <div>Очков до победы: <b>${onlineMgr.roomData?.targetScore ?? '?'}</b></div>
             </div>
             <div class="game-leaderboard" id="gzPlayerList"></div>
-            <div id="gzWaitActions" style="text-align:center;"></div>
-            <div style="width:100%;display:flex;flex-direction:column;gap:4px;">
-                <div style="font-size:0.72rem;font-weight:700;color:rgba(255,255,255,0.4);text-transform:uppercase;letter-spacing:0.5px;">Логи:</div>
+            <div id="gzWaitActions" class="guess-wait-actions"></div>
+            <div class="guess-wait-logs">
+                <div class="guess-logs-label">Логи:</div>
                 <div id="guess-sync-logs" class="game-sync-logs"></div>
             </div>
         `;
@@ -266,14 +266,14 @@ export class GuessOnlineUI {
 
         if (actions) {
             if (onlineMgr.isHost) {
-                actions.innerHTML = `<button class="game-btn-primary" id="gzStartBtn" style="margin-top:8px;">▶ Начать игру</button>`;
+                actions.innerHTML = `<button class="game-btn-primary guess-wait-start-btn" id="gzStartBtn">▶ Начать игру</button>`;
                 const startBtn = actions.querySelector('#gzStartBtn');
                 if (startBtn) {
                     startBtn.disabled = players.length < 1;
                     startBtn.onclick = () => onlineMgr.hostStartGame();
                 }
             } else {
-                actions.innerHTML = `<div style="color:rgba(255,255,255,0.6);margin-top:8px;">Ожидаем, пока хост начнёт игру...</div>`;
+                actions.innerHTML = `<div class="guess-wait-note">Ожидаем, пока хост начнёт игру...</div>`;
             }
         }
     }
@@ -304,7 +304,7 @@ export class GuessOnlineUI {
             let statusHtml;
             if (revealed) {
                 statusHtml = p.lastCorrect === true ? '<span class="game-player-status game-status-done">✅ Верно</span>'
-                    : p.lastCorrect === false ? '<span class="game-player-status" style="background:rgba(239,68,68,0.12);color:#f87171;border:1px solid rgba(239,68,68,0.25);">❌ Мимо</span>'
+                    : p.lastCorrect === false ? '<span class="game-player-status game-status-missed">❌ Мимо</span>'
                     : '';
             } else {
                 statusHtml = p.answered
@@ -524,9 +524,9 @@ export class GuessOnlineUI {
                 <button class="game-close-btn" id="gzOverCloseBtn">${icon('x', { size: 18 })}</button>
             </div>
             <div class="guess-gameover">
-                <div style="font-size:2.5rem;">${iWon ? '🏆' : '🎮'}</div>
-                <h2 class="game-menu-title" style="font-size:1.5rem;">${iWon ? 'Вы победили!' : `Победил ${escapeHtml(winner?.name || '?')}`}</h2>
-                <div class="game-leaderboard" style="margin-top:16px;width:100%;max-width:340px;">
+                <div class="guess-over-emoji">${iWon ? '🏆' : '🎮'}</div>
+                <h2 class="game-menu-title guess-menu-title--sm">${iWon ? 'Вы победили!' : `Победил ${escapeHtml(winner?.name || '?')}`}</h2>
+                <div class="game-leaderboard guess-over-board">
                     ${players.map(p => `
                         <div class="game-player-row">
                             <div class="game-player-name">${p.id === onlineMgr.roomData.winnerId ? '👑' : '👤'} ${escapeHtml(p.name)}</div>
@@ -534,8 +534,8 @@ export class GuessOnlineUI {
                         </div>
                     `).join('')}
                 </div>
-                <button class="game-btn-primary" id="gzPlayAgainBtn" style="margin-top:20px;">Играть ещё раз</button>
-                <button class="game-btn-secondary" id="gzOverMenuBtn" style="margin-top:10px;">Выйти из комнаты</button>
+                <button class="game-btn-primary guess-over-again" id="gzPlayAgainBtn">Играть ещё раз</button>
+                <button class="game-btn-secondary guess-over-menu" id="gzOverMenuBtn">Выйти из комнаты</button>
             </div>
         `;
 

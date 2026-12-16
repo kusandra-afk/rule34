@@ -1,12 +1,15 @@
 /* Ход скачивания на кнопке «Скачать».
    Кольцо рисует SVG, который добавляет mediaDownload.js (класс .r34-dl-ring):
-   так обводку видно всегда и её не режет overflow кнопки.
+   так обводку видно всегда, и её не режет overflow кнопки.
+
+   Кольцо живёт в body, поэтому состояние дублируется классом на самом SVG:
+   .r34-dl-ring.is-preparing / .is-progress / .is-done / .is-failed.
 
    Состояния:
-   .is-preparing — по кругу бегут штрихи, файл ещё не начал качаться;
-   .is-progress  — кольцо растёт по процентам;
-   .is-done      — кольцо замкнуто, галочка и вспышка;
-   .is-failed    — красное кольцо и дрожь. */
+   is-preparing — по кругу бегут штрихи, файл ещё не начал качаться;
+   is-progress  — кольцо плавно растёт по процентам (stroke-dashoffset);
+   is-done      — кольцо замкнуто, галочка и вспышка;
+   is-failed    — красное кольцо и дрожь. */
 
 .r34-dl-btn {
   position: relative;
@@ -14,8 +17,6 @@
 
 /* !important нужен: у кнопок-иконок есть свои правила вида `.btn svg`,
    иначе кольцо наследует их размер (18-20 px) и рисуется только в углу. */
-/* Кольцо живёт в body, а не внутри кнопки: размер и место ему задаёт скрипт
-   по настоящему прямоугольнику кнопки. */
 .r34-dl-ring {
   position: fixed !important;
   pointer-events: none;
@@ -40,7 +41,7 @@
 }
 
 /* Бегущие штрихи: смещение обводки, а не поворот всей фигуры. */
-.r34-dl-btn.is-preparing .r34-dl-ring-bar {
+.r34-dl-ring.is-preparing .r34-dl-ring-bar {
   stroke-dasharray: 25 75;
   animation: r34-dl-march 1.1s linear infinite;
 }
@@ -50,14 +51,18 @@
   to   { stroke-dashoffset: -100; }
 }
 
-.r34-dl-btn.is-progress .r34-dl-ring-bar {
+/* Прогресс: полная дуга, видимая часть задаётся смещением. */
+.r34-dl-ring.is-progress .r34-dl-ring-bar {
   animation: none;
-  transition: stroke-dasharray 0.25s linear;
+  stroke-dasharray: 100 100;
+  transition: stroke-dashoffset 0.3s linear;
 }
 
-.r34-dl-btn.is-done .r34-dl-ring-bar {
+.r34-dl-ring.is-done .r34-dl-ring-bar {
   animation: none;
-  stroke-dasharray: 100 0;
+  stroke: rgb(var(--accent-rgb, 99, 102, 241));
+  stroke-dasharray: 100 100;
+  stroke-dashoffset: 0;
 }
 
 .r34-dl-btn.is-done {
@@ -76,10 +81,11 @@
   animation: r34-dl-shake 0.45s ease-in-out 2;
 }
 
-.r34-dl-btn.is-failed .r34-dl-ring-bar {
+.r34-dl-ring.is-failed .r34-dl-ring-bar {
   animation: none;
   stroke: var(--danger, #ef4444);
-  stroke-dasharray: 100 0;
+  stroke-dasharray: 100 100;
+  stroke-dashoffset: 0;
 }
 
 @keyframes r34-dl-shake {
@@ -89,9 +95,12 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .r34-dl-btn.is-preparing .r34-dl-ring-bar,
+  .r34-dl-ring.is-preparing .r34-dl-ring-bar,
   .r34-dl-btn.is-done,
   .r34-dl-btn.is-failed {
     animation: none;
+  }
+  .r34-dl-ring.is-progress .r34-dl-ring-bar {
+    transition: none;
   }
 }

@@ -5,7 +5,7 @@
  * controls; the main i18n observer continues to translate dynamically added UI.
  */
 
-import { getLanguage, setLanguage, applyLanguage } from '../i18n/i18n.js?v=1.0.4';
+import { getLanguage, setLanguage, applyLanguage } from '../i18n/i18n.js?v=1.0.8';
 import { EN } from '../i18n/locales/en.js?v=1.0.4';
 import { saveSettingsToServer } from '../init/initServerSync.js';
 
@@ -198,10 +198,6 @@ function installMobileSettingsFixes() {
         `;
         document.head.appendChild(style);
     }
-
-    document.getElementById('pcOnlyTagsHoverOption')?.remove();
-    localStorage.removeItem('r34_tags_only_on_hover');
-    document.body.classList.remove('r34-tags-hover-only');
 
     const miniTags = document.getElementById('searchMiniTags');
     if (miniTags) {

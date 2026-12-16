@@ -250,27 +250,98 @@ python server.py --mode lan --https --port 3000
 
 ## 🗂 Структура проекта
 
-```
-.
-├── server.py            # Flask-приложение: режимы сети, защита API, HTTPS
-├── requirements.txt
-├── run_termux.sh        # запуск на Android (Termux)
-├── run_windows.bat      # запуск на Windows
-├── handlers/            # серверная логика: авторизация, прокси, игры, комнаты, Turso
-├── R34/
-│   ├── index.html       # интерфейс галереи
-│   ├── login.html       # вход по API-ключу
-│   ├── .secrets/        # ключи и локальные данные (не для публикации)
-│   └── static/
-│       ├── css/         # темы, галерея, поиск, адаптив
-│       └── js/          # интерфейс, пазл, мультиплеер, темы, просмотрщики
-├── game_data/           # кэш игровых данных
-└── safe_screen/         # файлы «безопасного экрана»
-├── tests/               # самопроверяющийся набор тестов (см. tests/README.md)
-│   ├── run_tests.py     # обход проекта: python, JS, CSS, HTML, i18n, сервер
-│   └── README.md        # документация теста (en: tests/README.en.md)
-└── LICENSE              # MIT
-```
+### Корень
+- `server.py` — Flask-приложение: режимы сети, защита API, HTTPS, запуск.
+- `requirements.txt`, `requirements.lock` — зависимости Python.
+- `run_termux.sh`, `run_windows.bat` — запуск на Android (Termux) и Windows.
+- `LICENSE` — MIT.
+
+### Backend
+- `handlers/`
+  - `auth_routes.py` — вход/выход, сессии, страницы.
+  - `proxy_routes.py` — allowlisted-прокси к Rule34.
+  - `user_routes.py` — настройки, избранное, данные пазлов (тонкий HTTP-слой).
+  - `safescreen_routes.py` — файлы «безопасного экрана».
+  - `game_routes.py` — классификация и предзагрузка игр.
+  - `room_routes.py` — поиск мультиплеер-комнат.
+  - `startup_sync.py` — синхронизация при старте.
+  - `turso_handler.py` — транспорт и операции Turso.
+  - `core_utils.py` — credentials, крипто, файлы, кэши, сетевая политика.
+  - `storage_utils.py` — атомарная запись настроек, валидация ключей.
+  - `crypto_utils.py` — шифрование API-ключа.
+  - `cache_utils.py` — кэширование.
+  - `network_utils.py` — сетевые утилиты.
+  - `console_ui.py` — консольный интерфейс сервера.
+  - `puzzle_store.py` — хранение данных пазлов.
+- `services/`
+  - `favorites.py` — логика избранного.
+  - `puzzles.py` — логика пазлов.
+  - `safe_screen.py` — логика безопасного экрана.
+  - `errors.py` — ошибки домена.
+
+### Frontend — `R34/`
+- `index.html` — оболочка SPA (галерея, поиск, настройки, игры).
+- `login.html` — вход по API-ключу.
+- `.secrets/` — ключи и локальные данные (не публиковать).
+- `static/css/`
+  - `base.css` — переменные, сброс, базовые примитивы.
+  - `search.css` — поиск, шапка, подсказки.
+  - `gallery.css` — галерея, карточки, избранное.
+  - `fullscreen.css` — полноэкранный просмотрщик.
+  - `controls.css` — элементы управления, мобильные размеры.
+  - `adaptive.css` — адаптивные переопределения.
+  - `ui.css` — настройки, модалки, компоненты.
+  - `downloadButton.css` — кольцо прогресса скачивания.
+  - `lobby.css` — лобби игр, пазл, онлайн.
+  - `guess.css` — игра «больше/меньше».
+  - `devpanel.css` — панель разработчика.
+- `static/js/`
+  - `main.js` — bootstrap, глобальный фасад, сборка интерфейса.
+  - `api.js` — HTTP/прокси-хелперы.
+  - `icons.js` — SVG-иконки.
+  - `utils.js`, `storage.js`, `scrollState.js`, `backgroundPause.js`, `clipboard.js`, `mediaDownload.js`, `multiplayer.js`, `tursoSync.js`, `login.js` — утилиты и модули верхнего уровня.
+  - `config/constants.js` — константы.
+  - `components/` — галерея, карточки, поиск, медиа, игры:
+    - `gallery.js` — отрисовка галереи.
+    - `cardComponent.js` — карточка поста.
+    - `tagSearch.js` — поиск по тегам.
+    - `videoPlayer.js` — видеоплеер.
+    - `photoViewer.js` — просмотр фото.
+    - `fullscreenViewer.js` — полноэкранный просмотр.
+    - `favoritesManager.js` — избранное.
+    - `customDropdown.js` — выпадающие списки.
+    - `devPanel.js` — панель разработчика.
+    - `expertStylesEditor.js` — редактор CSS-переменных.
+    - `safeScreen.js` — безопасный экран.
+    - `puzzleGame.js`, `puzzleLauncher.js`, `puzzleOnline.js` — пазл и онлайн.
+    - `guessGame.js`, `guessUI.js`, `guessOnline.js`, `guessOnlineUI.js` — игры.
+  - `controllers/` — `galleryController.js`, `modeController.js`.
+  - `features/` — `galleryRuntime.js`, `gameLaunchers.js`, `gameTrigger.js`, `compactHeader.js`, `devPanel.js`, `expertStylesEditor.js`, `interactionEnhancements.js`, `mobileNavigation.js`, `rangeGradients.js`, `settingsRuntime.js`.
+  - `gallery/` — `galleryInspector.js`, `galleryLayout.js`, `galleryMediaLoader.js`, `galleryVideoState.js`, `galleryVirtualization.js`.
+  - `init/` — `initSafeScreen.js`, `initServerSync.js`.
+  - `modals/` — `modalManager.js`, `settingsModal.js`, `tutorialModal.js`, `gameChoiceModal.js`, `confirmModal.js`, `excludedTagsSync.js`.
+  - `puzzle/` — `puzzleDom.js`, `puzzleGrid.js`, `puzzleGeometry.js`, `puzzleUI.js`, `puzzleStyles.js`, `puzzleAudio.js`, `puzzleConfetti.js`, `puzzleDragLayout.js`, `puzzleSessionState.js`, `puzzleStorage.js`, `resume.js`, `session.js`, `onlineSync.js`, `onlineUI.js`.
+  - `settings/` — `settingsTabs.js`, `settingsModal`-интеграции: `apiSettings.js`, `appUpdate.js`, `appearanceSettings.js`, `demoScroll.js`, `languageSettings.js`, `systemSettings.js`.
+  - `theme/` — `themeManager.js`, `themePresets.js`, `adaptiveText.js`.
+  - `i18n/` — `i18n.js`, словари `locales/`.
+  - `effects/` — `ripple.js`.
+  - `utils/` — `toast.js`.
+  - `vendor/` — `peerjs.min.js`.
+
+### Прочее
+- `game_data/` — кэш игровых данных.
+- `safe_screen/` — файлы безопасного экрана.
+- `android/` — Android-оболочка (Chaquopy + WebView).
+- `build/`, `dist/` — сборки.
+- `docs/architecture/` — карта проекта, правила аудита, реестр изменений, завершённые исправления, базовая линия inline-стилей, обоснование `!important`.
+- `tests/` — самопроверяющийся набор тестов (`run_tests.py`, `README.md`).
+- `.audit/`, `.cloud-attachments/`, `.freebuff/` — служебные.
+
+Подробная архитектура и порядок рефакторинга:
+[карта проекта](docs/architecture/PROJECT_MAP.md),
+[правила аудита](docs/architecture/AUDIT_RULES.md),
+[реестр изменений](docs/architecture/CHANGE_REGISTER.md),
+[завершённые исправления](docs/architecture/COMPLETED_FIXES.md).
 
 ---
 

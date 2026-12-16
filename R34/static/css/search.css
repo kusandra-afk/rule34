@@ -1419,6 +1419,12 @@ body.can-hover .info-btn:hover, body:not(.can-hover) .info-btn:active {
   animation: fadeInSlide var(--dur) var(--ease);
 }
 
+/* Иконка-подсказка внутри плашки: было inline-стилем в index.html. */
+.info-help-box > svg {
+  vertical-align: middle;
+  margin-right: 4px;
+}
+
 @keyframes fadeInSlide {
   from { opacity: 0; transform: translateY(-5px); }
   to   { opacity: 1; transform: translateY(0); }

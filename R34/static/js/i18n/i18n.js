@@ -1,3 +1,4 @@
+import { appRefs } from '../state/refs.js';
 /**
  * Локализация интерфейса (RU / EN).
  *
@@ -15,7 +16,7 @@
  * сервер уже знает выбор и не спрашивает язык.
  */
 
-import { EN } from './locales/en.js?v=1.0.4';
+import { EN } from './locales/en.js?v=1.0.7';
 
 const STORAGE_KEY = 'r34_language';
 const SUPPORTED = ['ru', 'en'];
@@ -405,4 +406,4 @@ export async function initI18n() {
 }
 
 // Удобно для отладки и для страниц без модулей
-window.r34i18n = { t, setLanguage, getLanguage, applyLanguage, initI18n };
+appRefs.r34i18n = { t, setLanguage, getLanguage, applyLanguage, initI18n };

@@ -1,12 +1,14 @@
+import { appRefs } from '../state/refs.js';
 // ============================================================
 // Puzzle Online Manager (Modularized with BaseOnlineEngine)
 // ============================================================
 
 import { BaseOnlineEngine } from '../multiplayer.js';
 import { OnlineSync } from '../puzzle/onlineSync.js';
-import { OnlineUI } from '../puzzle/onlineUI.js?v=2.5.7';
+import { OnlineUI } from '../puzzle/onlineUI.js?v=2.5.9';
 import { rememberScroll } from '../scrollState.js?v=2.5.6';
 import { saveRoomSession, loadRoomSession, clearRoomSession } from '../puzzle/session.js';
+import { showConfirmModal } from '../modals/confirmModal.js';
 
 export class PuzzleOnlineManager extends BaseOnlineEngine {
     constructor(puzzleGame) {
@@ -140,10 +142,10 @@ export class PuzzleOnlineManager extends BaseOnlineEngine {
             let initialPost = this.game ? this.game.post : null;
 
             if (!initialPost) {
-                if (window.gallery) {
-                    const isFavActive = window.gallery.isFavoritesActive;
-                    const posts = Array.isArray(isFavActive ? window.gallery.favoritesPosts : window.gallery.currentPosts)
-                        ? (isFavActive ? window.gallery.favoritesPosts : window.gallery.currentPosts)
+                if (appRefs.gallery) {
+                    const isFavActive = appRefs.gallery.isFavoritesActive;
+                    const posts = Array.isArray(isFavActive ? appRefs.gallery.favoritesPosts : appRefs.gallery.currentPosts)
+                        ? (isFavActive ? appRefs.gallery.favoritesPosts : appRefs.gallery.currentPosts)
                         : [];
                     const isVideo = p => p.file_url && (p.file_url.endsWith('.webm') || p.file_url.endsWith('.mp4'));
                     const allowLong = localStorage.getItem('r34_puzzle_allow_long_images') === 'true';
@@ -339,8 +341,8 @@ export class PuzzleOnlineManager extends BaseOnlineEngine {
                 if (resultsDiv && resultsDiv.style.display !== 'none') rememberScroll('page');
                 if (resultsDiv) resultsDiv.style.display = 'none';
                 document.body.style.overflow = 'hidden';
-                if (window.gallery && window.gallery.observer) {
-                    window.gallery.observer.disconnect();
+                if (appRefs.gallery && appRefs.gallery.observer) {
+                    appRefs.gallery.observer.disconnect();
                 }
                 this.game.createUI();
             } else {
@@ -477,9 +479,9 @@ export class PuzzleOnlineManager extends BaseOnlineEngine {
         if (!this.isHost || !this.roomData) return;
 
         let nextPost = null;
-        if (window.gallery) {
-            const isFav = window.gallery.isFavoritesActive;
-            const posts = (isFav ? window.gallery.favoritesPosts : window.gallery.currentPosts) || [];
+        if (appRefs.gallery) {
+            const isFav = appRefs.gallery.isFavoritesActive;
+            const posts = (isFav ? appRefs.gallery.favoritesPosts : appRefs.gallery.currentPosts) || [];
             const isVideo = p => p && p.file_url && (p.file_url.endsWith('.webm') || p.file_url.endsWith('.mp4'));
             const allowLong = localStorage.getItem('r34_puzzle_allow_long_images') === 'true';
             const isTooTall = p => !allowLong && p && p.width && p.height && (p.height / p.width > 2.8);
@@ -692,14 +694,9 @@ export class PuzzleOnlineManager extends BaseOnlineEngine {
         const actionName = actionType === 'RESTART' ? 'ПЕРЕЗАПУСТИТЬ' : 'АВТОМАТИЧЕСКИ СОБРАТЬ';
         const msg = `Игрок ${requesterName} хочет ${actionName} пазл. Вы согласны?`;
         
-        if (typeof window.showConfirmModal === 'function') {
-            window.showConfirmModal('Голосование', msg).then(confirmed => {
-                this.sendVote(actionType, confirmed);
-            });
-        } else {
-            const confirmed = confirm(msg);
+        showConfirmModal('Голосование', msg).then(confirmed => {
             this.sendVote(actionType, confirmed);
-        }
+        });
     }
 
     sendVote(actionType, confirmed) {

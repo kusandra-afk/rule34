@@ -6,16 +6,15 @@ import { icon } from '../icons.js';
 import { setRangeGradient } from '../utils.js';
 import { copyText } from '../clipboard.js';
 import { recalculateAllAdaptiveText } from '../theme/adaptiveText.js';
-import { syncScrollbarStyles } from '../theme/themeManager.js?v=2.0.1';
+import { applyThemeSettings, setAccent, setBackground, syncScrollbarStyles } from '../theme/themeManager.js?v=2.0.1';
+import { showConfirmModal } from '../modals/confirmModal.js';
 
 // Акцентная тройка управляется из одного места (settingsAccent / r34_theme_accent),
 // а --accent-alt и --accent-glow выводятся из основного цвета. Поэтому пресеты
 // ниже задают только сам акцент, иначе ручной цвет и пресеты конфликтовали.
 
 const applyAccentColor = (value) => {
-    if (typeof window.setAccent === 'function') {
-        window.setAccent(value);
-    }
+    setAccent(value);
 };
 
 const defaultVariables = {
@@ -768,9 +767,7 @@ export class ExpertStylesEditor {
         resetBtn.innerHTML = `${icon('rotateCcw', { size: 14 })}<span>Сбросить все настройки</span>`;
         resetBtn.title = 'Сбросить все экспертные переменные к значениям по умолчанию';
         resetBtn.addEventListener('click', async () => {
-            const confirmed = window.showConfirmModal
-                ? await window.showConfirmModal('Сбросить настройки', 'Сбросить все экспертные настройки стиля к значениям по умолчанию?')
-                : confirm('Сбросить все настройки?');
+            const confirmed = await showConfirmModal('Сбросить настройки', 'Сбросить все экспертные настройки стиля к значениям по умолчанию?');
             if (confirmed) {
                 Object.keys(defaultVariables).forEach(varName => {
                     localStorage.removeItem('r34_expert_' + varName);
@@ -778,7 +775,7 @@ export class ExpertStylesEditor {
                     this.applyAdaptiveText(varName, defaultVariables[varName].val);
                 });
                 syncScrollbarStyles();
-                if (typeof window.applyThemeSettings === 'function') window.applyThemeSettings();
+                applyThemeSettings();
                 this.renderEditor();
             }
         });
@@ -830,8 +827,7 @@ export class ExpertStylesEditor {
             pBtn.addEventListener('click', () => {
                 applyAccentColor(preset.accent);
                 const presetBg = preset.bg || 'auto';
-                if (typeof window.setBackground === 'function') window.setBackground(presetBg);
-                else localStorage.setItem('r34_theme_bg', presetBg);
+                setBackground(presetBg);
                 this.renderEditor();
             });
             presetsRow.appendChild(pBtn);

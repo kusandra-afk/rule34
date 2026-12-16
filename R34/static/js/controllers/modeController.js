@@ -1,3 +1,4 @@
+import { appRefs } from '../state/refs.js';
 /**
  * Gallery / Profile (Favorites) Mode Controller
  */
@@ -83,8 +84,8 @@ export class ModeController {
         // никогда не вызывает rate-limit Rule34. Без явной очистки тост с
         // обратным отсчётом продолжал висеть поверх экрана "Избранное" до
         // истечения своего таймера, хотя к нему уже не имел отношения.
-        if (window.galleryController && typeof window.galleryController._clearError === 'function') {
-            window.galleryController._clearError();
+        if (appRefs.galleryController && typeof appRefs.galleryController._clearError === 'function') {
+            appRefs.galleryController._clearError();
         }
 
         if (this.gallery) {

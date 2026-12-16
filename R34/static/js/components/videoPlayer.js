@@ -1,3 +1,4 @@
+import { appRefs } from '../state/refs.js';
 import { setRangeGradient } from '../utils.js';
 import { icon } from '../icons.js';
 import { StorageManager } from '../storage.js';
@@ -67,8 +68,8 @@ export class VideoPlayer {
 
         this._initControls();
 
-        window.activeVideoPlayers = window.activeVideoPlayers || [];
-        window.activeVideoPlayers.push(this);
+        appRefs.activeVideoPlayers = appRefs.activeVideoPlayers || [];
+        appRefs.activeVideoPlayers.push(this);
     }
 
     _initControls() {
@@ -135,11 +136,16 @@ export class VideoPlayer {
 
         this.centerPlayBtn = document.createElement('button');
         this.centerPlayBtn.className = 'center-play-btn';
-        this.centerPlayBtn.innerHTML = `<svg viewBox="0 0 24 24" style="margin-left: 3px;"><path d="M8 5v14l11-7z" fill="#fff"/></svg>`;
+        this.centerPlayBtn.innerHTML = `<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z" fill="#fff"/></svg>`;
 
         this.loadingSpinner = document.createElement('div');
         this.loadingSpinner.className = 'video-loading-spinner';
         this.container.appendChild(this.loadingSpinner);
+
+        this._mediaFailed = false;
+        this.errorOverlay = document.createElement('div');
+        this.errorOverlay.className = 'video-error-overlay';
+        this.errorOverlay.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg><div class="video-error-title">Воспроизведение невозможно</div><div class="video-error-hint">Файл повреждён на стороне rule34.xxx</div>';
 
         if (!this.fullscreenMode) {
             this.ambientProgress = document.createElement('div');
@@ -234,6 +240,7 @@ export class VideoPlayer {
         this.video.addEventListener('stalled', () => {
             if (!this.video.paused && this.video.readyState < 3) this._showLoading();
         });
+        this.video.addEventListener('error', () => this._showMediaError());
         this.video.addEventListener('canplay', () => {
             this._hideLoading();
             this._updateProgress();
@@ -295,6 +302,7 @@ export class VideoPlayer {
             if (e.target.closest('.custom-video-controls') && !e.target.closest('.video-bottom-play-btn')) return;
             e.stopPropagation();
             e.preventDefault();
+            if (this._mediaFailed) return;
 
             const rect = this.video.getBoundingClientRect();
             const clickX = e.clientX - rect.left;
@@ -406,16 +414,16 @@ export class VideoPlayer {
             };
         }
 
-        if (typeof window !== 'undefined' && !window._videoScrollHandlerBound) {
-            window._videoScrollHandlerBound = true;
+        if (typeof window !== 'undefined' && !appRefs._videoScrollHandlerBound) {
+            appRefs._videoScrollHandlerBound = true;
             let scrollRafPending = false;
             document.addEventListener('scroll', () => {
                 if (scrollRafPending) return;
                 scrollRafPending = true;
                 requestAnimationFrame(() => {
                     scrollRafPending = false;
-                    window.activeVideoPlayers = (window.activeVideoPlayers || []).filter(p => document.body.contains(p.video));
-                    window.activeVideoPlayers.forEach(p => {
+                    appRefs.activeVideoPlayers = (appRefs.activeVideoPlayers || []).filter(p => document.body.contains(p.video));
+                    appRefs.activeVideoPlayers.forEach(p => {
                         if (!p.fullscreenMode) p._hideControls();
                     });
                 });
@@ -427,12 +435,14 @@ export class VideoPlayer {
         if (this.durationPill) this.container.appendChild(this.durationPill);
         this.container.appendChild(this.controlsBar);
         this.container.appendChild(this.centerPlayBtn);
+        this.container.appendChild(this.errorOverlay);
 
         this._updatePlayState();
         this._updateProgress();
         this._updateSoundState();
 
-        if (this.fullscreenMode) this._showControls();
+        if (this.video.error) this._showMediaError();
+        else if (this.fullscreenMode) this._showControls();
     }
 
     _setMuted(muted) {
@@ -447,14 +457,49 @@ export class VideoPlayer {
         this.video.muted = this._userMuted;
     }
 
+    _showMediaError() {
+        if (this._mediaFailed) return;
+        // При выгрузке исходника (пауза) src убирается — это не ошибка файла.
+        if (!this.video.getAttribute('src')) return;
+        this._mediaFailed = true;
+        this._hideLoading();
+        this._stopProgressLoop();
+        if (this.hideTimeout) {
+            clearTimeout(this.hideTimeout);
+            this.hideTimeout = null;
+        }
+        if (this.controlsBar) this.controlsBar.classList.add('hide-controls');
+        if (this.centerPlayBtn) this.centerPlayBtn.classList.add('hide-controls');
+        if (this.container) {
+            const post = this.options && this.options.post;
+            const poster = this.video.poster || (post && (post.preview_url || post.sample_url)) || '';
+            if (poster && !this.errorPoster) {
+                this.errorPoster = document.createElement('img');
+                this.errorPoster.className = 'video-error-poster';
+                this.errorPoster.src = poster;
+                this.errorPoster.alt = '';
+                this.errorPoster.setAttribute('aria-hidden', 'true');
+                this.container.insertBefore(this.errorPoster, this.video);
+            }
+            this.container.classList.add('video-unplayable');
+        }
+    }
+
     _togglePlay() {
+        if (this._mediaFailed) return;
         if (this.video.paused) {
             // Do not unmute here. Playback must preserve the user's explicit
             // sound-button choice, including the first start on mobile.
             this.video.dataset.manuallyPaused = 'false';
             const playPromise = this.video.play();
             if (playPromise !== undefined) {
-                playPromise.catch(err => console.log('Playback starting was interrupted or prevented:', err));
+                playPromise.catch(err => {
+                    if (err && err.name === 'NotSupportedError') {
+                        this._showMediaError();
+                    } else {
+                        console.log('Playback starting was interrupted or prevented:', err);
+                    }
+                });
             }
         } else {
             this.video.dataset.manuallyPaused = 'true';
@@ -469,7 +514,7 @@ export class VideoPlayer {
             this.centerPlayBtn.classList.add('hide-controls');
         }
         if (this.video.paused || this.video.ended) {
-            this.centerPlayBtn.innerHTML = `<svg viewBox="0 0 24 24" style="margin-left: 3px;"><path d="M8 5v14l11-7z" fill="#fff"/></svg>`;
+            this.centerPlayBtn.innerHTML = `<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z" fill="#fff"/></svg>`;
             if (this.bottomPlayBtn) this.bottomPlayBtn.innerHTML = `<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z" fill="currentColor"/></svg>`;
         } else {
             this.centerPlayBtn.innerHTML = `<svg viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z" fill="#fff"/></svg>`;
@@ -674,7 +719,7 @@ export class VideoPlayer {
     _showSeekIndicator(direction) {
         const indicator = document.createElement('div');
         indicator.className = `seek-indicator ${direction === 'forward' ? 'forward' : 'backward'}`;
-        indicator.innerHTML = `<div style="font-size: 3rem; margin-bottom: 8px;">${icon(direction === 'forward' ? 'fastForward' : 'rewind', { size: 48 })}</div><div style="font-size: 1.2rem; font-weight: bold; text-shadow: 0 2px 4px rgba(0,0,0,0.8);">${direction === 'forward' ? '+10' : '-10'} sec</div>`;
+        indicator.innerHTML = `<div class="seek-indicator-icon">${icon(direction === 'forward' ? 'fastForward' : 'rewind', { size: 48 })}</div><div class="seek-indicator-text">${direction === 'forward' ? '+10' : '-10'} sec</div>`;
         this.container.appendChild(indicator);
         indicator.offsetHeight;
         indicator.classList.add('visible');
@@ -788,6 +833,14 @@ export class VideoPlayer {
             this.loadingSpinner.remove();
             this.loadingSpinner = null;
         }
+        if (this.errorOverlay) {
+            this.errorOverlay.remove();
+            this.errorOverlay = null;
+        }
+        if (this.errorPoster) {
+            this.errorPoster.remove();
+            this.errorPoster = null;
+        }
         if (this.ambientProgress) {
             this.ambientProgress.remove();
             this.ambientProgress = null;
@@ -815,8 +868,8 @@ export class VideoPlayer {
                 this.video._videoPlayerInstance = null;
             }
         }
-        if (window.activeVideoPlayers) {
-            window.activeVideoPlayers = window.activeVideoPlayers.filter(player => player !== this);
+        if (appRefs.activeVideoPlayers) {
+            appRefs.activeVideoPlayers = appRefs.activeVideoPlayers.filter(player => player !== this);
         }
     }
 }

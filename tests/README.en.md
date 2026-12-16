@@ -9,7 +9,7 @@
 ![Python](https://img.shields.io/badge/Python-3.8%2B-3776AB?style=flat-square&logo=python&logoColor=white)
 ![Deps](https://img.shields.io/badge/dependencies-stdlib%20only-2ea44f?style=flat-square)
 ![Node](https://img.shields.io/badge/node-optional-339933?style=flat-square&logo=node.js&logoColor=white)
-![Checks](https://img.shields.io/badge/checks-53-8b5cf6?style=flat-square)
+![Checks](https://img.shields.io/badge/checks-75-8b5cf6?style=flat-square)
 ![Time](https://img.shields.io/badge/run-~6%20s-f59e0b?style=flat-square)
 
 </div>
@@ -140,7 +140,9 @@ The console shows the first 6 problems per check and collapses the rest into
 |---|---|---|
 | `PYTHON` | `python` | every `.py` compiles, `server` imports, routes, protected `/api` prefixes, `/api` calls from JS/HTML, session login |
 | `ASSETS` | `assets` | static links on every page, duplicate `id`s per page, HTML tag pairing, CSS braces, undefined `var(--x)`, `url()`/`@import` |
-| `JS: MODULES` | `js` | relative imports, `node --check` |
+| `SERVICES` | `services` | routes without direct file work, favorites and puzzle rules, Safe Screen, storage fault → JSON error, Android host class split |
+| `INLINE-СТИЛИ` | `inline` | inline styles and `!important` stay within the `INLINE_BASELINE.json` baseline |
+| `JS: MODULES` | `js` | relative imports, shorthand properties without declaration (`{ name }`), `node --check` |
 | `TRANSLATIONS` | `i18n` | ru→en pairs, the `EN` dictionary, translations with no matching text in the UI, console strings in both languages |
 | `CONSOLE` | `console` | duration format, log filter, startup report |
 | `DEV PANEL` | `panel` | wiring, visibility inside mini-games, dragging with saved position, phone styles, labels; if the build has no panel at all the group is skipped, not failed |

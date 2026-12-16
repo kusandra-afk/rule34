@@ -1,3 +1,4 @@
+import { appRefs } from './state/refs.js';
 /**
  * Пауза фоновой галереи, пока открыт полноэкранный оверлей.
  *
@@ -106,14 +107,14 @@ function applyState() {
     // Пока окно было открыто, наблюдатель за концом ленты молчал. Если конец
     // уже на экране, без повторной подписки он не сработает сам — лента
     // осталась бы недогруженной до первого движения скролла.
-    if (window.galleryController && typeof window.galleryController.resumeInfiniteScroll === 'function') {
-        window.galleryController.resumeInfiniteScroll();
+    if (appRefs.galleryController && typeof appRefs.galleryController.resumeInfiniteScroll === 'function') {
+        appRefs.galleryController.resumeInfiniteScroll();
     }
 }
 
 export function initBackgroundPause() {
-    if (!document.body || window._backgroundPauseReady) return;
-    window._backgroundPauseReady = true;
+    if (!document.body || appRefs._backgroundPauseReady) return;
+    appRefs._backgroundPauseReady = true;
     new MutationObserver(applyState).observe(document.body, {
         attributes: true,
         attributeFilter: ['class']

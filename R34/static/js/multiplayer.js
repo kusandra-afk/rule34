@@ -81,7 +81,7 @@ export class BaseOnlineEngine {
 
         // Metered TURN key check. Без сохранённого ключа остаёмся на
         // дефолтном публичном STUN-наборе, объявленном выше.
-        const savedKey = localStorage.getItem('gameMeteredKey') || localStorage.getItem('hlMeteredKey') || localStorage.getItem('r34_metered_key');
+        const savedKey = localStorage.getItem('r34_metered_key') || localStorage.getItem('gameMeteredKey') || localStorage.getItem('hlMeteredKey');
         if (savedKey) {
             this.setupMeteredIce(savedKey);
         }

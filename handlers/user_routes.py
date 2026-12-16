@@ -1,18 +1,27 @@
-import time
-import json
+"""Маршруты данных пользователя: избранное, теги, настройки, Turso, пазлы.
+
+Здесь только разбор HTTP-запроса и ответ JSON. Правила и работу с хранилищем
+выполняют services/favorites.py и services/puzzles.py; ошибки домена
+поднимаются как ApiError и превращаются в JSON обработчиком из server.py.
+"""
 from flask import Blueprint, request, jsonify
-from handlers import console_ui as ui
+
 from handlers.core_utils import (
-    get_saved_api_key, load_my_favorites, get_turso_favorites, save_my_favorites_optimized,
-    save_turso_favorites, are_favorites_equal, load_excluded_tags, save_excluded_tags,
-    load_turso_config, save_turso_config, load_settings, save_settings, sanitize_settings,
-    check_is_favorited, invalidate_caches, REAL_USER_AGENT, session, enrich_favorites_with_post_data,
-    get_turso_puzzles, load_puzzle_completed, save_puzzle_completed_optimized, save_turso_puzzles,
-    enrich_puzzles_with_post_data, optimize_puzzles, merge_puzzle_lists
+    enrich_favorites_with_post_data,
+    get_saved_api_key,
+    load_excluded_tags,
+    load_settings,
+    load_turso_config,
+    sanitize_settings,
+    save_excluded_tags,
+    save_settings,
+    save_turso_config,
 )
+from services import favorites as favorites_service
+from services import puzzles as puzzles_service
+from services.errors import ApiError
 
 user_bp = Blueprint('user_bp', __name__)
-
 
 
 @user_bp.route('/api/my-favorites', methods=['GET', 'POST', 'OPTIONS'])
@@ -20,123 +29,62 @@ def api_my_favorites_handler():
     if request.method == 'OPTIONS':
         return jsonify({'ok': True})
     if request.method == 'GET':
-        turso_favorites = get_turso_favorites()
-        local_favorites = load_my_favorites()
-        
-        
-        if turso_favorites is not None:
-            turso_fav_map = {str(f.get('id')): f for f in turso_favorites}
-            local_fav_map = {str(f.get('id')): f for f in local_favorites}
-            
-            merged_favorites = list(turso_fav_map.values())
-            for fid, local_fav in local_fav_map.items():
-                if fid not in turso_fav_map:
-                    merged_favorites.append(local_fav)
-                else:
-                    turso_change = turso_fav_map[fid].get('change', 0)
-                    local_change = local_fav.get('change', 0)
-                    if local_change > turso_change:
-                        merged_favorites = [f for f in merged_favorites if str(f.get('id')) != fid]
-                        merged_favorites.append(local_fav)
-            
-            need_save_local = not are_favorites_equal(merged_favorites, local_favorites)
-            need_save_turso = not are_favorites_equal(merged_favorites, turso_favorites)
-            
-            if need_save_local:
-                save_my_favorites_optimized(merged_favorites)
-            
-            if need_save_turso:
-                save_turso_favorites(merged_favorites)
-                
-            active_favorites = [f for f in merged_favorites if f.get('is_deleted', 0) == 0]
-            return jsonify({'ok': True, 'favorites': active_favorites})
-        else:
-            active_favorites = [f for f in local_favorites if f.get('is_deleted', 0) == 0]
-            return jsonify({'ok': True, 'favorites': active_favorites})
-    else:
-        data = request.json or {}
-        post_id = data.get('postId')
-        action = data.get('action')
-        if not post_id or not action:
-            return jsonify({'ok': False, 'error': 'Missing postId or action'}), 400
+        return jsonify({'ok': True, 'favorites': favorites_service.load_favorites()})
 
-        favorites = load_my_favorites()
-        pid_str = str(post_id)
-        now_ts = int(time.time() * 1000)
+    data = request.json or {}
+    count = favorites_service.set_favorite(data.get('postId'), data.get('action'))
+    return jsonify({'ok': True, 'favoritesCount': count})
 
-        existing_idx = None
-        for i, f in enumerate(favorites):
-            if str(f.get('id')) == pid_str:
-                existing_idx = i
-                break
-
-        if action == 'add':
-            if existing_idx is not None:
-                favorites[existing_idx]['is_deleted'] = 0
-                favorites[existing_idx]['change'] = now_ts
-            else:
-                favorites.insert(0, {'id': pid_str, 'change': now_ts, 'is_deleted': 0})
-        elif action == 'delete':
-            if existing_idx is not None:
-                favorites[existing_idx]['is_deleted'] = 1
-                favorites[existing_idx]['change'] = now_ts
-            else:
-                favorites.insert(0, {'id': pid_str, 'change': now_ts, 'is_deleted': 1})
-
-        save_my_favorites_optimized(favorites)
-        save_turso_favorites(favorites)
-        
-        active_count = len([f for f in favorites if f.get('is_deleted', 0) == 0])
-        return jsonify({'ok': True, 'favoritesCount': active_count})
 
 @user_bp.route('/api/excluded-tags', methods=['GET', 'POST', 'OPTIONS'])
 def api_excluded_tags_handler():
     if request.method == 'OPTIONS':
         return jsonify({'ok': True})
     if request.method == 'GET':
-        tags = load_excluded_tags()
-        return jsonify({'ok': True, 'tags': tags})
-    else:
-        data = request.json or {}
-        tags = data.get('tags')
-        if not isinstance(tags, list):
-            return jsonify({'ok': False, 'error': 'Invalid tags format'}), 400
-        if not save_excluded_tags(tags):
-            return jsonify({'ok': False, 'error': 'excluded_tags_not_saved'}), 500
-        return jsonify({'ok': True, 'tags': tags})
+        return jsonify({'ok': True, 'tags': load_excluded_tags()})
+
+    data = request.json or {}
+    tags = data.get('tags')
+    if not isinstance(tags, list):
+        return jsonify({'ok': False, 'error': 'Invalid tags format'}), 400
+    if not save_excluded_tags(tags):
+        return jsonify({'ok': False, 'error': 'excluded_tags_not_saved'}), 500
+    return jsonify({'ok': True, 'tags': tags})
+
 
 @user_bp.route('/api/turso-config', methods=['GET', 'POST', 'OPTIONS'])
 def api_turso_config_handler():
     if request.method == 'OPTIONS':
         return jsonify({'ok': True})
     if request.method == 'GET':
-        config = load_turso_config()
-        return jsonify({'ok': True, 'config': config})
-    else:
-        data = request.json or {}
-        url = str(data.get('turso_url', '')).strip()
-        token = str(data.get('turso_token', '')).strip()
-        config = {'turso_url': url, 'turso_token': token}
-        if not save_turso_config(config):
-            return jsonify({'ok': False, 'error': 'turso_config_not_saved'}), 500
-        return jsonify({'ok': True, 'config': config})
+        return jsonify({'ok': True, 'config': load_turso_config()})
+
+    data = request.json or {}
+    config = {
+        'turso_url': str(data.get('turso_url', '')).strip(),
+        'turso_token': str(data.get('turso_token', '')).strip(),
+    }
+    if not save_turso_config(config):
+        return jsonify({'ok': False, 'error': 'turso_config_not_saved'}), 500
+    return jsonify({'ok': True, 'config': config})
+
 
 @user_bp.route('/api/settings', methods=['GET', 'POST', 'OPTIONS'])
 def api_settings_handler():
     if request.method == 'OPTIONS':
         return jsonify({'ok': True})
     if request.method == 'GET':
-        settings = load_settings()
-        return jsonify({'ok': True, 'settings': settings})
-    else:
-        data = request.json or {}
-        settings = data.get('settings')
-        if not isinstance(settings, dict):
-            return jsonify({'ok': False, 'error': 'Invalid settings format'}), 400
-        sanitized = sanitize_settings(settings)
-        if not save_settings(sanitized):
-            return jsonify({'ok': False, 'error': 'settings_not_saved'}), 500
-        return jsonify({'ok': True, 'settings': sanitized})
+        return jsonify({'ok': True, 'settings': load_settings()})
+
+    data = request.json or {}
+    settings = data.get('settings')
+    if not isinstance(settings, dict):
+        return jsonify({'ok': False, 'error': 'Invalid settings format'}), 400
+    sanitized = sanitize_settings(settings)
+    if not save_settings(sanitized):
+        return jsonify({'ok': False, 'error': 'settings_not_saved'}), 500
+    return jsonify({'ok': True, 'settings': sanitized})
+
 
 @user_bp.route('/api/favorite', methods=['POST', 'OPTIONS'])
 def api_favorite():
@@ -145,72 +93,10 @@ def api_favorite():
     data = request.json or {}
     post_id = data.get('postId')
     action = data.get('action')
-
     if not post_id or not action:
         return jsonify({'ok': False, 'error': 'Missing postId or action'}), 400
+    return jsonify(favorites_service.toggle_remote_favorite(post_id, action))
 
-    user_id, api_key = get_saved_api_key()
-    if not user_id or not api_key:
-        return jsonify({'ok': False, 'error': 'Необходима авторизация!'}), 401
-
-    pid_str = str(post_id)
-    try:
-        is_fav_initially = check_is_favorited(user_id, pid_str, api_key=api_key)
-        if action == 'add' and is_fav_initially:
-            invalidate_caches()
-            return jsonify({'ok': True, 'verified': True, 'message': 'Уже в фаворитах'})
-        if action == 'delete' and not is_fav_initially:
-            invalidate_caches()
-            return jsonify({'ok': True, 'verified': True, 'message': 'Уже не в фаворитах'})
-
-        headers_base = {
-            'User-Agent': REAL_USER_AGENT,
-            'Referer': f'https://rule34.xxx/index.php?page=post&s=view&id={pid_str}',
-            'Cookie': f'user_id={user_id}; pass_hash={api_key}; api_key={api_key}',
-            'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8'
-        }
-
-        candidates = []
-        if action == 'add':
-            candidates = [
-                f"https://rule34.xxx/index.php?page=favorites&s=save&id={pid_str}&user_id={user_id}&api_key={api_key}",
-                f"https://api.rule34.xxx/index.php?page=dapi&s=favorite&q=add&id={pid_str}&user_id={user_id}&api_key={api_key}",
-                f"https://rule34.xxx/index.php?page=favorites&s=add&id={pid_str}&user_id={user_id}&api_key={api_key}"
-            ]
-        else:
-            candidates = [
-                f"https://rule34.xxx/index.php?page=favorites&s=delete&id={pid_str}&user_id={user_id}&api_key={api_key}",
-                f"https://api.rule34.xxx/index.php?page=dapi&s=favorite&q=delete&id={pid_str}&user_id={user_id}&api_key={api_key}"
-            ]
-
-        verified = False
-        for url in candidates:
-            try:
-                session.get(url, headers=headers_base, timeout=10)
-                is_fav_now = check_is_favorited(user_id, pid_str, api_key=api_key, use_cache=False)
-                if (action == 'add' and is_fav_now) or (action == 'delete' and not is_fav_now):
-                    verified = True
-                    break
-            except Exception:
-                pass
-
-        invalidate_caches()
-        if not verified:
-            # Ни один способ не сработал: rule34 не принял изменение. Раньше
-            # это уходило как 200 с ok:true и флагом verified:false — ошибка
-            # выглядела успехом и в консоли, и для всякого, кто смотрел на
-            # статус. Теперь это честная ошибка шлюза.
-            return jsonify({
-                'ok': False,
-                'verified': False,
-                # Локальная отметка к этому моменту уже сохранена отдельным
-                # запросом /api/my-favorites, поэтому пишем именно так: иначе
-                # строка «не подтвердил» читается как «избранное потерялось».
-                'error': 'rule34 не подтвердил изменение — в галерее отметка сохранена локально',
-            }), 502
-        return jsonify({'ok': True, 'verified': True})
-    except Exception as e:
-        return jsonify({'ok': False, 'error': str(e)}), 500
 
 @user_bp.route('/api/favorites', methods=['GET', 'OPTIONS'])
 def api_get_favorites():
@@ -220,25 +106,11 @@ def api_get_favorites():
     if not user_id or not api_key:
         return jsonify({'ok': False, 'error': 'Unauthorized'}), 401
 
-    try:
-        url = f"https://api.rule34.xxx/index.php?page=dapi&s=post&q=index&tags=fav:{user_id}&user_id={user_id}&api_key={api_key}&json=1&limit=1000&fields=tag_info"
-        resp = session.get(url, headers={'User-Agent': REAL_USER_AGENT}, timeout=15)
-        if resp.status_code == 200:
-            try:
-                text = resp.text
-                if text and text.strip().startswith('['):
-                    data = json.loads(text)
-                    if isinstance(data, list):
-                        return jsonify(data)
-            except Exception:
-                pass
-        favorites = load_my_favorites()
-        active_favorites = [f for f in favorites if f.get('is_deleted', 0) == 0]
-        return jsonify(active_favorites)
-    except Exception:
-        favorites = load_my_favorites()
-        active_favorites = [f for f in favorites if f.get('is_deleted', 0) == 0]
-        return jsonify(active_favorites)
+    remote = favorites_service.remote_favorites(user_id, api_key)
+    if remote is not None:
+        return jsonify(remote)
+    return jsonify(favorites_service.active_only(favorites_service.load_local()))
+
 
 @user_bp.route('/api/enrich-favorites', methods=['POST', 'OPTIONS'])
 def api_enrich_favorites():
@@ -248,109 +120,25 @@ def api_enrich_favorites():
     ids = data.get('ids', [])
     if not isinstance(ids, list):
         return jsonify({'ok': False, 'error': 'Invalid IDs list'}), 400
-    
-    optimized_list = [{'id': fid} for fid in ids]
-    enriched = enrich_favorites_with_post_data(optimized_list)
+    enriched = enrich_favorites_with_post_data([{'id': fid} for fid in ids])
     return jsonify({'ok': True, 'posts': enriched})
 
 
 @user_bp.route('/api/puzzle-completed', methods=['GET', 'POST', 'OPTIONS'])
 def api_puzzle_completed():
-    try:
-        if request.method == 'OPTIONS':
-            return jsonify({'ok': True})
-        if request.method == 'GET':
-            turso_puzzles = get_turso_puzzles()
-            local_puzzles = load_puzzle_completed()
+    if request.method == 'OPTIONS':
+        return jsonify({'ok': True})
+    if request.method == 'GET':
+        include_deleted = request.args.get('includeDeleted', '').lower() in ('1', 'true', 'yes')
+        return jsonify({'ok': True, 'puzzles': puzzles_service.get_puzzles(include_deleted)})
 
+    data = request.json or {}
+    # Удаление: { action: 'delete', postId } — корзина.
+    # Восстановление: { action: 'restore', postId } — вернуть из корзины.
+    if data.get('action') in ('delete', 'restore'):
+        pid = data.get('postId') or data.get('id')
+        result = puzzles_service.set_puzzle_flag(data.get('action'), pid)
+        return jsonify({'ok': True, **result})
 
-            # По умолчанию в библиотеку попадают только активные (не-томбстоны).
-            # С параметром includeDeleted=1 отдаём и удалённые — это «корзина»:
-            # клиент показывает их с кнопкой восстановления.
-            include_deleted = request.args.get('includeDeleted', '').lower() in ('1', 'true', 'yes')
-            def _active(puzzles):
-                return [p for p in (puzzles or []) if not p.get('is_deleted')]
-
-            enriched = []
-            if turso_puzzles and local_puzzles:
-                # Общий мердж (core_utils.merge_puzzle_lists): учитывает и
-                # lastUpdated, и change, поэтому отметка удаления не проигрывает
-                # старой живой копии.
-                optimized_puzzles = optimize_puzzles(
-                    merge_puzzle_lists(turso_puzzles, local_puzzles))
-                save_puzzle_completed_optimized(optimized_puzzles)
-                save_turso_puzzles(optimized_puzzles)
-                enriched = enrich_puzzles_with_post_data(optimized_puzzles)
-            elif turso_puzzles:
-                optimized_puzzles = optimize_puzzles(turso_puzzles)
-                save_puzzle_completed_optimized(optimized_puzzles)
-                enriched = enrich_puzzles_with_post_data(optimized_puzzles)
-            else:
-                optimized_puzzles = optimize_puzzles(local_puzzles)
-                enriched = enrich_puzzles_with_post_data(optimized_puzzles)
-
-            result = enriched if include_deleted else _active(enriched)
-            return jsonify({'ok': True, 'puzzles': result})
-        else:
-            data = request.json or {}
-            # Удаление: библиотека шлёт { action: 'delete', postId: '...' }.
-            # Восстановление: { action: 'restore', postId: '...' }.
-            # Ключом записи в хранилище служит postId (см. optimize_puzzles).
-            #
-            # ВАЖНО: физически запись не стирается, а помечается is_deleted=1 со
-            # свежим change. Это ровно та же mark-then-purge модель, что у
-            # избранного (см. FAVORITES_PURGE_DAYS): томбстон живёт ещё
-            # PUZZLES_PURGE_DAYS дней, чтобы удаление успело доехать до других
-            # устройств через Turso и не «воскресло» от старой копии, после чего
-            # purge_old_deleted_puzzles (и DELETE в get_turso_puzzles) вычищает
-            # его насовсем. Пока он жив — его можно вернуть (как корзина).
-            if data.get('action') in ('delete', 'restore'):
-                pid = str(data.get('postId') or data.get('id') or '').strip()
-                if not pid:
-                    return jsonify({'ok': False, 'error': 'postId is required'}), 400
-
-                now_ms = int(time.time() * 1000)
-                local_puzzles = load_puzzle_completed()
-                found = False
-                for p in local_puzzles:
-                    if isinstance(p, dict) and str(p.get('postId', p.get('id', ''))) == pid:
-                        found = True
-                        p['is_deleted'] = 0 if data.get('action') == 'restore' else 1
-                        p['change'] = now_ms
-                        # Восстановление — это «снова активно», но и последнее
-                        # касание: lastUpdated не трогаем, чтобы не менять
-                        # позицию в сортировке «сначала новые».
-                        if data.get('action') == 'restore':
-                            p.pop('deleted_at', None)
-
-                if not found:
-                    return jsonify({'ok': False, 'error': 'puzzle_not_found'}), 404
-
-                if not save_puzzle_completed_optimized(local_puzzles):
-                    return jsonify({'ok': False, 'error': 'puzzles_not_saved'}), 500
-                try:
-                    save_turso_puzzles(optimize_puzzles(local_puzzles))
-                except Exception as e:
-                    # Облако необязательно: локально уже сохранено, поэтому
-                    # ответ остаётся успешным, но сбой видно в консоли.
-                    ui.warn(f'puzzles: Turso save failed: {e}')
-                active = len([p for p in local_puzzles if not p.get('is_deleted')])
-                return jsonify({'ok': True, 'remaining': active, 'action': data.get('action')})
-
-            puzzles = data.get('puzzles')
-            if not isinstance(puzzles, list):
-                return jsonify({'ok': False, 'error': 'Invalid puzzles format'}), 400
-            
-            optimized_puzzles = optimize_puzzles(puzzles)
-            if not save_puzzle_completed_optimized(optimized_puzzles):
-                return jsonify({'ok': False, 'error': 'puzzles_not_saved'}), 500
-            try:
-                save_turso_puzzles(optimized_puzzles)
-            except Exception as e:
-                ui.warn(f'puzzles: Turso save failed: {e}')
-            return jsonify({'ok': True})
-    except Exception as e:
-        print(f"Error in api_puzzle_completed: {e}")
-        import traceback
-        traceback.print_exc()
-        return jsonify({'ok': False, 'error': str(e)}), 500
+    puzzles_service.save_puzzles(data.get('puzzles'))
+    return jsonify({'ok': True})

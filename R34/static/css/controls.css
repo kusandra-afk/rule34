@@ -76,13 +76,13 @@
   text-align: right;
 }
 
-/* ---------- Компактный прогресс и таймер для многоколончатого режима ---------- */
-.card-ambient-progress,
+/* ---------- Компактный прогресс (полоска внизу карточки) и таймер ---------- */
 .card-video-duration-pill {
   display: none;
 }
 
-.multi-cols-mode .card-ambient-progress {
+/* Тонкая полоса видна во всех режимах, пока панель управления скрыта. */
+.card-ambient-progress {
   position: absolute;
   left: 0;
   right: 0;
@@ -95,11 +95,11 @@
   overflow: hidden;
   pointer-events: none;
   opacity: 1;
-  transition: opacity 0.18s var(--ease);
+  transition: opacity 0.18s var(--ease), transform 0.22s var(--ease);
 }
 
-.multi-cols-mode .card-ambient-progress-buffered,
-.multi-cols-mode .card-ambient-progress-fill {
+.card-ambient-progress-buffered,
+.card-ambient-progress-fill {
   position: absolute;
   inset: 0;
   transform: scaleX(0);
@@ -108,13 +108,50 @@
   pointer-events: none;
 }
 
-.multi-cols-mode .card-ambient-progress-buffered {
+.card-ambient-progress-buffered {
   background: rgba(255, 255, 255, 0.18);
 }
 
-.multi-cols-mode .card-ambient-progress-fill {
+.card-ambient-progress-fill {
   background: linear-gradient(90deg, var(--accent, #ff3b6b) 0%, var(--accent-alt, #ff5e8c) 100%);
   box-shadow: 0 0 8px rgba(var(--accent-rgb, 255, 59, 107), 0.5);
+}
+
+/* Одноколоночный режим: пока панель управления видна, полоска скрыта;
+   панель с обычным прогрессом плавно поднимается из низа, а при скрытии
+   уезжает вниз, оставляя тонкую полосу. */
+.media-container:not(.custom-cols) .in-card-controls {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0);
+  transition: opacity 0.24s var(--ease),
+              transform 0.3s var(--ease),
+              visibility 0s linear 0s;
+  will-change: transform;
+}
+
+.media-container:not(.custom-cols) .in-card-controls.hide-controls {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(100%);
+  /* visibility переключаем только после того, как панель уехала вниз:
+     иначе скрытие выглядит рывком. */
+  transition: opacity 0.24s var(--ease),
+              transform 0.3s var(--ease),
+              visibility 0s linear 0.3s;
+}
+
+.media-container:not(.custom-cols):has(.in-card-controls:not(.hide-controls)) .card-ambient-progress {
+  opacity: 0;
+  transform: translateY(4px);
+  transition: opacity 0.24s var(--ease), transform 0.24s var(--ease);
+}
+
+.media-container:not(.custom-cols):has(.in-card-controls.hide-controls) .card-ambient-progress {
+  opacity: 1;
+  transform: translateY(0);
+  transition: opacity 0.24s var(--ease), transform 0.24s var(--ease);
 }
 
 .multi-cols-mode .card-video-duration-pill {
@@ -406,6 +443,94 @@ body.can-hover .center-play-btn:hover {
 .seek-indicator.visible {
   opacity: 1;
 }
+/* Значок и подпись перемотки: были inline-стилями в videoPlayer.js. */
+.seek-indicator-icon {
+  font-size: 3rem;
+  margin-bottom: 8px;
+}
+.seek-indicator-text {
+  font-size: 1.2rem;
+  font-weight: bold;
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.8);
+}
+/* ---------- Unplayable video ---------- */
+.video-error-overlay {
+  display: none;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 12;
+  max-width: min(88%, 320px);
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: rgba(10, 12, 18, 0.8);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  color: #fff;
+  text-align: center;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  pointer-events: none;
+}
+
+.video-error-overlay svg {
+  width: 22px;
+  height: 22px;
+  margin-bottom: 2px;
+  color: #ffb020;
+}
+
+.video-error-title {
+  font-size: 0.82rem;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.video-error-hint {
+  font-size: 0.72rem;
+  line-height: 1.3;
+  opacity: 0.82;
+}
+
+.video-unplayable video {
+  opacity: 0;
+}
+
+.video-error-poster {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: var(--media-object-fit, cover);
+  border-radius: inherit;
+  background: var(--dark);
+  pointer-events: none;
+  z-index: 1;
+}
+
+.media-slide .video-error-poster {
+  height: 100vh;
+  height: 100dvh;
+  object-fit: contain;
+  border-radius: 0;
+  background: transparent;
+}
+
+.video-unplayable .video-error-overlay {
+  display: flex;
+}
+
+.video-unplayable .center-play-btn,
+.video-unplayable .video-bottom-play-btn,
+.video-unplayable .in-card-controls,
+.video-unplayable .card-ambient-progress,
+.video-unplayable .video-loading-spinner {
+  display: none;
+}
+
 /* ---------- Loading Spinner ---------- */
 .video-loading-spinner {
   position: absolute;

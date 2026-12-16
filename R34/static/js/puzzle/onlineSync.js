@@ -2,6 +2,8 @@
 // Online Sync Manager - Handles Puzzle Multiplayer Packets
 // ============================================================
 
+import { showConfirmModal } from '../modals/confirmModal.js';
+
 export class OnlineSync {
     static handleHostReceivedMessage(onlineMgr, clientPlayerId, packet) {
         if (packet.type === 'JOIN') {
@@ -200,13 +202,9 @@ export class OnlineSync {
             if (onlineMgr.roomData && (packet.playerId === onlineMgr.roomData.hostId || packet.type === 'ROOM_CLOSED')) {
                 if (onlineMgr.active) {
                     onlineMgr.showToast('Комната закрыта организатором. Соединение разорвано.', 'danger', 'ban');
-                    if (typeof window.showConfirmModal === 'function') {
-                        window.showConfirmModal('Комната закрыта', 'Организатор закрыл комнату. Соединение отключено.', { hideCancel: true, confirmLabel: 'Понятно' }).then(() => {
-                            onlineMgr.leaveRoom();
-                        });
-                    } else {
+                    showConfirmModal('Комната закрыта', 'Организатор закрыл комнату. Соединение отключено.', { hideCancel: true, confirmLabel: 'Понятно' }).then(() => {
                         onlineMgr.leaveRoom();
-                    }
+                    });
                 }
             } else if (onlineMgr.roomData?.players) {
                 const oldPlayer = onlineMgr.roomData.players[packet.playerId];

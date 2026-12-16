@@ -1,17 +1,19 @@
+import { appRefs } from '../state/refs.js';
 import { lockPageScroll, releasePageScroll } from '../backgroundPause.js';
+import { rememberScrollAt, restoreScroll } from '../scrollState.js?v=2.5.6';
 /**
  * Puzzle Game Launcher & Menu Component
  */
 
-import { PuzzleGame } from './puzzleGame.js?v=2.5.17';
-import { PuzzleOnlineManager } from './puzzleOnline.js?v=2.5.8';
+import { PuzzleGame } from './puzzleGame.js?v=2.5.20';
+import { PuzzleOnlineManager } from './puzzleOnline.js?v=2.5.9';
 import { loadResume, clearResume } from '../puzzle/resume.js';
 import { icon } from '../icons.js';
 import { getSavedExcludedTags } from '../init/initServerSync.js';
 
 export function startPuzzleGame() {
     // Check if video tag is in active tags before starting puzzle
-    const activeTags = window.tagSearch ? window.tagSearch.activeTags.filter(t => t.active).map(t => t.value.toLowerCase()) : [];
+    const activeTags = appRefs.tagSearch ? appRefs.tagSearch.activeTags.filter(t => t.active).map(t => t.value.toLowerCase()) : [];
     if (activeTags.includes('video')) {
         const modal = document.createElement('div');
         modal.style.cssText = `
@@ -93,9 +95,9 @@ export function startPuzzleGame() {
     }
     
     const getEligiblePosts = () => {
-        const isFavActive = window.gallery && window.gallery.isFavoritesActive;
-        const allPosts = (window.gallery && Array.isArray(isFavActive ? window.gallery.favoritesPosts : window.gallery.currentPosts))
-            ? (isFavActive ? window.gallery.favoritesPosts : window.gallery.currentPosts)
+        const isFavActive = appRefs.gallery && appRefs.gallery.isFavoritesActive;
+        const allPosts = (appRefs.gallery && Array.isArray(isFavActive ? appRefs.gallery.favoritesPosts : appRefs.gallery.currentPosts))
+            ? (isFavActive ? appRefs.gallery.favoritesPosts : appRefs.gallery.currentPosts)
             : [];
         const isVideo = p => p.file_url && (p.file_url.endsWith('.webm') || p.file_url.endsWith('.mp4'));
         const allowLong = localStorage.getItem('r34_puzzle_allow_long_images') === 'true';
@@ -104,7 +106,7 @@ export function startPuzzleGame() {
             return p.width && p.height && (p.height / p.width > 2.8);
         };
         
-        const inactiveTags = window.tagSearch ? window.tagSearch.activeTags.filter(t => !t.active).map(t => t.value.toLowerCase()) : [];
+        const inactiveTags = appRefs.tagSearch ? appRefs.tagSearch.activeTags.filter(t => !t.active).map(t => t.value.toLowerCase()) : [];
         const excludedTagsSet = new Set([...(getSavedExcludedTags() || []).map(t => t.toLowerCase()), ...inactiveTags]);
 
         return allPosts.filter(p => {
@@ -136,28 +138,28 @@ export function startPuzzleGame() {
     };
 
     const loadMorePostsForPuzzle = async (forceLoad = false) => {
-        if (!window.galleryController) return false;
-        if (window.galleryController.loading || window.galleryController.reachedEnd) return false;
+        if (!appRefs.galleryController) return false;
+        if (appRefs.galleryController.loading || appRefs.galleryController.reachedEnd) return false;
         const modeGalleryBtn = document.getElementById('modeGalleryBtn');
         if (modeGalleryBtn && !modeGalleryBtn.classList.contains('active')) {
             return false;
         }
         if (forceLoad) {
-            window._forceLoadPosts = true;
+            appRefs._forceLoadPosts = true;
         }
-        window.galleryController.page++;
+        appRefs.galleryController.page++;
         try {
-            const currentQuery = window.tagSearch ? window.tagSearch.getTagsQuery() : '';
-            await window.galleryController.loadPosts(currentQuery, true);
-            window._forceLoadPosts = false;
+            const currentQuery = appRefs.tagSearch ? appRefs.tagSearch.getTagsQuery() : '';
+            await appRefs.galleryController.loadPosts(currentQuery, true);
+            appRefs._forceLoadPosts = false;
             return true;
         } catch (e) {
             console.error('Failed to load more posts for puzzle:', e);
-            window._forceLoadPosts = false;
+            appRefs._forceLoadPosts = false;
             return false;
         }
     };
-    window.loadMorePostsForPuzzle = loadMorePostsForPuzzle;
+    appRefs.loadMorePostsForPuzzle = loadMorePostsForPuzzle;
 
     const showPuzzleToast = (msg, duration = 3500) => {
         // Тост пазла переиспользует тот же #error, что и ошибки галереи
@@ -204,16 +206,16 @@ export function startPuzzleGame() {
         const post = snapshot && snapshot.post;
         if (!post) return;
 
-        window.puzzleGameActive = true;
+        appRefs.puzzleGameActive = true;
         if (getEligiblePosts().length < 15) {
             loadMorePostsForPuzzle();
         }
 
         const game = new PuzzleGame(post, null, async () => {
-            window.activePuzzleGame = null;
+            appRefs.activePuzzleGame = null;
             loadMorePostsForPuzzle();
         });
-        window.activePuzzleGame = game;
+        appRefs.activePuzzleGame = game;
 
         if (post.width && post.height) {
             game.aspectRatio = post.width / post.height;
@@ -232,7 +234,7 @@ export function startPuzzleGame() {
             return;
         }
         
-        window.puzzleGameActive = true;
+        appRefs.puzzleGameActive = true;
         // Новая сборка заменяет сохранённую: продолжать старую уже не нужно.
         clearResume();
 
@@ -241,7 +243,7 @@ export function startPuzzleGame() {
         }
 
         const game = new PuzzleGame(currentPost, null, async () => {
-            window.activePuzzleGame = null;
+            appRefs.activePuzzleGame = null;
             loadMorePostsForPuzzle();
             
             const nextPost = getUnsolvedPost(currentPost ? currentPost.id : null);
@@ -258,7 +260,7 @@ export function startPuzzleGame() {
                 }
             }
         });
-        window.activePuzzleGame = game;
+        appRefs.activePuzzleGame = game;
         game.start();
     };
 
@@ -415,12 +417,14 @@ export function startPuzzleGame() {
             const modesSection = card.querySelector('#pzModesSection');
             if (bodyEl && modesSection) bodyEl.insertBefore(resumeBar, modesSection);
             resumeBar.onclick = () => {
-                closeMenu();
+                closeMenu(null, true);
                 startResumeGame(resumeSnapshot);
             };
         }
         // Меню полноэкранное: под ним страница не скроллится и не грузит
-        // ленту, пока оно открыто.
+        // ленту, пока оно открыто. Позицию ленты запоминаем, чтобы вернуть
+        // её после закрытия меню (блокировка прокрутки сжимает документ).
+        rememberScrollAt('puzzleMenu', window.scrollY || window.pageYOffset || 0);
         lockPageScroll();
 
         let isClosing = false;
@@ -432,26 +436,34 @@ export function startPuzzleGame() {
         };
         document.addEventListener('keydown', onEscClose);
 
-        const closeMenu = () => {
+        const closeMenu = (afterClose, immediate = false) => {
             if (isClosing) return;
             isClosing = true;
             document.removeEventListener('keydown', onEscClose);
-            menuModal.style.animation = 'pzFadeOut 0.18s ease-out forwards';
             if (multiCheckInterval) clearInterval(multiCheckInterval);
-            setTimeout(() => {
+            const finish = () => {
                 menuModal.remove();
                 releasePageScroll();
-            }, 180);
+                restoreScroll('puzzleMenu');
+                if (typeof afterClose === 'function') afterClose();
+            };
+            if (immediate) {
+                finish();
+                return;
+            }
+            menuModal.style.animation = 'pzFadeOut 0.18s ease-out forwards';
+            setTimeout(finish, 180);
         };
 
-        menuModal.querySelector('#pzMenuCloseBtn').onclick = closeMenu;
+        menuModal.querySelector('#pzMenuCloseBtn').onclick = () => closeMenu();
         const backBtn = menuModal.querySelector('#pzMenuBackBtn');
         if (backBtn) {
             backBtn.onclick = () => {
-                closeMenu();
-                import('../modals/gameChoiceModal.js').then(({ openGameChoiceModal }) => {
-                    openGameChoiceModal(startPuzzleGame);
-                });
+                closeMenu(() => {
+                    import('../modals/gameChoiceModal.js').then(({ openGameChoiceModal }) => {
+                        openGameChoiceModal(startPuzzleGame);
+                    });
+                }, true);
             };
         }
         menuModal.onclick = (e) => {
@@ -464,7 +476,7 @@ export function startPuzzleGame() {
             const originalHtml = btn.innerHTML;
 
             const launch = (post) => {
-                closeMenu();
+                closeMenu(null, true);
                 startGame(post);
             };
 
@@ -475,9 +487,9 @@ export function startPuzzleGame() {
                 showPuzzleToast("В галерее пусто, автоматически подгружаем картинки для пазла...", 4000);
                 (async () => {
                     try {
-                        const currentQuery = window.tagSearch ? window.tagSearch.getTagsQuery() : '';
-                        if (window.galleryController) {
-                            await window.galleryController.immediateLoadPosts(currentQuery, false);
+                        const currentQuery = appRefs.tagSearch ? appRefs.tagSearch.getTagsQuery() : '';
+                        if (appRefs.galleryController) {
+                            await appRefs.galleryController.immediateLoadPosts(currentQuery, false);
                         }
                         const loadedEligible = getEligiblePosts();
                         if (loadedEligible.length > 0) {
@@ -513,7 +525,7 @@ export function startPuzzleGame() {
         const multiBtn = menuModal.querySelector('#pzStartMultiplayerBtn');
         const warningTag = menuModal.querySelector('#pzKeyWarningTag');
         const updateMultiBtnState = () => {
-            const key = localStorage.getItem('gameMeteredKey') || localStorage.getItem('hlMeteredKey');
+            const key = localStorage.getItem('r34_metered_key') || localStorage.getItem('gameMeteredKey') || localStorage.getItem('hlMeteredKey');
             if (!key) {
                 multiBtn.classList.add('is-disabled');
                 multiBtn.setAttribute('aria-disabled', 'true');
@@ -534,7 +546,7 @@ export function startPuzzleGame() {
         const multiCheckInterval = setInterval(updateMultiBtnState, 500);
 
         multiBtn.onclick = (e) => {
-            const key = localStorage.getItem('gameMeteredKey') || localStorage.getItem('hlMeteredKey');
+            const key = localStorage.getItem('r34_metered_key') || localStorage.getItem('gameMeteredKey') || localStorage.getItem('hlMeteredKey');
             if (!key) {
                 showPuzzleToast('Для онлайн-игры необходимо указать API Ключ Metered.ca в главном меню выбора игр.', 4000);
                 return;
@@ -544,15 +556,15 @@ export function startPuzzleGame() {
             const originalHtml = btn.innerHTML;
             
             const launch = (post) => {
-                closeMenu();
+                closeMenu(null, true);
                 const startMultiplayerGameFlow = (post) => {
-                    window.puzzleGameActive = true;
+                    appRefs.puzzleGameActive = true;
                     if (getEligiblePosts().length < 15) {
                         loadMorePostsForPuzzle();
                     }
 
                     const game = new PuzzleGame(post, null, async () => {
-                        window.activePuzzleGame = null;
+                        appRefs.activePuzzleGame = null;
                         loadMorePostsForPuzzle();
                         
                         const nextPost = getUnsolvedPost(post ? post.id : null);
@@ -569,7 +581,7 @@ export function startPuzzleGame() {
                             }
                         }
                     });
-                    window.activePuzzleGame = game;
+                    appRefs.activePuzzleGame = game;
                     
                     if (post && post.width && post.height) {
                         game.aspectRatio = post.width / post.height;
@@ -587,9 +599,9 @@ export function startPuzzleGame() {
                 showPuzzleToast("В галерее пусто, автоматически подгружаем картинки для пазла...", 4000);
                 (async () => {
                     try {
-                        const currentQuery = window.tagSearch ? window.tagSearch.getTagsQuery() : '';
-                        if (window.galleryController) {
-                            await window.galleryController.immediateLoadPosts(currentQuery, false);
+                        const currentQuery = appRefs.tagSearch ? appRefs.tagSearch.getTagsQuery() : '';
+                        if (appRefs.galleryController) {
+                            await appRefs.galleryController.immediateLoadPosts(currentQuery, false);
                         }
                         const loadedEligible = getEligiblePosts();
                         if (loadedEligible.length > 0) {
@@ -613,5 +625,3 @@ export function startPuzzleGame() {
 
     showModeMenu();
 }
-
-window.openPuzzleMenu = startPuzzleGame;

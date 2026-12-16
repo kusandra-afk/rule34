@@ -1,138 +1,80 @@
 import os
 import json
 import time
-import base64
 import threading
-import functools
 import requests
 from concurrent.futures import ThreadPoolExecutor
-from urllib.parse import urlparse
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
-# Try cryptography first (modern standard), then pycryptodome Crypto
-try:
-    from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
-    from cryptography.hazmat.primitives import padding
-
-    def aes_encrypt(key: bytes, plaintext_str: str) -> str:
-        iv = os.urandom(16)
-        padder = padding.PKCS7(128).padder()
-        padded = padder.update(plaintext_str.encode('utf-8')) + padder.finalize()
-        cipher = Cipher(algorithms.AES(key), modes.CBC(iv))
-        encryptor = cipher.encryptor()
-        ct = encryptor.update(padded) + encryptor.finalize()
-        return base64.b64encode(iv + ct).decode('utf-8')
-
-    def aes_decrypt(key: bytes, b64_ciphertext: str) -> str:
-        raw = base64.b64decode(b64_ciphertext)
-        iv = raw[:16]
-        ct = raw[16:]
-        cipher = Cipher(algorithms.AES(key), modes.CBC(iv))
-        decryptor = cipher.decryptor()
-        padded = decryptor.update(ct) + decryptor.finalize()
-        unpadder = padding.PKCS7(128).unpadder()
-        return (unpadder.update(padded) + unpadder.finalize()).decode('utf-8')
-
-    def get_secure_random_bytes(n: int) -> bytes:
-        return os.urandom(n)
-
-except ImportError:
-    from Crypto.Cipher import AES
-    from Crypto.Util.Padding import pad, unpad
-    from Crypto.Random import get_random_bytes
-
-    def aes_encrypt(key: bytes, plaintext_str: str) -> str:
-        iv = get_random_bytes(16)
-        cipher = AES.new(key, AES.MODE_CBC, iv)
-        padded = pad(plaintext_str.encode('utf-8'), AES.block_size)
-        ct = cipher.encrypt(padded)
-        return base64.b64encode(iv + ct).decode('utf-8')
-
-    def aes_decrypt(key: bytes, b64_ciphertext: str) -> str:
-        raw = base64.b64decode(b64_ciphertext)
-        iv = raw[:16]
-        ct = raw[16:]
-        cipher = AES.new(key, AES.MODE_CBC, iv)
-        return unpad(cipher.decrypt(ct), AES.block_size).decode('utf-8')
-
-    def get_secure_random_bytes(n: int) -> bytes:
-        return get_random_bytes(n)
+from handlers.crypto_utils import aes_encrypt, aes_decrypt, get_secure_random_bytes
+from handlers.network_utils import (
+    NETWORK_MODE_LOCAL,
+    NETWORK_MODE_LAN,
+    set_network_mode,
+    is_allowed_origin,
+    is_allowed_target_url,
+)
+from handlers.cache_utils import (
+    CACHE_LOCK,
+    VALIDATION_CACHE_TTL,
+    FAVORITE_CACHE_TTL,
+    validated_keys_cache,
+    favorite_cache,
+    set_validated_key,
+    set_favorite_cache,
+    invalidate_caches,
+)
+from handlers.storage_utils import (
+    BASE_DIR,
+    API_KEY_FILE,
+    API_KEY_ENCRYPTION_FILE,
+    MY_FAVORITES_FILE,
+    EXCLUDED_TAGS_FILE,
+    SETTINGS_FILE,
+    PUZZLE_COMPLETED_FILE,
+    TURSO_CONFIG_FILE,
+    SAFE_SCREEN_DIR,
+    GAME_DATA_DIR,
+    CHARACTER_FRANCHISE_CACHE_FILE,
+    load_session_token,
+    save_session_token,
+    FILE_LOCK,
+    with_file_lock,
+    get_encryption_key,
+    load_excluded_tags,
+    save_excluded_tags,
+    load_turso_config,
+    save_turso_config,
+    load_settings,
+    is_valid_settings_key,
+    sanitize_settings,
+    save_settings,
+    load_character_franchise_cache,
+    save_character_franchise_cache,
+)
+from handlers.puzzle_store import (
+    PUZZLES_PURGE_DAYS,
+    load_puzzle_completed,
+    optimize_puzzles,
+    convert_puzzles_to_optimized,
+    purge_old_deleted_puzzles,
+    merge_puzzle_lists,
+    save_puzzle_completed_optimized,
+)
 
 # Import turso_handler
 from handlers import turso_handler
 
-BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 REAL_USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36'
-
-# Issue 3: Compatible file paths
-API_KEY_FILE = os.path.join(BASE_DIR, 'R34', '.secrets', 'api_credentials.json')
-API_KEY_ENCRYPTION_FILE = os.path.join(BASE_DIR, 'R34', '.secrets', '.api_key.key')
-MY_FAVORITES_FILE = os.path.join(BASE_DIR, 'R34', '.secrets', 'my_favorites.json')
-EXCLUDED_TAGS_FILE = os.path.join(BASE_DIR, 'R34', '.secrets', 'excluded_tags.json')
-SETTINGS_FILE = os.path.join(BASE_DIR, 'R34', '.secrets', 'settings.json')
-PUZZLE_COMPLETED_FILE = os.path.join(BASE_DIR, 'R34', '.secrets', 'puzzle_completed.json')
-TURSO_CONFIG_FILE = os.path.join(BASE_DIR, 'R34', '.secrets', 'turso_config.json')
 
 # How many days a tombstoned favorite (is_deleted=1) stays around before being
 # permanently purged (physically removed from both my_favorites.json and the
 # Turso 'favorites' table), instead of lingering forever as a hidden row.
 FAVORITES_PURGE_DAYS = 20
-# То же для пазлов: удалённая запись помечается is_deleted=1 и живёт ещё столько
-# дней, чтобы удаление успело доехать до других устройств (см. ту же логику у
-# избранного), после чего вычищается физически и из файла, и из Turso.
-PUZZLES_PURGE_DAYS = 20
-SAFE_SCREEN_DIR = os.path.join(BASE_DIR, 'safe_screen')
-os.makedirs(SAFE_SCREEN_DIR, exist_ok=True)
-
-# Не секрет — просто локальный кэш результатов классификации персонаж/франшиза
-# (см. handlers/game_routes.py), чтобы не дёргать AniList/Wikidata повторно
-# для одних и тех же тегов на каждую игру.
-GAME_DATA_DIR = os.path.join(BASE_DIR, 'game_data')
-os.makedirs(GAME_DATA_DIR, exist_ok=True)
-CHARACTER_FRANCHISE_CACHE_FILE = os.path.join(GAME_DATA_DIR, 'character_franchise_cache.json')
-
-# Режим сетевого доступа. Выбирается один раз при запуске server.py (флаг
-# --mode или вопрос в консоли) и дальше только читается.
-#
-#   'local' — сервер слушает ТОЛЬКО 127.0.0.1. Достучаться до него может лишь
-#             программа на этой же машине, а CORS пускает только localhost.
-#             Чужой сайт, открытый в браузере, до API не допрыгнется.
-#   'lan'   — сервер слушает 0.0.0.0 и дополнительно пускает частные сети
-#             (см. is_allowed_origin). Нужен, когда галерею открывают с
-#             телефона по адресу вида 192.168.x.x:3000.
-#
-# Режим влияет на две вещи сразу: на какой адрес биндится Flask и каким
-# Origin'ам выдаётся Access-Control-Allow-Origin с credentials. Держать это
-# в одном переключателе важно: разнести их по разным местам — верный способ
-# однажды получить сервер на 127.0.0.1 с CORS, пускающим всю локальную сеть.
-NETWORK_MODE = 'lan'
-NETWORK_MODE_LOCAL = 'local'
-NETWORK_MODE_LAN = 'lan'
-
-
-def set_network_mode(mode):
-    """Задаёт режим доступа. Любое значение кроме 'local' считается 'lan' —
-    так поведение по умолчанию остаётся прежним (сервер доступен в сети)."""
-    global NETWORK_MODE
-    normalized = (mode or '').strip().lower()
-    NETWORK_MODE = NETWORK_MODE_LOCAL if normalized == NETWORK_MODE_LOCAL else NETWORK_MODE_LAN
-    return NETWORK_MODE
-
-
 # Locks
-CACHE_LOCK = threading.RLock()
-FILE_LOCK = threading.RLock()
-
 # Room multiplayer directory lock (used by /api/rooms/*)
 ROOM_LOCK = threading.RLock()
-
-# In-memory caches for performance
-validated_keys_cache = {}  # key -> (is_valid, timestamp)
-VALIDATION_CACHE_TTL = 3600  # 1 hour TTL
-
-favorite_cache = {}  # key -> (is_fav, timestamp)
-FAVORITE_CACHE_TTL = 30  # 30 seconds TTL
 
 # Requests Session
 session = requests.Session()
@@ -143,94 +85,6 @@ adapter = HTTPAdapter(
 )
 session.mount('https://', adapter)
 session.mount('http://', adapter)
-
-def with_file_lock(func):
-    @functools.wraps(func)
-    def wrapper(*args, **kwargs):
-        with FILE_LOCK:
-            return func(*args, **kwargs)
-    return wrapper
-
-def is_allowed_origin(origin):
-    if not origin:
-        return False
-    parsed = urlparse(origin)
-    host = (parsed.hostname or '').lower()
-    if not host:
-        return False
-
-    # Локальный адрес пускается всегда: это тот самый случай, когда галерею
-    # открыли на этой же машине.
-    is_local_host = host in {'localhost', '127.0.0.1', '::1'} or host.endswith('.localhost')
-
-    # В режиме 'local' дальше не идём: сервер слушает только 127.0.0.1, и
-    # страница, открытая на другом устройстве, до него всё равно не дотянется.
-    # Пускать её по CORS здесь значило бы разрешить чужому сайту, открытому на
-    # этой же машине, читать API с credentials.
-    if NETWORK_MODE == NETWORK_MODE_LOCAL:
-        return is_local_host
-
-    # Check for private LAN IP ranges (192.168.x.x, 10.x.x.x, 172.16-31.x.x)
-    is_lan_ip = False
-    if host.startswith('192.168.') or host.startswith('10.'):
-        is_lan_ip = True
-    elif host.startswith('172.'):
-        parts = host.split('.')
-        if len(parts) == 4 and parts[1].isdigit():
-            is_lan_ip = 16 <= int(parts[1]) <= 31
-
-    return (is_local_host or
-            host.endswith('.run.app') or
-            host == 'google.com' or host.endswith('.google.com') or
-            host == 'aistudio.google.com' or host.endswith('.aistudio.google.com') or
-            is_lan_ip)
-
-def is_allowed_target_url(target_url):
-    try:
-        parsed = urlparse(target_url)
-    except Exception:
-        return False
-    if parsed.scheme not in {'http', 'https'}:
-        return False
-    host = (parsed.hostname or '').lower()
-    return host in {'rule34.xxx', 'www.rule34.xxx', 'api.rule34.xxx'} or host.endswith('.rule34.xxx')
-
-def set_validated_key(cache_key, is_valid):
-    with CACHE_LOCK:
-        if len(validated_keys_cache) >= 500:
-            try:
-                oldest = next(iter(validated_keys_cache))
-                validated_keys_cache.pop(oldest, None)
-            except Exception:
-                pass
-        validated_keys_cache[cache_key] = (is_valid, time.time())
-
-def set_favorite_cache(cache_key, is_fav):
-    with CACHE_LOCK:
-        if len(favorite_cache) >= 1000:
-            try:
-                oldest = next(iter(favorite_cache))
-                favorite_cache.pop(oldest, None)
-            except Exception:
-                pass
-        favorite_cache[cache_key] = (is_fav, time.time())
-
-def invalidate_caches():
-    with CACHE_LOCK:
-        favorite_cache.clear()
-
-def get_encryption_key():
-    if not os.path.exists(API_KEY_ENCRYPTION_FILE):
-        os.makedirs(os.path.dirname(API_KEY_ENCRYPTION_FILE), exist_ok=True)
-        key = get_secure_random_bytes(32)  # 256-bit key for AES-256
-        with open(API_KEY_ENCRYPTION_FILE, 'wb') as f:
-            f.write(key)
-        try:
-            os.chmod(API_KEY_ENCRYPTION_FILE, 0o600)
-        except Exception:
-            pass
-    with open(API_KEY_ENCRYPTION_FILE, 'rb') as f:
-        return f.read()
 
 @with_file_lock
 def get_saved_api_key():
@@ -532,311 +386,6 @@ def enrich_favorites_with_post_data(optimized_favorites):
         else:
             enriched.append(fav)
     return enriched
-
-@with_file_lock
-def load_excluded_tags():
-    try:
-        if os.path.exists(EXCLUDED_TAGS_FILE):
-            with open(EXCLUDED_TAGS_FILE, 'r', encoding='utf-8') as f:
-                content = f.read().strip()
-                if content:
-                    data = json.loads(content)
-                    if isinstance(data, list):
-                        return data
-    except Exception as e:
-        print('Error loading excluded_tags.json:', e)
-    return []
-
-@with_file_lock
-def save_excluded_tags(tags):
-    try:
-        os.makedirs(os.path.dirname(EXCLUDED_TAGS_FILE), exist_ok=True)
-        with open(EXCLUDED_TAGS_FILE, 'w', encoding='utf-8') as f:
-            json.dump(tags, f, ensure_ascii=False, indent=2)
-        return True
-    except Exception as e:
-        print('Error saving excluded_tags.json:', e)
-        return False
-
-@with_file_lock
-def load_turso_config():
-    try:
-        if os.path.exists(TURSO_CONFIG_FILE):
-            with open(TURSO_CONFIG_FILE, 'r', encoding='utf-8') as f:
-                content = f.read().strip()
-                if content:
-                    data = json.loads(content)
-                    if 'encrypted_turso_token' in data and data['encrypted_turso_token']:
-                        try:
-                            key = get_encryption_key()
-                            token = aes_decrypt(key, data['encrypted_turso_token'])
-                            data['turso_token'] = token
-                        except Exception as e:
-                            print('Error decrypting turso token:', e)
-                            return {'turso_url': '', 'turso_token': ''}
-                    return data
-    except Exception as e:
-        print('Error loading turso_config.json:', e)
-    return {'turso_url': '', 'turso_token': ''}
-
-@with_file_lock
-def save_turso_config(config):
-    try:
-        os.makedirs(os.path.dirname(TURSO_CONFIG_FILE), exist_ok=True)
-        if 'turso_token' in config and config['turso_token']:
-            key = get_encryption_key()
-            encrypted_token = aes_encrypt(key, config['turso_token'])
-            config_to_save = {
-                'turso_url': config.get('turso_url', ''),
-                'encrypted_turso_token': encrypted_token
-            }
-        else:
-            config_to_save = {
-                'turso_url': config.get('turso_url', ''),
-                'encrypted_turso_token': ''
-            }
-        
-        with open(TURSO_CONFIG_FILE, 'w', encoding='utf-8') as f:
-            json.dump(config_to_save, f, ensure_ascii=False, indent=2)
-        return True
-    except Exception as e:
-        print('Error saving turso_config.json:', e)
-        return False
-
-@with_file_lock
-def load_settings():
-    try:
-        if os.path.exists(SETTINGS_FILE):
-            with open(SETTINGS_FILE, 'r', encoding='utf-8') as f:
-                content = f.read().strip()
-                if content:
-                    data = json.loads(content)
-                    if isinstance(data, dict):
-                        sanitized = sanitize_settings(data)
-                        if sanitized != data:
-                            save_settings(sanitized)
-                        return sanitized
-    except Exception as e:
-        print('Error loading settings.json:', e)
-    return {}
-
-def is_valid_settings_key(key):
-    if not isinstance(key, str):
-        return False
-    if not key.startswith('r34_'):
-        return False
-    excluded_prefixes = (
-        'r34_duration_',
-        'r34_tagtype_',
-        'r34_puzzle_',
-        'r34_solved_',
-        'r34_tagcnt_'
-    )
-    excluded_keys = {
-        'r34_active_tags',
-        'r34_excluded_tags_set'
-    }
-    if key in excluded_keys:
-        return False
-    return not any(key.startswith(prefix) for prefix in excluded_prefixes)
-
-def sanitize_settings(settings):
-    if not isinstance(settings, dict):
-        return {}
-    return {key: value for key, value in settings.items() if is_valid_settings_key(key)}
-
-@with_file_lock
-def save_settings(settings):
-    try:
-        os.makedirs(os.path.dirname(SETTINGS_FILE), exist_ok=True)
-        with open(SETTINGS_FILE, 'w', encoding='utf-8') as f:
-            json.dump(sanitize_settings(settings), f, ensure_ascii=False, indent=2)
-        return True
-    except Exception as e:
-        print('Error saving settings.json:', e)
-        return False
-
-@with_file_lock
-def load_character_franchise_cache():
-    try:
-        if os.path.exists(CHARACTER_FRANCHISE_CACHE_FILE):
-            with open(CHARACTER_FRANCHISE_CACHE_FILE, 'r', encoding='utf-8') as f:
-                content = f.read().strip()
-                if content:
-                    data = json.loads(content)
-                    if isinstance(data, dict):
-                        return data
-    except Exception as e:
-        print('Error loading character_franchise_cache.json:', e)
-    return {}
-
-@with_file_lock
-def save_character_franchise_cache(cache):
-    try:
-        with open(CHARACTER_FRANCHISE_CACHE_FILE, 'w', encoding='utf-8') as f:
-            json.dump(cache, f, ensure_ascii=False, indent=2, sort_keys=True)
-    except Exception as e:
-        print('Error saving character_franchise_cache.json:', e)
-
-def load_puzzle_completed():
-    try:
-        if os.path.exists(PUZZLE_COMPLETED_FILE):
-            with open(PUZZLE_COMPLETED_FILE, 'r', encoding='utf-8') as f:
-                content = f.read().strip()
-                if content:
-                    data = json.loads(content)
-                    if isinstance(data, list):
-                        if not data:
-                            return []
-                        if isinstance(data[0], dict) and 'postId' in data[0]:
-                            # Оптимизированный формат. Заодно подчищаем
-                            # томбстоны, которым уже пора уйти насовсем.
-                            purged, changed = purge_old_deleted_puzzles(data)
-                            if changed:
-                                print(f'[Puzzles Purge] Removed {len(data) - len(purged)} tombstoned puzzle(s) older than {PUZZLES_PURGE_DAYS} days (local)')
-                                save_puzzle_completed_optimized(purged)
-                            return purged
-                        print('Converting old puzzle format to new optimized format...')
-                        return convert_puzzles_to_optimized(data)
-        else:
-            os.makedirs(os.path.dirname(PUZZLE_COMPLETED_FILE), exist_ok=True)
-            with open(PUZZLE_COMPLETED_FILE, 'w', encoding='utf-8') as f:
-                json.dump([], f, ensure_ascii=False, indent=2)
-    except Exception as e:
-        print('Error loading puzzle_completed.json:', e)
-    return []
-
-def optimize_puzzles(puzzles):
-    optimized = []
-    for puzzle in puzzles:
-        if isinstance(puzzle, dict):
-            post_id = puzzle.get('postId') or puzzle.get('id') or (puzzle.get('post', {}).get('id') if isinstance(puzzle.get('post'), dict) else None)
-            if post_id:
-                image_url = puzzle.get('imageUrl') or puzzle.get('thumbnail')
-                post_obj = puzzle.get('post') or {}
-                if not image_url and isinstance(post_obj, dict):
-                    image_url = post_obj.get('sample_url') or post_obj.get('file_url') or post_obj.get('preview_url')
-                
-                width = puzzle.get('width') or (post_obj.get('width') if isinstance(post_obj, dict) else None) or 1000
-                height = puzzle.get('height') or (post_obj.get('height') if isinstance(post_obj, dict) else None) or 1000
-                
-                optimized.append({
-                    'postId': str(post_id),
-                    'imageUrl': image_url or '',
-                    'width': int(width) if str(width).isdigit() else 1000,
-                    'height': int(height) if str(height).isdigit() else 1000,
-                    'variants': puzzle.get('variants', []),
-                    'lastUpdated': puzzle.get('lastUpdated', ''),
-                    # Томбстоун удаления: is_deleted=1 помечает пазл как удалённый,
-                    # change — когда это случилось (мс). См. пояснение к
-                    # FAVORITES_PURGE_DAYS: запись живёт ещё PUZZLES_PURGE_DAYS
-                    # дней, чтобы удаление доехало до других устройств, а потом
-                    # вычищается физически (purge_old_deleted_puzzles).
-                    'is_deleted': puzzle.get('is_deleted', 0),
-                    'change': puzzle.get('change', 0)
-                })
-    return optimized
-
-@with_file_lock
-def convert_puzzles_to_optimized(old_puzzles):
-    optimized = optimize_puzzles(old_puzzles)
-    save_puzzle_completed_optimized(optimized)
-    return optimized
-
-
-def purge_old_deleted_puzzles(puzzles, days=PUZZLES_PURGE_DAYS):
-    """Физически выбрасывает томбстон-пазлы (is_deleted=1), чей change старше
-    `days` дней. Это финальный шаг жизненного цикла удаления — ровно как
-    purge_old_deleted_favorites для избранного.
-
-    Трогает только записи, уже помеченные is_deleted=1; живой пазл тут не
-    удалится, сколько бы он ни лежал. Возвращает (оставшееся, было_изменение).
-    """
-    if not puzzles:
-        return puzzles, False
-    cutoff = int(time.time() * 1000) - days * 24 * 60 * 60 * 1000
-    kept = [
-        p for p in puzzles
-        if not (isinstance(p, dict) and p.get('is_deleted', 0) == 1 and p.get('change', 0) < cutoff)
-    ]
-    return kept, len(kept) != len(puzzles)
-
-
-def _puzzle_key(puzzle):
-    """Ключ записи пазла во всех исторических форматах: postId / id / post.id."""
-    if not isinstance(puzzle, dict):
-        return ''
-    post = puzzle.get('post')
-    return str(
-        puzzle.get('postId')
-        or puzzle.get('id')
-        or (post.get('id') if isinstance(post, dict) else '')
-        or ''
-    )
-
-
-def _puzzle_touch_ms(puzzle):
-    """Когда запись последний раз менялась — в миллисекундах.
-
-    У живой записи это lastUpdated (ISO-строка, ставится при сборке), у
-    томбстона — change (мс, ставится при удалении/восстановлении). Берём
-    максимум: удаление, случившееся ПОСЛЕ последней сборки, должно побеждать
-    старую живую копию, иначе удалённый пазл «воскресал» из другой копии.
-    """
-    try:
-        change = int(puzzle.get('change') or 0)
-    except (TypeError, ValueError):
-        change = 0
-
-    updated = 0
-    raw = puzzle.get('lastUpdated')
-    if raw:
-        try:
-            from datetime import datetime
-            updated = int(datetime.fromisoformat(
-                str(raw).replace('Z', '+00:00')).timestamp() * 1000)
-        except Exception:
-            updated = 0
-
-    return max(change, updated)
-
-
-def merge_puzzle_lists(turso_puzzles, local_puzzles):
-    """Сливает списки пазлов по ключу записи, оставляя более свежую версию.
-
-    Раньше это сравнение было скопировано в startup_sync и в GET
-    /api/puzzle-completed и смотрело только на lastUpdated. Томбстон
-    (is_deleted=1) lastUpdated не меняет — по этой логике он проигрывал живой
-    копии, и удаление не доезжало до других устройств.
-    """
-    merged = {}
-    for puzzle in (turso_puzzles or []):
-        key = _puzzle_key(puzzle)
-        if key:
-            merged[key] = puzzle
-
-    for puzzle in (local_puzzles or []):
-        key = _puzzle_key(puzzle)
-        if not key:
-            continue
-        current = merged.get(key)
-        if current is None or _puzzle_touch_ms(puzzle) > _puzzle_touch_ms(current):
-            merged[key] = puzzle
-
-    return list(merged.values())
-
-
-@with_file_lock
-def save_puzzle_completed_optimized(puzzles):
-    try:
-        optimized = optimize_puzzles(puzzles)
-        os.makedirs(os.path.dirname(PUZZLE_COMPLETED_FILE), exist_ok=True)
-        with open(PUZZLE_COMPLETED_FILE, 'w', encoding='utf-8') as f:
-            json.dump(optimized, f, ensure_ascii=False, indent=2)
-        return True
-    except Exception as e:
-        print('Error saving puzzle_completed.json:', e)
-        return False
 
 def fetch_post_data(post_id):
     try:

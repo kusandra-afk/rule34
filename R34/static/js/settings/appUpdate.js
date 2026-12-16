@@ -17,8 +17,8 @@ export function initAppUpdate() {
     if (!section || !row || !button) return;
     if (!bridge || typeof bridge.checkForUpdate !== 'function') return;
 
-    section.style.display = '';
-    row.style.display = '';
+    section.classList.remove('r34-hidden');
+    row.classList.remove('r34-hidden');
     // Метка для CSS: ниже скрыты настройки, которые нужны только на ПК.
     document.documentElement.classList.add('r34-apk');
 

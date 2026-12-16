@@ -1,3 +1,4 @@
+import { appRefs } from '../state/refs.js';
 import { lockPageScroll, releasePageScroll } from '../backgroundPause.js';
 import { icon } from '../icons.js';
 import { makeCustomDropdown } from '../components/customDropdown.js';
@@ -5,6 +6,7 @@ import { fetchPostById } from '../api.js';
 import { loadRoomSession, clearRoomSession } from './session.js';
 import { showToast } from '../utils/toast.js';
 import { copyText } from '../clipboard.js';
+import { startPuzzleGame } from '../features/gameLaunchers.js';
 
 // ntfy.sh молча превращает сообщение в файл-вложение, если тело превышает
 // ~4096 байт, а клиент такое вложение не читает (JSON.parse падает на тексте
@@ -113,7 +115,7 @@ export class OnlineUI {
 
         const defaultTarget = onlineMgr.roomData?.targetPieces || onlineMgr.game?.targetPieces || 36;
         let selectedDiff = diffs.find(d => d.target === defaultTarget) || diffs.find(d => d.target >= 36) || diffs[2];
-        const optionsHtml = diffs.map(d => `<option value="${d.target}" style="background:#111;" ${d.target === selectedDiff.target ? 'selected' : ''}>${d.exactPieces} деталей (${d.c}x${d.r})</option>`).join('');
+        const optionsHtml = diffs.map(d => `<option value="${d.target}" ${d.target === selectedDiff.target ? 'selected' : ''}>${d.exactPieces} деталей (${d.c}x${d.r})</option>`).join('');
 
         const modeLabel = onlineMgr.roomData?.mode === 'coop' ? 'Совместный сбор' : 'Гонка на скорость';
         const maxPlayers = onlineMgr.roomData?.maxPlayers || 8;
@@ -151,7 +153,7 @@ export class OnlineUI {
                             <div class="pz-card-head">
                                 <span class="pz-label">${icon('image', { size: 14 })} Пазл в комнате</span>
                                 <div class="pz-head-tools">
-                                    <button type="button" id="pzPuzzleIdPill" class="pz-id-pill" title="Кликните, чтобы скопировать ID" style="${currentPostId ? '' : 'display: none;'}">ID ${currentPostId}</button>
+                                    <button type="button" id="pzPuzzleIdPill" class="pz-id-pill${currentPostId ? '' : ' pz-id-pill--empty'}" title="Кликните, чтобы скопировать ID">ID ${currentPostId}</button>
                                     ${onlineMgr.isHost ? `
                                         <button type="button" id="pzSkipPuzzleBtn" class="pz-mini-btn">
                                             ${icon('refresh', { size: 13 })} <span>Другой пазл</span>
@@ -280,10 +282,10 @@ export class OnlineUI {
             const skipBtn = document.getElementById('pzSkipPuzzleBtn');
             if (skipBtn) {
                 skipBtn.onclick = async () => {
-                    if (!window.gallery) return;
-                    const isFavActive = window.gallery.isFavoritesActive;
-                    const allPosts = Array.isArray(isFavActive ? window.gallery.favoritesPosts : window.gallery.currentPosts)
-                        ? (isFavActive ? window.gallery.favoritesPosts : window.gallery.currentPosts)
+                    if (!appRefs.gallery) return;
+                    const isFavActive = appRefs.gallery.isFavoritesActive;
+                    const allPosts = Array.isArray(isFavActive ? appRefs.gallery.favoritesPosts : appRefs.gallery.currentPosts)
+                        ? (isFavActive ? appRefs.gallery.favoritesPosts : appRefs.gallery.currentPosts)
                         : [];
 
                     const isVideo = p => p.file_url && (p.file_url.endsWith('.webm') || p.file_url.endsWith('.mp4'));
@@ -304,12 +306,12 @@ export class OnlineUI {
 
                     let unsolved = eligible.filter(p => p && p.id && !solvedIds.includes(p.id) && p.id !== excludePostId && !onlineMgr.skippedPuzzleIds.has(p.id));
 
-                    if (unsolved.length === 0 && typeof window.loadMorePostsForPuzzle === 'function') {
+                    if (unsolved.length === 0 && typeof appRefs.loadMorePostsForPuzzle === 'function') {
                         OnlineUI.showToast('Загружаем новые картинки...', 'info');
-                        const loadedMore = await window.loadMorePostsForPuzzle(true);
+                        const loadedMore = await appRefs.loadMorePostsForPuzzle(true);
                         if (loadedMore) {
-                            const freshPosts = Array.isArray(isFavActive ? window.gallery.favoritesPosts : window.gallery.currentPosts)
-                                ? (isFavActive ? window.gallery.favoritesPosts : window.gallery.currentPosts)
+                            const freshPosts = Array.isArray(isFavActive ? appRefs.gallery.favoritesPosts : appRefs.gallery.currentPosts)
+                                ? (isFavActive ? appRefs.gallery.favoritesPosts : appRefs.gallery.currentPosts)
                                 : [];
                             eligible = freshPosts.filter(p => !isVideo(p) && !isTooTall(p));
                             unsolved = eligible.filter(p => p && p.id && !solvedIds.includes(p.id) && p.id !== excludePostId && !onlineMgr.skippedPuzzleIds.has(p.id));
@@ -465,7 +467,7 @@ export class OnlineUI {
         const card = document.createElement('div');
         card.className = 'game-card pz-modal-shell pz-shell pz-shell--setup';
 
-        const hasTurnKey = !!(localStorage.getItem('gameMeteredKey') || localStorage.getItem('hlMeteredKey'));
+        const hasTurnKey = !!(localStorage.getItem('r34_metered_key') || localStorage.getItem('gameMeteredKey') || localStorage.getItem('hlMeteredKey'));
 
         // Комната из прошлой сессии вкладки: после случайной перезагрузки
         // (или возврата на страницу) предлагаем вернуться одним нажатием.
@@ -647,9 +649,7 @@ export class OnlineUI {
             if (onlineMgr.game) {
                 onlineMgr.game.destroy();
             }
-            if (typeof window.openPuzzleMenu === 'function') {
-                window.openPuzzleMenu();
-            }
+            startPuzzleGame();
         };
 
         document.getElementById('pzBackMenuBtn').onclick = goBackToMenu;
@@ -701,7 +701,7 @@ export class OnlineUI {
         if (selectedDiff) {
             onlineMgr.roomData.targetPieces = selectedDiff.target;
         }
-        piecesSelect.innerHTML = diffs.map(d => `<option value="${d.target}" style="background:#111;" ${d.target === selectedDiff?.target ? 'selected' : ''}>${d.exactPieces} деталей (${d.c}x${d.r})</option>`).join('');
+        piecesSelect.innerHTML = diffs.map(d => `<option value="${d.target}" ${d.target === selectedDiff?.target ? 'selected' : ''}>${d.exactPieces} деталей (${d.c}x${d.r})</option>`).join('');
     }
 
     static updateLobbyPlayerList(onlineMgr) {
@@ -869,7 +869,7 @@ export class OnlineUI {
                     <span class="pz-hud-progress-pct" id="pzCoopPct">0%</span>
                 </div>
                 <div class="pz-hud-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="pzCoopBar">
-                    <div class="pz-hud-bar-fill" id="pzCoopBarFill" style="width:0%"></div>
+                    <div class="pz-hud-bar-fill" id="pzCoopBarFill"></div>
                 </div>
             </div>`}
             <div class="pz-hud-players" id="pzRaceLeaderboardBars"></div>
@@ -998,42 +998,42 @@ export class OnlineUI {
             const totalMoves = players.reduce((acc, p) => acc + (p.moves || 0), 0);
             
             card.innerHTML = `
-                <div style="font-size:2.5rem;">🤝</div>
-                <div style="font-size:1.4rem; font-weight:900; color:#38bdf8;">ОБЩАЯ ПОБЕДА!</div>
-                <div style="font-size:0.9rem; color:#aaa;">Пазл полностью собран всей командой за <b style="color:#fff;">${timeStr}</b>!</div>
+                <div class="pz-over-icon">🤝</div>
+                <div class="pz-over-title pz-over-title--coop">ОБЩАЯ ПОБЕДА!</div>
+                <div class="pz-over-subtitle">Пазл полностью собран всей командой за <b class="pz-over-name">${timeStr}</b>!</div>
                 
-                <div style="font-size:0.8rem; color:#94a3b8; margin-top:-4px;">Всего сделано ходов: <b>${totalMoves}</b></div>
+                <div class="pz-over-moves">Всего сделано ходов: <b>${totalMoves}</b></div>
 
-                <div style="width:100%; text-align:left; font-size:0.8rem; text-transform:uppercase; letter-spacing:1px; color:#94a3b8; margin-bottom:-4px; font-weight:bold; padding-left:4px;">Вклад участников:</div>
-                <div style="width:100%; display:flex; flex-direction:column; gap:6px; max-height:160px; overflow-y:auto; padding-right:2px;">
+                <div class="pz-over-contrib-title">Вклад участников:</div>
+                <div class="pz-over-list pz-over-list--scroll">
                     ${players.map((p) => `
-                        <div style="display:flex; align-items:center; justify-content:space-between; background:rgba(255,255,255,0.06); padding:8px 12px; border-radius:8px;">
-                            <div style="display:flex; align-items:center; gap:8px; font-weight:bold; font-size:0.85rem;">
+                        <div class="pz-over-row">
+                            <div class="pz-over-player">
                                 <span>👤</span> <span>${p.name}</span>
                             </div>
-                            <div style="font-weight:bold; font-size:0.85rem; color:#38bdf8; text-align:right;">
-                                Собрано деталей: <span style="color:#fff;">${p.placedCount || 0}</span>
-                                <span style="font-size:0.75rem; color:#94a3b8; font-weight:normal; margin-left:4px;">(${p.moves || 0} ходов)</span>
+                            <div class="pz-over-progress pz-over-progress--right">
+                                Собрано деталей: <span class="pz-over-count">${p.placedCount || 0}</span>
+                                <span class="pz-over-subcount">(${p.moves || 0} ходов)</span>
                             </div>
                         </div>
                     `).join('')}
                 </div>
 
-                <div style="width:100%; display:flex; flex-direction:column; gap:10px; margin-top: 8px;">
+                <div class="pz-over-actions">
                     ${onlineMgr.isHost ? `
-                        <button id="pzRematchBtn" style="width:100%; padding:12px; background:linear-gradient(135deg,#f59e0b,#d97706); border:none; border-radius:10px; color:#fff; font-weight:bold; font-size:0.95rem; cursor:pointer; transition: opacity 0.2s;">
+                        <button id="pzRematchBtn" class="pz-over-btn pz-over-btn--amber">
                             Реванш — новый пазл
                         </button>
-                        <button id="pzReturnToLobbyBtn" style="width:100%; padding:12px; background:linear-gradient(135deg,#38bdf8,#0284c7); border:none; border-radius:10px; color:#fff; font-weight:bold; font-size:0.95rem; cursor:pointer; transition: opacity 0.2s;">
+                        <button id="pzReturnToLobbyBtn" class="pz-over-btn pz-over-btn--sky">
                             Вернуться в лобби
                         </button>
                     ` : `
-                        <div id="pzWaitingForLobbyMsg" style="font-size:0.85rem; color:#94a3b8; text-align:center; padding: 4px 0; display: flex; align-items: center; justify-content: center; gap: 8px;">
-                            <div class="puzzle-loader-spinner" style="width:12px;height:12px;border-width:1.5px;border-top-color:var(--accent,#8b5cf6);border-right-color:transparent;border-radius:50%;animation:pzSpin 1s linear infinite;"></div>
+                        <div id="pzWaitingForLobbyMsg" class="pz-over-waiting">
+                            <div class="puzzle-loader-spinner pz-over-spinner"></div>
                             Ожидание возвращения в лобби...
                         </div>
                     `}
-                    <button id="pzFinishOnlineBtn" style="width:100%; padding:12px; background:linear-gradient(135deg,#ef4444,#dc2626); border:none; border-radius:10px; color:#fff; font-weight:bold; font-size:0.95rem; cursor:pointer; transition: opacity 0.2s;">
+                    <button id="pzFinishOnlineBtn" class="pz-over-btn pz-over-btn--red">
                         Покинуть комнату
                     </button>
                 </div>
@@ -1051,29 +1051,28 @@ export class OnlineUI {
             const canContinue = onlineMgr.game && !onlineMgr.game.hasWon && localProgress < 100;
             
             const titleIcon = winnerSurrendered ? '🏳️' : '🏆';
-            const titleColor = winnerSurrendered ? '#ef4444' : '#fbbf24';
             const titleText = winnerSurrendered ? 'ИГРА ОСТАНОВЛЕНА' : 'ИГРА ЗАВЕРШЕНА!';
             const subtitleText = winnerSurrendered 
-                ? `Участник <b style="color:#ef4444;">${winnerName}</b> сдался (использовал автосбор)` 
-                : `Победитель: <b style="color:#fff;">${winnerName}</b> (${timeStr})`;
+                ? `Участник <b class="pz-over-name pz-over-name--stopped">${winnerName}</b> сдался (использовал автосбор)` 
+                : `Победитель: <b class="pz-over-name">${winnerName}</b> (${timeStr})`;
 
             card.innerHTML = `
-                <div style="font-size:2.5rem;">${titleIcon}</div>
-                <div style="font-size:1.4rem; font-weight:900; color:${titleColor};">${titleText}</div>
-                <div style="font-size:0.9rem; color:#aaa;">${subtitleText}</div>
+                <div class="pz-over-icon">${titleIcon}</div>
+                <div class="pz-over-title ${winnerSurrendered ? 'pz-over-title--stopped' : 'pz-over-title--winner'}">${titleText}</div>
+                <div class="pz-over-subtitle">${subtitleText}</div>
 
-                <div style="width:100%; display:flex; flex-direction:column; gap:6px;">
+                <div class="pz-over-list">
                     ${players.map((p, idx) => {
                         const isWinner = p.id === winnerId;
-                        const borderColor = isWinner && !p.surrendered ? '1px solid #fbbf24' : (p.surrendered ? '1px solid rgba(239, 68, 68, 0.3)' : 'none');
-                        const progressStyle = p.surrendered ? 'color:#ef4444;' : 'color:#38bdf8;';
+                        const rowClass = isWinner && !p.surrendered ? ' pz-over-row--winner' : (p.surrendered ? ' pz-over-row--surrendered' : '');
+                        const progressClass = p.surrendered ? 'pz-over-progress pz-over-progress--surrendered' : 'pz-over-progress';
                         const progressText = p.surrendered ? 'Сдался ❌' : `${(p.progressPct !== undefined && p.progressPct !== null) ? p.progressPct : 100}% (${p.moves || 0} ходов)`;
                         return `
-                            <div style="display:flex; align-items:center; justify-content:space-between; background:rgba(255,255,255,0.06); padding:8px 12px; border-radius:8px; border:${borderColor};">
-                                <div style="display:flex; align-items:center; gap:8px; font-weight:bold; font-size:0.85rem; ${p.surrendered ? 'opacity:0.6;' : ''}">
+                            <div class="pz-over-row${rowClass}">
+                                <div class="pz-over-player${p.surrendered ? ' pz-over-player--surrendered' : ''}">
                                     <span>#${idx + 1}</span> <span>${p.name} ${p.surrendered ? '🏳️' : ''}</span>
                                 </div>
-                                <div style="font-weight:bold; font-size:0.85rem; ${progressStyle}">
+                                <div class="${progressClass}">
                                     ${progressText}
                                 </div>
                             </div>
@@ -1081,26 +1080,26 @@ export class OnlineUI {
                     }).join('')}
                 </div>
 
-                <div style="width:100%; display:flex; flex-direction:column; gap:10px; margin-top: 8px;">
+                <div class="pz-over-actions">
                     ${canContinue ? `
-                        <button id="pzContinueAssemblingBtn" style="width:100%; padding:12px; background:linear-gradient(135deg,#3b82f6,#2563eb); border:none; border-radius:10px; color:#fff; font-weight:bold; font-size:0.95rem; cursor:pointer; transition: opacity 0.2s;">
+                        <button id="pzContinueAssemblingBtn" class="pz-over-btn pz-over-btn--blue">
                             Продолжить сборку
                         </button>
                     ` : ''}
                     ${onlineMgr.isHost ? `
-                        <button id="pzRematchBtn" style="width:100%; padding:12px; background:linear-gradient(135deg,#f59e0b,#d97706); border:none; border-radius:10px; color:#fff; font-weight:bold; font-size:0.95rem; cursor:pointer; transition: opacity 0.2s;">
+                        <button id="pzRematchBtn" class="pz-over-btn pz-over-btn--amber">
                             Реванш — новый пазл
                         </button>
-                        <button id="pzReturnToLobbyBtn" style="width:100%; padding:12px; background:linear-gradient(135deg,#10b981,#059669); border:none; border-radius:10px; color:#fff; font-weight:bold; font-size:0.95rem; cursor:pointer; transition: opacity 0.2s;">
+                        <button id="pzReturnToLobbyBtn" class="pz-over-btn pz-over-btn--green">
                             Вернуться в лобби
                         </button>
                     ` : `
-                        <div id="pzWaitingForLobbyMsg" style="font-size:0.85rem; color:#94a3b8; text-align:center; padding: 4px 0; display: flex; align-items: center; justify-content: center; gap: 8px;">
-                            <div class="puzzle-loader-spinner" style="width:12px;height:12px;border-width:1.5px;border-top-color:var(--accent,#8b5cf6);border-right-color:transparent;border-radius:50%;animation:pzSpin 1s linear infinite;"></div>
+                        <div id="pzWaitingForLobbyMsg" class="pz-over-waiting">
+                            <div class="puzzle-loader-spinner pz-over-spinner"></div>
                             Ожидание возвращения в лобби...
                         </div>
                     `}
-                    <button id="pzFinishOnlineBtn" style="width:100%; padding:12px; background:linear-gradient(135deg,#ef4444,#dc2626); border:none; border-radius:10px; color:#fff; font-weight:bold; font-size:0.95rem; cursor:pointer; transition: opacity 0.2s;">
+                    <button id="pzFinishOnlineBtn" class="pz-over-btn pz-over-btn--red">
                         Покинуть комнату
                     </button>
                 </div>

@@ -1,7 +1,8 @@
+import { appRefs } from '../state/refs.js';
 import { SafeScreen } from '../components/safeScreen.js';
 
 export function initSafeScreen() {
-    window.safeScreen = new SafeScreen();
+    appRefs.safeScreen = new SafeScreen();
 
     const safeScreenTestBtn = document.getElementById('safeScreenTestBtn');
     const safeScreenUploadBtn = document.getElementById('safeScreenUploadBtn');
@@ -27,22 +28,22 @@ export function initSafeScreen() {
     window.addEventListener('resize', checkMobileSafeScreen);
 
     if (safeScreenHotkeyDisplay) {
-        safeScreenHotkeyDisplay.textContent = window.safeScreen.formatHotkey();
+        safeScreenHotkeyDisplay.textContent = appRefs.safeScreen.formatHotkey();
     }
 
     if (safeScreenChangeHotkeyBtn) {
         safeScreenChangeHotkeyBtn.onclick = () => {
-            window.safeScreen.startHotkeyRecording(safeScreenChangeHotkeyBtn, safeScreenHotkeyDisplay);
+            appRefs.safeScreen.startHotkeyRecording(safeScreenChangeHotkeyBtn, safeScreenHotkeyDisplay);
         };
     }
 
     if (safeScreenFileList) {
-        window.safeScreen.renderFileListContainer(safeScreenFileList);
+        appRefs.safeScreen.renderFileListContainer(safeScreenFileList);
     }
 
     if (safeScreenTestBtn) {
         safeScreenTestBtn.onclick = () => {
-            window.safeScreen.trigger();
+            appRefs.safeScreen.trigger();
         };
     }
 
@@ -57,7 +58,7 @@ export function initSafeScreen() {
                     safeScreenUploadStatus.style.color = '#ff8a00';
                     safeScreenUploadStatus.textContent = 'Загрузка...';
                 }
-                const count = await window.safeScreen.uploadFiles(safeScreenFileInput);
+                const count = await appRefs.safeScreen.uploadFiles(safeScreenFileInput);
                 if (safeScreenUploadStatus) {
                     safeScreenUploadStatus.style.color = '#2ecc71';
                     safeScreenUploadStatus.textContent = `Загружено: ${count}`;
@@ -67,7 +68,7 @@ export function initSafeScreen() {
                 }
                 safeScreenFileInput.value = '';
                 if (safeScreenFileList) {
-                    window.safeScreen.renderFileListContainer(safeScreenFileList);
+                    appRefs.safeScreen.renderFileListContainer(safeScreenFileList);
                 }
             }
         };

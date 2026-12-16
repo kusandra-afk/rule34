@@ -1049,6 +1049,21 @@
     "title": "Demon Slayer",
     "type": "game"
   },
+  "v2:franchise:fire emblem|fire emblem awakening|fire emblem heroes|nintendo": {
+    "source": "wikidata",
+    "title": "Fire Emblem",
+    "type": "game"
+  },
+  "v2:franchise:genshin impact": {
+    "source": "wikidata",
+    "title": "Genshin Impact",
+    "type": "game"
+  },
+  "v2:franchise:high school dxd|highschool dxd": {
+    "source": "wikidata",
+    "title": "High School DxD",
+    "type": "game"
+  },
   "v2:franchise:high school dxd|patreon": {
     "source": "wikidata",
     "title": "High School DxD",
@@ -1069,14 +1084,39 @@
     "title": "Marvel Rivals",
     "type": "game"
   },
+  "v2:franchise:my hero academia": {
+    "source": "wikidata",
+    "title": "My Hero Academia",
+    "type": "manga"
+  },
   "v2:franchise:my little pony": {
     "source": "vndb",
     "title": "My Little Pony: Super Ethical Shipping Climax!",
     "type": "visual_novel"
   },
+  "v2:franchise:overwatch|overwatch 2|patreon": {
+    "source": "wikidata",
+    "title": "Overwatch",
+    "type": "game"
+  },
+  "v2:franchise:palworld|pocketpair": {
+    "source": "wikidata",
+    "title": "Palworld",
+    "type": "game"
+  },
+  "v2:franchise:palworld|pokemon": {
+    "source": "wikidata",
+    "title": "Palworld",
+    "type": "game"
+  },
   "v2:franchise:patreon|spy x family": {
     "source": "wikidata",
     "title": "Spy × Family",
+    "type": "manga"
+  },
+  "v2:franchise:sousou no frieren": {
+    "source": "wikidata",
+    "title": "Frieren",
     "type": "manga"
   },
   "v2:franchise:splatoon|splatoon 2": {

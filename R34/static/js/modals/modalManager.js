@@ -1,3 +1,5 @@
+import { appRefs } from '../state/refs.js';
+import { rememberScrollAt, restoreScroll } from '../scrollState.js?v=2.5.6';
 /**
  * Unified Accessible Modal & Focus-Trap Manager
  * Handles modal stacking, scroll-lock, Escape dismissal, backdrop click,
@@ -29,6 +31,7 @@ const EXTERNAL_MODAL_SELECTOR = [
 
 const modalStack = [];
 let listenersBound = false;
+let pageScrollLocked = false;
 
 function isElementVisible(el) {
     if (!el || !el.isConnected) return false;
@@ -48,8 +51,16 @@ function getFocusableElements(container) {
 
 export function syncModalScrollLock() {
     const hasOpenModal = modalStack.length > 0 || Boolean(document.querySelector(EXTERNAL_MODAL_SELECTOR));
+    if (hasOpenModal && !pageScrollLocked) {
+        pageScrollLocked = true;
+        rememberScrollAt('modalLock', window.scrollY || window.pageYOffset || 0);
+    }
     document.body.classList.toggle('modal-open', hasOpenModal);
     document.documentElement.classList.toggle('modal-open', hasOpenModal);
+    if (!hasOpenModal && pageScrollLocked) {
+        pageScrollLocked = false;
+        restoreScroll('modalLock');
+    }
     document.dispatchEvent(new CustomEvent('r34:modals-changed', { detail: { hasOpenModal } }));
 }
 
@@ -57,7 +68,7 @@ function handleGlobalKeydown(e) {
     if (modalStack.length === 0) return;
 
     // Do not hijack keys while higher-priority portals or overlays are active
-    if (window.safeScreen && window.safeScreen.isActive) return;
+    if (appRefs.safeScreen && appRefs.safeScreen.isActive) return;
 
     const top = modalStack[modalStack.length - 1];
     if (!top || !top.element || !top.element.isConnected) {

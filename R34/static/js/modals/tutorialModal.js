@@ -1,11 +1,7 @@
 /**
  * Tutorial / Onboarding Modal controller
  */
-import { openManagedModal, closeManagedModal, syncModalScrollLock } from './modalManager.js';
-
-export function checkAndRemoveModalOpenClass() {
-    syncModalScrollLock();
-}
+import { openManagedModal, closeManagedModal } from './modalManager.js';
 
 export function initTutorialModal() {
     const tutorialModal = document.getElementById('tutorial-modal');

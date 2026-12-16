@@ -354,6 +354,21 @@ const PART13 = [
     ["Нажмите на поиск", "Tap search"],
     ["для загрузки медиа", "to load media"],
     ["Показать все теги", "Show all tags"],
+    ["Воспроизведение невозможно", "Playback unavailable"],
+    ["Файл повреждён на стороне rule34.xxx", "The file is damaged on the rule34.xxx side"],
+    ["Резервная копия настроек", "Settings backup"],
+    ["Поиск и лента", "Search & Feed"],
+    ["Плеер и экран", "Player & Screen"],
+    ["Оформление", "Appearance"],
+    ["CSS-редактор", "CSS editor"],
+    ["Система и отладка", "System & Debug"],
+    ["Исключенные теги", "Excluded tags"],
+    ["Скачать исключенные теги", "Download excluded tags"],
+    ["Загрузить исключенные теги", "Load excluded tags"],
+    ["CSS экспертного редактора", "Expert editor CSS"],
+    ["Скачать CSS редактора", "Download editor CSS"],
+    ["Загрузить CSS редактора", "Load editor CSS"],
+    ["Резервная копия: в разделе «Система и отладка» скачайте или загрузите файл исключенных тегов и файл CSS экспертного редактора — это переносит настройки после переустановки приложения или на другое устройство.", "Backup: in the System and debug section, download or load the excluded tags file and the expert editor CSS file. This moves your settings after reinstalling the app or to another device."],
 ];
 
 export const EN = Object.fromEntries(

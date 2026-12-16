@@ -19,7 +19,9 @@ export function openGameChoiceModal(onStartPuzzle) {
     const modalContent = document.createElement('div');
     modalContent.className = 'game-choice-modal-content';
 
-    const savedKey = localStorage.getItem('gameMeteredKey') || localStorage.getItem('hlMeteredKey') || '';
+    const savedKey = localStorage.getItem('r34_metered_key')
+        || localStorage.getItem('gameMeteredKey')
+        || localStorage.getItem('hlMeteredKey') || '';
 
     modalContent.innerHTML = `
         <div class="game-choice-header">
@@ -150,22 +152,14 @@ export function openGameChoiceModal(onStartPuzzle) {
         closeModal();
         if (typeof onStartPuzzle === 'function') {
             onStartPuzzle();
-        } else if (typeof window.startPuzzleGame === 'function') {
-            window.startPuzzleGame();
-        } else if (typeof window.openPuzzleMenu === 'function') {
-            window.openPuzzleMenu();
         } else {
-            console.error('[GameChoiceModal] Puzzle launcher function not found on window.');
+            import('../features/gameLaunchers.js').then(({ startPuzzleGame }) => startPuzzleGame());
         }
     };
 
     modal.querySelector('#selectGuessBtn').onclick = () => {
         closeModal();
-        if (typeof window.startGuessGame === 'function') {
-            window.startGuessGame();
-        } else {
-            console.error('[GameChoiceModal] Guess game launcher function not found on window.');
-        }
+        import('../features/gameLaunchers.js').then(({ startGuessGame }) => startGuessGame());
     };
 
     // --- Metered.ca Key Logic ---
@@ -320,8 +314,9 @@ export function openGameChoiceModal(onStartPuzzle) {
             });
 
             if (ok) {
-                localStorage.setItem('gameMeteredKey', key);
-                localStorage.setItem('hlMeteredKey', key);
+                localStorage.setItem('r34_metered_key', key);
+                localStorage.removeItem('gameMeteredKey');
+                localStorage.removeItem('hlMeteredKey');
                 checkBtn.textContent = '✅ Сохранено!';
                 checkBtn.style.background = '#10b981';
                 showKeyStatus('✅ Ключ проверен и сохранён.', 'ok');

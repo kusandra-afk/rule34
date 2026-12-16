@@ -1238,6 +1238,11 @@ body:not(.can-hover) .rate-limit-retry-btn:active {
   border-color: rgba(242, 201, 76, 0.55);
 }
 
+/* Кнопка «Повторить попытку» в сетевой ошибке: отступ из galleryController.js. */
+#retry-now-btn {
+  margin-top: 8px;
+}
+
 /* ============================================================
    UTILITIES & ACCESSIBILITY
    ============================================================ */

@@ -93,11 +93,14 @@ function ensureRing(btn) {
     const track = makeRect('r34-dl-ring-track');
     const bar = makeRect('r34-dl-ring-bar');
     // Длина пути = 100, поэтому проценты считаются в лоб.
+    // Полная дуга + смещение: 100 — пусто, 0 — всё кольцо.
     bar.setAttribute('pathLength', '100');
-    bar.setAttribute('stroke-dasharray', '25 75');
+    bar.setAttribute('stroke-dashoffset', '100');
 
     svg.appendChild(track);
     svg.appendChild(bar);
+    const active = DL_STATES.find((name) => btn.classList.contains(name));
+    if (active) svg.classList.add(active);
     document.body.appendChild(svg);
 
     const place = () => {
@@ -136,15 +139,45 @@ function ensureRing(btn) {
     return bar;
 }
 
+const DL_STATES = ['is-preparing', 'is-progress', 'is-done', 'is-failed'];
+
+// Кольцо живёт в body, поэтому его классы синхронизируем с кнопкой вручную.
+function setButtonState(btn, state) {
+    DL_STATES.forEach((name) => btn.classList.remove(name));
+    const ring = btn._dlRing;
+    if (ring) {
+        DL_STATES.forEach((name) => ring.svg.classList.remove(name));
+        if (state) ring.svg.classList.add(state);
+    }
+    if (state) btn.classList.add(state);
+}
+
 function setProgress(btn, percent) {
     const value = Math.max(0, Math.min(100, percent));
     if (btn._dlRing) {
-        btn._dlRing.bar.setAttribute('stroke-dasharray', `${value.toFixed(1)} 100`);
+        btn._dlRing.bar.setAttribute(
+            'stroke-dashoffset', String((100 - value).toFixed(2)));
     }
+}
+
+// Частые обновления (fetch-чанки) не должны дёргать кольцо: не чаще ~10 раз/с.
+function updateProgress(btn, percent) {
+    if (!btn._dlRing) return;
+    const value = Math.max(0, Math.min(100, percent));
+    const now = performance.now();
+    if (value < 100 && btn._dlLastProgressAt
+            && now - btn._dlLastProgressAt < 100) {
+        return;
+    }
+    btn._dlLastProgressAt = now;
+    setProgress(btn, value);
 }
 
 const CHECK_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"'
     + ' stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>';
+const CANCEL_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"'
+    + ' stroke-linecap="round" stroke-linejoin="round"><line x1="16" y1="8" x2="8" y2="16"></line>'
+    + '<line x1="8" y1="8" x2="16" y2="16"></line></svg>';
 
 function rememberIcon(btn) {
     if (!btn.dataset.dlIcon) {
@@ -152,9 +185,18 @@ function rememberIcon(btn) {
     }
 }
 
+function replaceIcon(btn, markup) {
+    const icon = btn.querySelector(':scope > svg');
+    if (icon) icon.remove();
+    btn.insertAdjacentHTML('afterbegin', markup);
+}
+
 function resetButton(btn) {
     delete btn.dataset.downloading;
-    btn.classList.remove('is-preparing', 'is-progress', 'is-done', 'is-failed');
+    delete btn._dlLastProgressAt;
+    delete btn._dlCancel;
+    delete btn._dlJob;
+    setButtonState(btn, null);
     btn.removeAttribute('aria-busy');
     if (btn._dlRing) {
         btn._dlRing.remove();
@@ -167,29 +209,35 @@ function resetButton(btn) {
 function finishDone(btn) {
     rememberIcon(btn);
     setProgress(btn, 100);
-    btn.classList.remove('is-preparing', 'is-progress');
-    btn.classList.add('is-done');
+    setButtonState(btn, 'is-done');
+    delete btn._dlCancel;
+    delete btn._dlJob;
     btn.removeAttribute('aria-busy');
     // Меняем только иконку: кольцо живёт отдельно, его не трогаем.
-    const icon = btn.querySelector(':scope > svg');
-    if (icon) icon.remove();
-    btn.insertAdjacentHTML('afterbegin', CHECK_ICON);
+    replaceIcon(btn, CHECK_ICON);
     setTimeout(() => resetButton(btn), 1700);
 }
 
 function finishFailed(btn) {
-    btn.classList.remove('is-preparing', 'is-progress');
-    btn.classList.add('is-failed');
+    setButtonState(btn, 'is-failed');
+    btn.removeAttribute('aria-busy');
     setTimeout(() => resetButton(btn), 1700);
 }
 
-async function downloadWithBridge(post, btn, bridge) {
+async function downloadWithBridge(post, btn, bridge, job) {
     const name = buildDownloadName(post);
+    job.bridge = bridge;
     let id = 0;
     try {
         id = Number(bridge.start(proxyUrl(post), name));
     } catch (error) {
         id = 0;
+    }
+    if (job.cancelled) {
+        if (id > 0 && typeof bridge.cancel === 'function') {
+            try { bridge.cancel(id); } catch (error) { /* ignore */ }
+        }
+        return;
     }
     if (!id || id < 0) {
         // Оболочка не смогла начать: пусть скачает обычной ссылкой.
@@ -197,6 +245,7 @@ async function downloadWithBridge(post, btn, bridge) {
         legacyDownload(post);
         return;
     }
+    job.bridgeId = id;
 
     // Кольцо остаётся в режиме ожидания, пока не придут первые байты:
     // у DownloadManager статус «в очереди» может длиться секундами, и
@@ -204,20 +253,21 @@ async function downloadWithBridge(post, btn, bridge) {
     const started = Date.now();
     while (true) {
         await sleep(POLL_MS);
+        if (job.cancelled) return;
         let data = null;
         try {
             data = JSON.parse(bridge.status(id));
         } catch (error) {
             data = null;
         }
+        if (job.cancelled) return;
         if (data) {
             if (data.total > 0) {
                 if (!btn.classList.contains('is-progress')) {
-                    btn.classList.remove('is-preparing');
-                    btn.classList.add('is-progress');
+                    setButtonState(btn, 'is-progress');
                     ensureRing(btn);
                 }
-                setProgress(btn, (data.done / data.total) * 100);
+                updateProgress(btn, (data.done / data.total) * 100);
             }
             if (data.state === 'done') {
                 finishDone(btn);
@@ -235,13 +285,17 @@ async function downloadWithBridge(post, btn, bridge) {
     }
 }
 
-async function downloadWithFetch(post, btn) {
+async function downloadWithFetch(post, btn, job) {
+    const controller = new AbortController();
+    job.controller = controller;
     let response;
     try {
-        response = await fetch(proxyUrl(post));
+        response = await fetch(proxyUrl(post), { signal: controller.signal });
     } catch (error) {
+        if (job.cancelled) return;
         response = null;
     }
+    if (job.cancelled) return;
     if (!response || !response.ok || !response.body) {
         resetButton(btn);
         legacyDownload(post);
@@ -253,20 +307,27 @@ async function downloadWithFetch(post, btn) {
     const chunks = [];
     let received = 0;
 
-    while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        chunks.push(value);
-        received += value.length;
-        if (!btn.classList.contains('is-progress')) {
-            btn.classList.remove('is-preparing');
-            btn.classList.add('is-progress');
+    try {
+        while (true) {
+            const { done, value } = await reader.read();
+            if (job.cancelled) return;
+            if (done) break;
+            chunks.push(value);
+            received += value.length;
+            if (!btn.classList.contains('is-progress')) {
+                setButtonState(btn, 'is-progress');
+                ensureRing(btn);
+            }
+            // Без content-length процент неизвестен: остаётся бегущий контур.
+            if (total > 0) {
+                updateProgress(btn, Math.min(99, (received / total) * 100));
+            }
         }
-        // Без content-length процент неизвестен: остаётся бегущий контур.
-        if (total > 0) {
-            setProgress(btn, Math.min(99, (received / total) * 100));
-        }
+    } catch (error) {
+        if (job.cancelled) return;
+        throw error;
     }
+    if (job.cancelled) return;
 
     const blob = new Blob(chunks, {
         type: response.headers.get('content-type') || 'application/octet-stream'
@@ -291,22 +352,41 @@ export function downloadMedia(post, btn) {
         return true;
     }
     if (btn.dataset.downloading === '1') {
+        // Повторный клик по крестику отменяет текущее скачивание.
+        if (typeof btn._dlCancel === 'function') btn._dlCancel();
         return false;
     }
 
     btn.dataset.downloading = '1';
     rememberIcon(btn);
-    btn.classList.add('r34-dl-btn', 'is-preparing');
+    btn.classList.add('r34-dl-btn');
+    setButtonState(btn, 'is-preparing');
     btn.setAttribute('aria-busy', 'true');
+    replaceIcon(btn, CANCEL_ICON);
     // Кольцо сразу, ещё до первого байта: видно, что нажатие сработало.
     ensureRing(btn);
 
-    const bridge = window.R34Download;
-    const job = (bridge && typeof bridge.start === 'function' && typeof bridge.status === 'function')
-        ? downloadWithBridge(post, btn, bridge)
-        : downloadWithFetch(post, btn);
+    const job = { cancelled: false, controller: null, bridge: null, bridgeId: 0 };
+    btn._dlJob = job;
+    btn._dlCancel = () => {
+        if (job.cancelled) return;
+        job.cancelled = true;
+        if (job.controller) {
+            try { job.controller.abort(); } catch (error) { /* ignore */ }
+        }
+        if (job.bridge && job.bridgeId && typeof job.bridge.cancel === 'function') {
+            try { job.bridge.cancel(job.bridgeId); } catch (error) { /* ignore */ }
+        }
+        resetButton(btn);
+    };
 
-    job.catch((error) => {
+    const bridge = window.R34Download;
+    const task = (bridge && typeof bridge.start === 'function' && typeof bridge.status === 'function')
+        ? downloadWithBridge(post, btn, bridge, job)
+        : downloadWithFetch(post, btn, job);
+
+    task.catch((error) => {
+        if (job.cancelled) return;
         console.error('[download] error:', error);
         resetButton(btn);
     });

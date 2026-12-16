@@ -9,7 +9,7 @@
 ![Python](https://img.shields.io/badge/Python-3.8%2B-3776AB?style=flat-square&logo=python&logoColor=white)
 ![Deps](https://img.shields.io/badge/dependencies-stdlib%20only-2ea44f?style=flat-square)
 ![Node](https://img.shields.io/badge/node-optional-339933?style=flat-square&logo=node.js&logoColor=white)
-![Checks](https://img.shields.io/badge/checks-53-8b5cf6?style=flat-square)
+![Checks](https://img.shields.io/badge/checks-75-8b5cf6?style=flat-square)
 ![Time](https://img.shields.io/badge/run-~6%20s-f59e0b?style=flat-square)
 
 </div>
@@ -138,7 +138,9 @@ python tests/run_tests.py --lang ru   # русский
 |---|---|---|
 | `PYTHON` | `python` | компиляция всех `.py`, импорт `server`, маршруты, защищённые `/api`, обращения к `/api` из JS/HTML, вход по сессии |
 | `СТАТИКА` | `assets` | ссылки на статику со всех страниц, дубли `id` на странице, парность тегов HTML, скобки в CSS, неопределённые `var(--x)`, `url()`/`@import` |
-| `JS: МОДУЛИ` | `js` | относительные импорты, `node --check` |
+| `СЕРВИСЫ` | `services` | маршруты без прямой работы с файлами, правила избранного и пазлов, Safe Screen, сбой хранилища → JSON-ошибка, состав классов Android host |
+| `INLINE-СТИЛИ` | `inline` | inline-стили и `!important` не больше базовой линии `INLINE_BASELINE.json` |
+| `JS: МОДУЛИ` | `js` | относительные импорты, сокращённые свойства без объявления (`{ name }`), `node --check` |
 | `ПЕРЕВОДЫ` | `i18n` | пары ru→en, словарь `EN`, переводы без текста в интерфейсе, строки консоли в двух языках |
 | `КОНСОЛЬ` | `console` | формат времени, фильтр лога, стартовый отчёт |
 | `СЛУЖЕБНАЯ ПАНЕЛЬ` | `panel` | подключение, видимость в мини-играх, перетаскивание с запоминанием места, мобильные стили, подписи; если панели в сборке нет вообще — группа пропускается, а не падает |

@@ -1,3 +1,4 @@
+import { appRefs } from '../state/refs.js';
 /**
  * Служебная панель (DEV) — метрики ленты и сети прямо в странице.
  *
@@ -21,7 +22,7 @@
  * место тоже запоминается.
  */
 
-import { t as i18n } from '../i18n/i18n.js';
+import { t as i18n } from '../i18n/i18n.js?v=1.0.8';
 import { copyText } from '../clipboard.js';
 
 const ENABLED_KEY = 'r34_dev_mode';
@@ -671,7 +672,7 @@ export class DevPanel {
 
     _updateHeader() {
         if (!this.nodes.subtitle) return;
-        const lang = (window.r34i18n && window.r34i18n.getLanguage && window.r34i18n.getLanguage()) || '—';
+        const lang = (appRefs.r34i18n && appRefs.r34i18n.getLanguage && appRefs.r34i18n.getLanguage()) || '—';
         this.nodes.subtitle.textContent = `${window.innerWidth}×${window.innerHeight} · ${lang}`;
     }
 
@@ -688,7 +689,7 @@ export class DevPanel {
     }
 
     _updateGallery() {
-        const g = window.gallery;
+        const g = appRefs.gallery;
         if (!this.nodes.mode) return;
         if (!g) {
             this.nodes.mode.textContent = '—';
@@ -902,7 +903,7 @@ export class DevPanel {
      */
     _selfTestChecks(netBefore) {
         const cards = () => {
-            const gallery = window.gallery;
+            const gallery = appRefs.gallery;
             return gallery && gallery.resultsDiv
                 ? Array.from(gallery.resultsDiv.querySelectorAll('.media-container'))
                 : [];
@@ -910,15 +911,15 @@ export class DevPanel {
 
         return [
             ['Галерея инициализирована', () => {
-                const gallery = window.gallery;
-                if (!gallery) return { ok: false, detail: 'window.gallery = undefined' };
+                const gallery = appRefs.gallery;
+                if (!gallery) return { ok: false, detail: 'appRefs.gallery = undefined' };
                 const ok = typeof gallery.renderGallery === 'function'
                     && typeof gallery.createCard === 'function';
                 return { ok, detail: ok ? gallery.constructor.name : 'renderGallery() = undefined' };
             }],
 
             ['Лента в DOM', () => {
-                const gallery = window.gallery;
+                const gallery = appRefs.gallery;
                 const box = gallery && gallery.resultsDiv;
                 if (!box) return { ok: false, detail: '#results = null' };
                 const rect = box.getBoundingClientRect();
@@ -958,7 +959,7 @@ export class DevPanel {
                 const videos = cards().flatMap((card) => Array.from(card.querySelectorAll('video')));
                 if (videos.length === 0) {
                     // Видеопостов на странице нет — проверять действительно нечего.
-                    const posts = (window.gallery && window.gallery.currentPosts) || [];
+                    const posts = (appRefs.gallery && appRefs.gallery.currentPosts) || [];
                     const videoPosts = posts.filter((post) => isVideoPost(post)).length;
                     if (videoPosts === 0) return { ok: true, detail: '0/0' };
                     // Посты есть, но карточки ещё не раскрыты наблюдателем.
@@ -1025,9 +1026,9 @@ export class DevPanel {
             }],
 
             ['Переводы i18n', () => {
-                const api = window.r34i18n;
+                const api = appRefs.r34i18n;
                 if (!api || typeof api.t !== 'function') {
-                    return { ok: false, detail: 'window.r34i18n.t = undefined' };
+                    return { ok: false, detail: 'appRefs.r34i18n.t = undefined' };
                 }
                 const lang = typeof api.getLanguage === 'function' ? api.getLanguage() : null;
                 return { ok: true, detail: String(lang || '—') };
@@ -1040,8 +1041,8 @@ export class DevPanel {
             }],
 
             ['Наблюдатель предзагрузки', () => {
-                const gallery = window.gallery;
-                if (!gallery) return { ok: false, detail: 'window.gallery = undefined' };
+                const gallery = appRefs.gallery;
+                if (!gallery) return { ok: false, detail: 'appRefs.gallery = undefined' };
                 const mode = gallery.preloadMode || '—';
                 const margin = typeof gallery.getObserverRootMargin === 'function'
                     ? gallery.getObserverRootMargin() : '';
@@ -1146,7 +1147,7 @@ export class DevPanel {
      * карточки пустые, проверять картинки и видео нечем.
      */
     async _runDeepTest(button) {
-        const gallery = window.gallery;
+        const gallery = appRefs.gallery;
         const container = gallery && gallery.resultsDiv;
         const label = button ? button.textContent : '';
         if (button) {
@@ -1281,12 +1282,12 @@ export class DevPanel {
     }
 
     _buildReport() {
-        const g = window.gallery || {};
+        const g = appRefs.gallery || {};
         return {
             time: new Date().toISOString(),
             page: window.location.pathname,
             viewport: `${window.innerWidth}x${window.innerHeight}`,
-            language: (window.r34i18n && window.r34i18n.getLanguage && window.r34i18n.getLanguage()) || '—',
+            language: (appRefs.r34i18n && appRefs.r34i18n.getLanguage && appRefs.r34i18n.getLanguage()) || '—',
             fps: this._fps,
             memoryMb: performance.memory ? fmtMb(performance.memory.usedJSHeapSize) : null,
             domNodes: document.getElementsByTagName('*').length,
@@ -1321,8 +1322,13 @@ export class DevPanel {
             // Буфер обмена без HTTPS недоступен — показываем отчёт в новом окне,
             // чтобы его можно было скопировать руками.
             const win = window.open('', '_blank');
-            if (win) win.document.body.innerHTML = `<pre style="white-space:pre-wrap;font:12px monospace"></pre>`;
-            if (win) win.document.querySelector('pre').textContent = text;
+            if (win) {
+                const style = win.document.createElement('style');
+                style.textContent = 'pre { white-space: pre-wrap; font: 12px monospace; }';
+                win.document.head.appendChild(style);
+                win.document.body.innerHTML = '<pre></pre>';
+                win.document.querySelector('pre').textContent = text;
+            }
         }
     }
 

@@ -1,3 +1,4 @@
+import { appRefs } from '../state/refs.js';
 /**
  * Gallery Controller - Handles post loading, API communication, filtering and pagination
  */
@@ -26,7 +27,7 @@ export class GalleryController {
         this._scrollResumeTimeout = null;
         this._pendingQuery = null;
 
-        window.reachedEnd = false;
+        appRefs.reachedEnd = false;
     }
 
     init() {
@@ -52,7 +53,7 @@ export class GalleryController {
     resetAndLoad(tagsQuery) {
         this.page = 0;
         this.reachedEnd = false;
-        window.reachedEnd = false;
+        appRefs.reachedEnd = false;
         this.lastTagsQuery = tagsQuery;
         this.isInitialLoad = true;
         if (this.gallery) this.gallery.realCount = undefined;
@@ -62,7 +63,7 @@ export class GalleryController {
     async loadPosts(tagsQuery = '', append = false) {
 
         // Block loading when puzzle is active (unless forced)
-        if (window.puzzleGameActive && !window._forceLoadPosts) {
+        if (appRefs.puzzleGameActive && !appRefs._forceLoadPosts) {
             return;
         }
 
@@ -100,7 +101,7 @@ export class GalleryController {
         if (!append) {
             if (this.resultsDiv) this.resultsDiv.scrollTop = 0;
             this.reachedEnd = false;
-            window.reachedEnd = false;
+            appRefs.reachedEnd = false;
         }
 
         this._clearError();
@@ -289,7 +290,7 @@ export class GalleryController {
                     }
                 }
             }
-            window.reachedEnd = this.reachedEnd;
+            appRefs.reachedEnd = this.reachedEnd;
             loadSucceeded = true;
 
             // Auto-load if viewport is insufficiently filled
@@ -452,9 +453,9 @@ export class GalleryController {
     // снимал, и после первого rate-limit пустой блок с рамкой оставался
     // видимым на странице навсегда. Теперь видимостью управляет только класс.
     _clearError() {
-        if (window._rateLimitInterval) {
-            clearInterval(window._rateLimitInterval);
-            window._rateLimitInterval = null;
+        if (appRefs._rateLimitInterval) {
+            clearInterval(appRefs._rateLimitInterval);
+            appRefs._rateLimitInterval = null;
         }
         if (!this.errorEl) return;
         this.errorEl.textContent = '';
@@ -468,7 +469,7 @@ export class GalleryController {
             this.errorEl.innerHTML = `
                 <div class="rate-limit-box">
                     <span class="rate-limit-msg">${icon('lock', { size: 16 })} Сессия авторизации истекла или недействительна.</span>
-                    <a href="/login" class="r34-btn-primary" style="display:inline-block; margin-top:8px; padding:6px 16px; font-size:0.85rem; text-decoration:none; border-radius:10px;">Войти в аккаунт</a>
+                    <a href="/login" class="r34-btn-primary rate-limit-login-btn">Войти в аккаунт</a>
                 </div>
             `;
             this.errorEl.classList.add('active');
@@ -485,7 +486,7 @@ export class GalleryController {
             this.errorEl.innerHTML = `
                 <div class="rate-limit-box">
                     <span class="rate-limit-msg">${icon('warning', { size: 16 })} Сервер недоступен или отсутствует подключение к сети.</span>
-                    <button id="retry-now-btn" class="rate-limit-retry-btn" style="margin-top:8px;">
+                    <button id="retry-now-btn" class="rate-limit-retry-btn">
                         Повторить попытку ${icon('refresh', { size: 14 })}
                     </button>
                 </div>
@@ -534,8 +535,8 @@ export class GalleryController {
                 else this.immediateLoadPosts(this.tagSearch?.getTagsQuery() || '', append);
             };
 
-            if (window._rateLimitInterval) clearInterval(window._rateLimitInterval);
-            window._rateLimitInterval = setInterval(() => {
+            if (appRefs._rateLimitInterval) clearInterval(appRefs._rateLimitInterval);
+            appRefs._rateLimitInterval = setInterval(() => {
                 secondsLeft--;
                 const timerEl = document.getElementById('rate-limit-timer');
                 if (timerEl) timerEl.textContent = secondsLeft;

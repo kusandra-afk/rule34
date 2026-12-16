@@ -11,8 +11,10 @@ import logging
 import argparse
 from flask import Flask, request, jsonify, redirect, g
 from handlers.core_utils import (
-    BASE_DIR, is_allowed_origin, get_saved_api_key, get_turso_settings,
-    set_network_mode, NETWORK_MODE_LOCAL, NETWORK_MODE_LAN
+    BASE_DIR, get_saved_api_key, get_turso_settings
+)
+from handlers.network_utils import (
+    is_allowed_origin, set_network_mode, NETWORK_MODE_LOCAL, NETWORK_MODE_LAN
 )
 from handlers.startup_sync import run_startup_sync
 from handlers import console_ui as ui
@@ -24,6 +26,7 @@ from handlers.user_routes import user_bp
 from handlers.safescreen_routes import safescreen_bp
 from handlers.game_routes import game_bp
 from handlers.room_routes import room_bp
+from services.errors import register_error_handlers
 
 # Initialize Flask App
 app = Flask(__name__, static_folder=os.path.join(BASE_DIR, 'R34', 'static'), static_url_path='/static')
@@ -256,6 +259,7 @@ app.register_blueprint(user_bp)
 app.register_blueprint(safescreen_bp)
 app.register_blueprint(game_bp)
 app.register_blueprint(room_bp)
+register_error_handlers(app)
 
 PROTECTED_API_PREFIXES = (
     '/api/settings',

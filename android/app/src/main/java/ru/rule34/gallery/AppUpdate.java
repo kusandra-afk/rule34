@@ -12,6 +12,7 @@ import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.Locale;
 
 /**
  * Проверка и скачивание новой версии с GitHub Releases.
@@ -26,12 +27,17 @@ final class AppUpdate {
         void onProgress(int percent);
     }
 
+    static final class Version {
+        int[] numbers = new int[3];
+        String suffix = "";
+    }
+
     static final class Info {
         String tag;
         String notes;
         String apkUrl;
         long apkSize;
-        int[] version;
+        Version version;
     }
 
     private AppUpdate() {
@@ -77,21 +83,30 @@ final class AppUpdate {
         return info;
     }
 
-    /** "v0.1.0" -> [0, 1, 0]. */
-    static int[] parse(String tag) {
+    /** "v0.1.0" -> numbers [0, 1, 0], suffix ""; "0.1.3-20" -> suffix "20". */
+    static Version parse(String tag) {
         String clean = tag == null ? "" : tag.trim();
         if (clean.startsWith("v") || clean.startsWith("V")) {
             clean = clean.substring(1);
         }
-        String[] parts = clean.split("[^0-9]+");
-        int[] out = new int[3];
+        int plus = clean.indexOf('+');
+        if (plus >= 0) {
+            clean = clean.substring(0, plus);
+        }
+        int dash = clean.indexOf('-');
+        String base = dash >= 0 ? clean.substring(0, dash) : clean;
+        Version out = new Version();
+        if (dash >= 0) {
+            out.suffix = clean.substring(dash + 1).trim().toLowerCase(Locale.ROOT);
+        }
+        String[] parts = base.split("[^0-9]+");
         int index = 0;
         for (String part : parts) {
-            if (part.isEmpty() || index >= out.length) {
+            if (part.isEmpty() || index >= out.numbers.length) {
                 continue;
             }
             try {
-                out[index++] = Integer.parseInt(part);
+                out.numbers[index++] = Integer.parseInt(part);
             } catch (NumberFormatException ignored) {
                 // Не число — оставляем 0.
             }
@@ -99,15 +114,71 @@ final class AppUpdate {
         return out;
     }
 
-    static int compare(int[] left, int[] right) {
+    /** Версия без суффикса выше той же версии с суффиксом: 0.1.3 > 0.1.3-20. */
+    static int compare(Version left, Version right) {
         for (int i = 0; i < 3; i++) {
-            int a = i < left.length ? left[i] : 0;
-            int b = i < right.length ? right[i] : 0;
+            int a = i < left.numbers.length ? left.numbers[i] : 0;
+            int b = i < right.numbers.length ? right.numbers[i] : 0;
             if (a != b) {
                 return a < b ? -1 : 1;
             }
         }
+        boolean leftPre = left.suffix != null && !left.suffix.isEmpty();
+        boolean rightPre = right.suffix != null && !right.suffix.isEmpty();
+        if (leftPre != rightPre) {
+            return leftPre ? -1 : 1;
+        }
+        if (!leftPre) {
+            return 0;
+        }
+        return compareSuffix(left.suffix, right.suffix);
+    }
+
+    private static int compareSuffix(String left, String right) {
+        String[] a = left.split("[-._]+");
+        String[] b = right.split("[-._]+");
+        int count = Math.max(a.length, b.length);
+        for (int i = 0; i < count; i++) {
+            String x = i < a.length ? a[i] : "";
+            String y = i < b.length ? b[i] : "";
+            if (x.equals(y)) {
+                continue;
+            }
+            if (x.isEmpty()) {
+                return -1;
+            }
+            if (y.isEmpty()) {
+                return 1;
+            }
+            Long nx = leadingNumber(x);
+            Long ny = leadingNumber(y);
+            if (nx != null && ny != null) {
+                int cmp = nx.compareTo(ny);
+                if (cmp != 0) {
+                    return cmp < 0 ? -1 : 1;
+                }
+            }
+            int cmp = x.compareTo(y);
+            if (cmp != 0) {
+                return cmp < 0 ? -1 : 1;
+            }
+        }
         return 0;
+    }
+
+    private static Long leadingNumber(String value) {
+        int end = 0;
+        while (end < value.length() && Character.isDigit(value.charAt(end))) {
+            end++;
+        }
+        if (end == 0) {
+            return null;
+        }
+        try {
+            return Long.parseLong(value.substring(0, end));
+        } catch (NumberFormatException ignored) {
+            return null;
+        }
     }
 
     /** Скачивает APK в target и сообщает процент. */

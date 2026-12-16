@@ -309,6 +309,46 @@ TRANSLATIONS = [
     (' не закрыт: встретился </', ' is not closed: met </'),
     (' без открывающего', ' without an opening tag'),
     (' не закрыт до конца файла', ' is not closed at the end of the file'),
+    ('СЕРВИСЫ', 'SERVICES'),
+    ('INLINE-СТИЛИ', 'INLINE STYLES'),
+    ('базовая линия inline-стилей есть', 'inline style baseline exists'),
+    ('базовая линия inline-стилей читается', 'inline style baseline loads'),
+    ('атрибут style в HTML', 'style attribute in HTML'),
+    ('style в строках HTML из JS', 'style in HTML strings from JS'),
+    ('присваивание .style.* в JS', '.style.* assignment in JS'),
+    ('!important в CSS', '!important in CSS'),
+    ('ловец inline-стилей (фикстура)', 'inline style checker (fixture)'),
+    ('login.html: без inline-стилей, модификатор пароля сильнее базового',
+     'login.html: no inline styles, password modifier beats the base rule'),
+    (' не больше базовой линии', ' no more than baseline'),
+    ('счётчик не видит', 'the counter misses'),
+    ('счётчик ругается на class', 'the counter flags a class'),
+    ('сервисы импортируются', 'services import cleanly'),
+    (' не трогают файлы напрямую', ' do not touch files directly'),
+    ('работа с файлами должна быть в services/',
+     'file work belongs in services/'),
+    ('правила избранного (слияние и отметка)',
+     'favorites rules (merge and flag)'),
+    ('правила пазлов (корзина и ошибки)', 'puzzle rules (trash and errors)'),
+    ('настройки: правки не теряются и ключи синхронизируются',
+     'settings: edits are kept and keys are synced'),
+    ('настройки: сервер хранит только нужные ключи',
+     'settings: server keeps only needed keys'),
+    ('настройки: новый браузер не затирает сервер, быстрая перезагрузка сохраняет',
+     'settings: a new browser does not wipe the server, a fast reload keeps edits'),
+    ('safe screen: расширения и тип', 'safe screen: extensions and type'),
+    ('сбой хранилища → JSON-ошибка, а не HTML',
+     'storage fault returns JSON error, not HTML'),
+    ('Android host разделён (MainActivity только собирает части)',
+     'Android host is split (MainActivity only assembles parts)'),
+    ('сокращённые свойства без объявления',
+     'shorthand properties without declaration'),
+    ('имя не объявлено и не импортировано', 'name is not declared or imported'),
+    ('ловец shorthand сам сломан: ждали ', 'shorthand checker is broken: expected '),
+    ('ловец shorthand ругается на верный код: ',
+     'shorthand checker flags valid code: '),
+    ('ловец shorthand ловит ошибку (фикстура)',
+     'shorthand checker catches the error (fixture)'),
 ]
 
 _EN = sorted(TRANSLATIONS, key=lambda pair: -len(pair[0]))
@@ -539,6 +579,21 @@ def strip_query(spec):
 
 IMPORT_RE = re.compile(
     r"""(?:^|\n)[ \t]*(?:import|export)\s+(?:[^'\";]*?from\s+)?['"]([^'"]+)['"]""")
+NAMED_IMPORT_RE = re.compile(
+    r"""import\s*\{([^}]+)\}\s*from\s*['"]([^'"]+)['"]""")
+EXPORT_NAME_RE = re.compile(
+    r'^export\s+(?:async\s+)?(?:function|class|const|let|var)\s+'
+    r'([A-Za-z_$][\w$]*)',
+    re.M)
+EXPORT_BLOCK_RE = re.compile(r'^export\s*\{([^}]+)\}', re.M)
+REQUIRED_FEATURE_BINDINGS = {
+    'features/galleryRuntime.js': {
+        'initDevPanel',
+        'initGameTrigger',
+        'openGameChoiceModal',
+        'startPuzzleGame',
+    },
+}
 
 
 def line_of(text, offset):
@@ -910,6 +965,517 @@ def check_python(r):
 # СТАТИКА
 # ---------------------------------------------------------------------------
 
+def check_settings_sync(r):
+    """Настройки: новый браузер не затирает сервер, быстрая перезагрузка сохраняет правки."""
+    script = r"""
+import { pathToFileURL } from 'node:url';
+const file = process.argv[2];
+const store = new Map();
+const calls = [];
+globalThis.localStorage = {
+    get length() { return store.size; },
+    key(i) { return [...store.keys()][i] ?? null; },
+    getItem(k) { return store.has(k) ? store.get(k) : null; },
+    setItem(k, v) { store.set(k, String(v)); },
+    removeItem(k) { store.delete(k); }
+};
+globalThis.window = { addEventListener() {} };
+globalThis.document = { addEventListener() {} };
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+const server = { r34_theme_accent: 'pink', r34_gallery_cols: '4', r34_media_radius: '20' };
+globalThis.fetch = async (url, opts = {}) => {
+    const method = (opts.method || 'GET').toUpperCase();
+    calls.push({ method, body: opts.body || '' });
+    if (method === 'POST') {
+        const body = JSON.parse(opts.body || '{}');
+        return { ok: true, status: 200, json: async () => ({ ok: true, settings: body.settings || {} }) };
+    }
+    return { ok: true, status: 200, json: async () => ({ ok: true, settings: { ...server } }) };
+};
+const fresh = await import(pathToFileURL(file).href + '?fresh=' + Date.now());
+fresh.initServerSync();
+localStorage.setItem('r34_gallery_cols', '1');
+localStorage.setItem('r34_theme_migrated_v2', 'true');
+await fresh.loadSettingsFromServer();
+await sleep(350);
+const results = {
+    freshAccent: localStorage.getItem('r34_theme_accent'),
+    freshCols: localStorage.getItem('r34_gallery_cols'),
+    freshDirty: localStorage.getItem('r34_settings_dirty'),
+    freshPosts: calls.filter(c => c.method === 'POST').length
+};
+store.clear();
+calls.length = 0;
+store.set('r34_theme_accent', 'gold');
+store.set('r34_settings_dirty', '1');
+const dirty = await import(pathToFileURL(file).href + '?dirty=' + Date.now());
+dirty.initServerSync();
+await dirty.loadSettingsFromServer();
+await sleep(300);
+const post = calls.find(c => c.method === 'POST');
+results.dirtyAccent = localStorage.getItem('r34_theme_accent');
+results.dirtyFlag = localStorage.getItem('r34_settings_dirty');
+results.dirtyPosted = post ? JSON.parse(post.body).settings.r34_theme_accent : null;
+console.log(JSON.stringify(results));
+"""
+    data, error = node_script(script, ROOT / 'R34' / 'static' / 'js' / 'init'
+                              / 'initServerSync.js')
+    problems = []
+    if error:
+        problems.append(f'проверка не запустилась: {error}')
+    elif not data:
+        problems.append('проверка не вернула результат')
+    else:
+        if data.get('freshAccent') != 'pink':
+            problems.append(f'серверные настройки не применились: {data.get("freshAccent")}')
+        if data.get('freshCols') != '4':
+            problems.append(f'значение по умолчанию затерло серверное: {data.get("freshCols")}')
+        if data.get('freshDirty') is not None:
+            problems.append('после загрузки остался флаг несохранённых правок')
+        if data.get('freshPosts') != 0:
+            problems.append(f'новый браузер отправил на сервер {data.get("freshPosts")} POST')
+        if data.get('dirtyAccent') != 'gold':
+            problems.append(f'локальная правка откатилась: {data.get("dirtyAccent")}')
+        if data.get('dirtyPosted') != 'gold':
+            problems.append(f'локальная правка не ушла на сервер: {data.get("dirtyPosted")}')
+        if data.get('dirtyFlag') is not None:
+            problems.append('флаг правок не снят после сохранения')
+    r.check('настройки: новый браузер не затирает сервер, быстрая перезагрузка сохраняет',
+            problems)
+
+
+def check_services(r):
+    """CH-008: маршруты — только HTTP, правила и хранилище — в services/."""
+    problems = []
+    mutators = ('open(', 'json.dump', 'os.remove', 'os.listdir', 'os.makedirs',
+                'file.save(', 'shutil.')
+    routes = project_files('*_routes.py')
+    for path in routes:
+        text = read(path)
+        for lineno, line in enumerate(text.splitlines(), 1):
+            code = line.split('#', 1)[0]
+            for token in mutators:
+                if token in code:
+                    problems.append(f'{where(path, lineno)} — {token}: '
+                                    'работа с файлами должна быть в services/')
+    r.check(f'маршруты ({len(routes)} файлов) не трогают файлы напрямую', problems)
+
+    try:
+        from services import favorites, puzzles, safe_screen
+        from services.errors import ApiError
+    except BaseException as exc:                    # noqa: BLE001
+        r.check('сервисы импортируются', [exception_place(exc)])
+        return
+    r.check('сервисы импортируются', [])
+
+    # Правила избранного без HTTP и диска.
+    problems = []
+    local = [{'id': '2', 'change': 9}, {'id': '3', 'change': 1}]
+    remote = [{'id': '1', 'change': 5}, {'id': '2', 'change': 5}]
+    merged = favorites.merge_favorites(local, remote)
+    ids = sorted(str(item.get('id')) for item in merged)
+    if ids != ['1', '2', '3']:
+        problems.append(f'merge_favorites потерял записи: {ids}')
+    winner = next((item for item in merged if str(item.get('id')) == '2'), {})
+    if winner.get('change') != 9:
+        problems.append('merge_favorites не взял локальную запись с более свежим change')
+    if favorites.merge_favorites(local, None) != local:
+        problems.append('merge_favorites без облака должен вернуть локальную копию')
+    added = favorites.apply_action([], '7', 'add', 100)
+    if added != [{'id': '7', 'change': 100, 'is_deleted': 0}]:
+        problems.append(f'apply_action add из пустого списка: {added}')
+    restored = favorites.apply_action(
+        [{'id': '7', 'change': 1, 'is_deleted': 1}], '7', 'add', 100)
+    if restored[0].get('is_deleted') != 0 or restored[0].get('change') != 100:
+        problems.append(f'apply_action add для удалённой записи: {restored}')
+    deleted = favorites.apply_action(
+        [{'id': '7', 'change': 1, 'is_deleted': 0}], '9', 'delete', 100)
+    expected_deleted = [
+        {'id': '9', 'change': 100, 'is_deleted': 1},
+        {'id': '7', 'change': 1, 'is_deleted': 0},
+    ]
+    if deleted != expected_deleted:
+        problems.append(f'apply_action delete неизвестного id: {deleted}')
+    r.check('правила избранного (слияние и отметка)', problems)
+
+    # Правила пазлов: восстановление из корзины и ошибки.
+    problems = []
+    saved = {}
+    source = [{'postId': '42', 'is_deleted': 1, 'change': 1, 'deleted_at': 5}]
+
+    def keep_local(data):
+        saved['local'] = data
+        return True
+
+    with patch.object(puzzles, 'load_puzzle_completed', lambda: [dict(source[0])]), \
+            patch.object(puzzles, 'optimize_puzzles', lambda data: data), \
+            patch.object(puzzles, 'save_puzzle_completed_optimized', keep_local), \
+            patch.object(puzzles, 'save_turso_puzzles', lambda data: True):
+        result = puzzles.set_puzzle_flag('restore', '42')
+    restored_item = (saved.get('local') or [{}])[0]
+    if restored_item.get('is_deleted') != 0 or 'deleted_at' in restored_item:
+        problems.append(f'restore не вернул запись из корзины: {restored_item}')
+    if result.get('remaining') != 1:
+        problems.append(f'restore вернул remaining={result.get("remaining")}, ждали 1')
+    try:
+        with patch.object(puzzles, 'load_puzzle_completed', lambda: []):
+            puzzles.set_puzzle_flag('delete', 'missing')
+        problems.append('удаление неизвестного пазла не дало ошибку')
+    except ApiError as exc:
+        if exc.status != 404:
+            problems.append(f'удаление неизвестного пазла: статус {exc.status}, ждали 404')
+    r.check('правила пазлов (корзина и ошибки)', problems)
+
+    # Safe Screen: запрет опасных расширений.
+    problems = []
+    from werkzeug.datastructures import FileStorage
+    bad = FileStorage(stream=io.BytesIO(b'<script>'), filename='evil.html')
+    try:
+        safe_screen.save_upload(bad)
+        problems.append('загрузка .html не отклонена')
+    except ApiError as exc:
+        if exc.status != 400:
+            problems.append(f'загрузка .html: статус {exc.status}, ждали 400')
+    if (safe_screen.file_type_for('clip.MP4') != 'video'
+            or safe_screen.file_type_for('cat.png') != 'image'):
+        problems.append('file_type_for неверно определяет тип')
+    r.check('safe screen: расширения и тип', problems)
+
+    # Инъекция сбоя: ошибки хранилища превращаются в JSON, а не в HTML.
+    import server as server_module
+    original = server_module.auth_session_ok
+    problems = []
+
+    def boom(_data):
+        raise RuntimeError('disk full')
+
+    try:
+        server_module.auth_session_ok = lambda: True
+        with server_module.app.test_client() as client, \
+                patch('services.errors.traceback.print_exc', lambda: None):
+            with patch.object(favorites, 'save_my_favorites_optimized',
+                              lambda data: False), \
+                    patch.object(favorites, 'save_turso_favorites', lambda data: True), \
+                    patch.object(favorites, 'load_my_favorites', lambda: []):
+                resp = client.post('/api/my-favorites',
+                                   json={'postId': '1', 'action': 'add'})
+                body = resp.get_json(silent=True) or {}
+                if (resp.status_code != 500 or body.get('ok') is not False
+                        or body.get('error') != 'favorites_not_saved'):
+                    problems.append(f'сбой сохранения избранного: {resp.status_code} {body}')
+            with patch.object(favorites, 'save_my_favorites_optimized', boom), \
+                    patch.object(favorites, 'load_my_favorites', lambda: []):
+                resp = client.post('/api/my-favorites',
+                                   json={'postId': '1', 'action': 'add'})
+                body = resp.get_json(silent=True) or {}
+                if resp.status_code != 500 or body.get('error') != 'internal_error':
+                    problems.append(f'непредвиденный сбой: {resp.status_code} {body}')
+            with patch.object(puzzles, 'save_puzzle_completed_optimized',
+                              lambda data: False), \
+                    patch.object(puzzles, 'load_puzzle_completed', lambda: []), \
+                    patch.object(puzzles, 'optimize_puzzles', lambda data: data), \
+                    patch.object(puzzles, 'save_turso_puzzles', lambda data: True):
+                resp = client.post('/api/puzzle-completed', json={'puzzles': []})
+                body = resp.get_json(silent=True) or {}
+                if (resp.status_code != 500 or body.get('ok') is not False
+                        or body.get('error') != 'puzzles_not_saved'):
+                    problems.append(f'сбой сохранения пазлов: {resp.status_code} {body}')
+            resp = client.post('/api/my-favorites', json={})
+            body = resp.get_json(silent=True) or {}
+            if (resp.status_code != 400
+                    or body.get('error') != 'Missing postId or action'):
+                problems.append(f'запрос без postId: {resp.status_code} {body}')
+    except Exception as exc:                        # noqa: BLE001
+        problems.append(exception_place(exc))
+    finally:
+        server_module.auth_session_ok = original
+    r.check('сбой хранилища → JSON-ошибка, а не HTML', problems)
+
+    # Настройки не должны откатываться после перезагрузки страницы:
+    # правки помечаются флагом, pagehide отправляет их на сервер, мёртвые
+    # ключи не синхронизируются, а настройки игры живут под именами r34_.
+    problems = []
+    sync_text = read(ROOT / 'R34' / 'static' / 'js' / 'init'
+                     / 'initServerSync.js')
+    for token, hint in (
+            ("'pagehide'", 'нет отправки правок при закрытии страницы'),
+            ('r34_settings_dirty', 'нет флага несохранённых правок'),
+            ("'r34_style_before'", 'мёртвый ключ снова синхронизируется'),
+            ("'r34_r34_'", 'двойные ключи снова синхронизируются'),
+            ('SETTINGS_SAVE_DELAY = 250', 'задержка сохранения не короткая')):
+        if token not in sync_text:
+            problems.append(f'initServerSync.js — {hint}')
+    if "localStorage.setItem('r34_metered_key'" not in read(
+            ROOT / 'R34' / 'static' / 'js' / 'modals'
+            / 'gameChoiceModal.js'):
+        problems.append('gameChoiceModal.js — ключ Metered не в r34_metered_key')
+    for path in project_files('*.js'):
+        text = read(path)
+        for key in ('gameMeteredKey', 'hlMeteredKey', 'puzzleTrayCols'):
+            if f"localStorage.setItem('{key}'" in text:
+                problems.append(f'{rel(path)} — запись в старый ключ {key}')
+    if "localStorage.setItem('r34_tray_cols'" not in read(
+            ROOT / 'R34' / 'static' / 'js' / 'puzzle' / 'puzzleDom.js'):
+        problems.append('puzzleDom.js — колонки лотка не в r34_tray_cols')
+    if "removeItem('r34_tags_only_on_hover')" in read(
+            ROOT / 'R34' / 'static' / 'js' / 'settings'
+            / 'languageSettings.js'):
+        problems.append('languageSettings.js — настройка тегов при наведении '
+                        'снова удаляется')
+    system_settings = read(ROOT / 'R34' / 'static' / 'js' / 'settings'
+                           / 'systemSettings.js')
+    if "from '../utils/toast.js'" not in system_settings:
+        problems.append('systemSettings.js — нет импорта showToast')
+    storage_text = read(ROOT / 'handlers' / 'storage_utils.py')
+    if 'os.replace(' not in storage_text:
+        problems.append('storage_utils.py — запись settings.json не атомарна')
+    r.check('настройки: правки не теряются и ключи синхронизируются', problems)
+
+    problems = []
+    try:
+        from handlers import storage_utils
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / 'settings.json'
+            with patch.object(storage_utils, 'SETTINGS_FILE', str(target)):
+                written = storage_utils.save_settings({
+                    'r34_theme_accent': 'gold',
+                    'r34_r34_tagcnt_x': '{"count": 1}',
+                    'r34_style_before': '[]',
+                    'r34_settings_dirty': '1',
+                    'legacy_key': '1'
+                })
+                loaded = storage_utils.load_settings()
+                if not written:
+                    problems.append('save_settings вернул False')
+                if loaded != {'r34_theme_accent': 'gold'}:
+                    problems.append(f'после записи и чтения: {loaded}')
+                json.loads(target.read_text(encoding='utf-8'))
+                if list(Path(tmp).glob('*.tmp')):
+                    problems.append('остался временный файл .tmp')
+    except Exception as exc:                        # noqa: BLE001
+        problems.append(exception_place(exc))
+    r.check('настройки: сервер хранит только нужные ключи', problems)
+
+    check_settings_sync(r)
+
+    # Android host разделён на компоненты; MainActivity только собирает их.
+    problems = []
+    java_dir = (ROOT / 'android' / 'app' / 'src' / 'main' / 'java'
+                / 'ru' / 'rule34' / 'gallery')
+    roles = ['MainActivity.java', 'AssetSync.java', 'AppServer.java',
+             'LanguagePrompt.java', 'FullscreenController.java',
+             'MediaDownloads.java', 'UpdateManager.java', 'WebViewHost.java',
+             'ClipboardBridge.java']
+    for name in roles:
+        if not (java_dir / name).is_file():
+            problems.append(f'{rel(java_dir / name)} — файла нет')
+    activity = java_dir / 'MainActivity.java'
+    if activity.is_file():
+        owned_elsewhere = {
+            'DownloadManager': 'скачивание — в MediaDownloads',
+            'FileOutputStream': 'файлы — в AssetSync',
+            'Python.getInstance': 'сервер — в AppServer',
+            'WindowInsetsController': 'полный экран — в FullscreenController',
+            'getPackageArchiveInfo': 'обновления — в UpdateManager',
+            'WebChromeClient': 'WebView — в WebViewHost',
+        }
+        for lineno, line in enumerate(read(activity).splitlines(), 1):
+            code = line.split('//', 1)[0]
+            for token, hint in owned_elsewhere.items():
+                if token in code:
+                    problems.append(f'{where(activity, lineno)} — {token}: {hint}')
+    r.check('Android host разделён (MainActivity только собирает части)', problems)
+
+
+INLINE_BASELINE_FILE = ROOT / 'docs' / 'architecture' / 'INLINE_BASELINE.json'
+INLINE_ATTR_RE = re.compile(r'''style\s*=\s*\\?["']''')
+INLINE_ASSIGN_RE = re.compile(r'''\.style\.[A-Za-z]+\s*=\s*[^=]''')
+
+
+def inline_counts():
+    """Счётчики inline-стилей и !important по файлам проекта."""
+    data = {'html_inline': {}, 'js_inline_attrs': {},
+            'js_style_assign': {}, 'css_important': {}}
+    for path in project_files('*.html'):
+        n = len(INLINE_ATTR_RE.findall(read(path)))
+        if n:
+            data['html_inline'][path.relative_to(ROOT).as_posix()] = n
+    for path in project_files('*.js'):
+        text = read(path)
+        n_attr = len(INLINE_ATTR_RE.findall(text))
+        n_assign = len(INLINE_ASSIGN_RE.findall(text))
+        if n_attr:
+            data['js_inline_attrs'][path.relative_to(ROOT).as_posix()] = n_attr
+        if n_assign:
+            data['js_style_assign'][path.relative_to(ROOT).as_posix()] = n_assign
+    for path in project_files('*.css'):
+        n = read(path).count('!important')
+        if n:
+            data['css_important'][path.relative_to(ROOT).as_posix()] = n
+    return data
+
+
+def check_inline(r):
+    """CH-010: inline-стили и !important не растут (CHANGE_REGISTER)."""
+    if not INLINE_BASELINE_FILE.is_file():
+        r.check('базовая линия inline-стилей есть', [
+            f'{rel(INLINE_BASELINE_FILE)} — файла нет'])
+        return
+    try:
+        baseline = json.loads(read(INLINE_BASELINE_FILE))
+    except Exception as exc:                        # noqa: BLE001
+        r.check('базовая линия inline-стилей читается',
+                [f'{rel(INLINE_BASELINE_FILE)} — {exc}'])
+        return
+    r.check('базовая линия inline-стилей читается', [])
+
+    current = inline_counts()
+    labels = {
+        'html_inline': 'атрибут style в HTML',
+        'js_inline_attrs': 'style в строках HTML из JS',
+        'js_style_assign': 'присваивание .style.* в JS',
+        'css_important': '!important в CSS',
+    }
+    for key, label in labels.items():
+        allowed = baseline.get(key, {})
+        problems = []
+        for path, count in sorted(current.get(key, {}).items()):
+            limit = allowed.get(path, 0)
+            if count > limit:
+                problems.append(f'{path}: {count}, было не больше {limit} — '
+                                f'новый {label}. Перенесите в CSS-класс')
+        r.check(f'{label}: не больше базовой линии', problems)
+
+    # Самопроверка счётчика: пример с inline-стилем и без него.
+    sample = '<div style="color: red">x</div>'
+    if len(INLINE_ATTR_RE.findall(sample)) != 1:
+        r.check('ловец inline-стилей (фикстура)', ['счётчик не видит style="…"'])
+    elif INLINE_ATTR_RE.findall('<div class="ok">x</div>'):
+        r.check('ловец inline-стилей (фикстура)', ['счётчик ругается на class'])
+    else:
+        r.check('ловец inline-стилей (фикстура)', [])
+
+    # Страница входа: без inline-стилей и модификатор поля пароля сильнее
+    # базового правила (иначе padding-right снова станет 16px).
+    login = ROOT / 'R34' / 'login.html'
+    problems = []
+    if login.is_file():
+        text = read(login)
+        if INLINE_ATTR_RE.findall(text):
+            problems.append(f'{rel(login)} — остались inline-стили')
+        if '.login-input.login-input--password' not in text:
+            problems.append(f'{rel(login)} — нет правила '
+                            '.login-input.login-input--password')
+    r.check('login.html: без inline-стилей, модификатор пароля сильнее базового',
+            problems)
+
+    # Элемент с классом r34-hidden нельзя показать пустым inline-стилем:
+    # style.display = '' только снимает inline-правило, класс остаётся.
+    # Ловец проверяет прямые и переменные обращения getElementById(...).
+    index = R34 / 'index.html'
+    if index.is_file():
+        hidden_ids = set()
+        for tag in re.findall(r'<[^>]*\bclass="[^"]*\br34-hidden\b[^"]*"[^>]*>',
+                              read(index)):
+            idm = re.search(r'\bid="([^"]+)"', tag)
+            if idm:
+                hidden_ids.add(idm.group(1))
+        problems = []
+        for path in JS_FILES:
+            text = read(path)
+            for ident in sorted(hidden_ids):
+                direct = re.search(
+                    r"getElementById\(\s*['\"]" + re.escape(ident)
+                    + r"['\"]\s*\)\s*\.style\.display\s*=\s*['\"]['\"]", text)
+                if direct:
+                    problems.append(
+                        f'{rel(path)} — #{ident}: r34-hidden снимается '
+                        'через classList.remove, а не style.display = \'\'')
+                for var in re.findall(
+                        r"(?:const|let|var)\s+(\w+)\s*=\s*document\.getElementById\(\s*['\"]"
+                        + re.escape(ident) + r"['\"]\s*\)", text):
+                    if re.search(rf'\b{re.escape(var)}\.style\.display\s*=\s*[\'"][\'"]',
+                                 text):
+                        problems.append(
+                            f'{rel(path)} — #{ident} ({var}): r34-hidden снимается '
+                            'через classList.remove, а не style.display = \'\'')
+        r.check('r34-hidden: показать через classList, а не style.display',
+                problems)
+
+        def hidden_show(html_text, sources):
+            ids = set()
+            for tag in re.findall(r'<[^>]*\bclass="[^"]*\br34-hidden\b[^"]*"[^>]*>',
+                                  html_text):
+                idm = re.search(r'\bid="([^"]+)"', tag)
+                if idm:
+                    ids.add(idm.group(1))
+            found = []
+            for name, text in sources:
+                for ident in sorted(ids):
+                    if re.search(
+                            r"getElementById\(\s*['\"]" + re.escape(ident)
+                            + r"['\"]\s*\)\s*\.style\.display\s*=\s*['\"]['\"]",
+                            text):
+                        found.append(f'{name}:#{ident}')
+                        continue
+                    for var in re.findall(
+                            r"(?:const|let|var)\s+(\w+)\s*=\s*document\.getElementById\(\s*['\"]"
+                            + re.escape(ident) + r"['\"]\s*\)", text):
+                        if re.search(rf'\b{re.escape(var)}\.style\.display\s*=\s*[\'"][\'"]',
+                                     text):
+                            found.append(f'{name}:#{ident}')
+                            break
+            return found
+
+        bad_html = '<div id="row" class="settings-option r34-hidden"></div>'
+        bad_js = ("const row = document.getElementById('row');\n"
+                  "row.style.display = '';\n")
+        good_js = ("const row = document.getElementById('row');\n"
+                   "row.classList.remove('r34-hidden');\n")
+        clean_js = ("const box = document.getElementById('box');\n"
+                    "box.style.display = '';\n")
+        if (hidden_show(bad_html, [('bad.js', bad_js)])
+                != ['bad.js:#row']):
+            r.check('ловец r34-hidden (фикстура)',
+                    ['не видит показ через style.display'])
+        elif hidden_show(bad_html, [('good.js', good_js)]):
+            r.check('ловец r34-hidden (фикстура)',
+                    ['ругается на classList.remove'])
+        elif hidden_show('<div id="box"></div>', [('clean.js', clean_js)]):
+            r.check('ловец r34-hidden (фикстура)',
+                    ['ругается на элемент без r34-hidden'])
+        else:
+            r.check('ловец r34-hidden (фикстура)', [])
+
+    # Кольцо скачивания живёт в body, поэтому состояния должны вешаться на
+    # сам SVG (.r34-dl-ring.is-...), а не на кнопку через селектор-потомок.
+    def ring_state_problems(css_text, js_text):
+        found = []
+        if re.search(r'\.r34-dl-btn\.is-[a-z-]+\s+\.r34-dl-ring-bar', css_text):
+            found.append('CSS: состояние кольца привязано к .r34-dl-btn, '
+                         'а SVG в body — селектор не сработает')
+        if 'ring.svg.classList.add(state)' not in js_text:
+            found.append('JS: классы состояния не переносятся на SVG кольца')
+        return found
+
+    dl_css = R34 / 'static' / 'css' / 'downloadButton.css'
+    dl_js = R34 / 'static' / 'js' / 'mediaDownload.js'
+    if dl_css.is_file() and dl_js.is_file():
+        r.check('кольцо скачивания: состояния на SVG (класс r34-dl-ring)',
+                ring_state_problems(read(dl_css), read(dl_js)))
+
+        bad_css = '.r34-dl-btn.is-preparing .r34-dl-ring-bar { animation: x; }'
+        bad_js = "btn.classList.add('is-preparing');"
+        good_css = '.r34-dl-ring.is-preparing .r34-dl-ring-bar { animation: x; }'
+        good_js = 'ring.svg.classList.add(state);'
+        fixture_problems = []
+        if not ring_state_problems(bad_css, bad_js):
+            fixture_problems.append('не видит селектор через .r34-dl-btn')
+        if ring_state_problems(good_css, good_js):
+            fixture_problems.append('ругается на верный код')
+        r.check('ловец кольца скачивания (фикстура)', fixture_problems)
+
+
 def check_assets(r):
     # Страниц может стать больше: проверяем каждую, а не только главную.
     problems, refs = [], 0
@@ -994,10 +1560,348 @@ def check_assets(r):
                                 f'@import {ref}: файла нет')
     r.check(f'{refs} ссылок из CSS на файлы', problems)
 
+    lobby = next((path for path in CSS_FILES if path.name == 'lobby.css'), None)
+    problems = []
+    if lobby:
+        text = css_no_comments(read(lobby))
+        for match in re.finditer(r'\.(?:guess(?:-[\w-]+)?)(?:\b|[.{:#])', text):
+            problems.append(f'{where(lobby, line_of(text, match.start()))} — '
+                            'Higher/Lower style остался в общем lobby.css')
+    r.check('CSS-домены игр разделены', problems)
+
 
 # ---------------------------------------------------------------------------
 # JS
 # ---------------------------------------------------------------------------
+
+# ---------------------------------------------------------------------------
+# JS: имя в фигурных скобках без объявления (сокращённая запись объекта)
+# ---------------------------------------------------------------------------
+# Разбор регулярками ломается на строках и шаблонах, поэтому здесь маленький
+# лексер: он отделяет комментарии, строки, шаблоны и regex от кода. Дальше
+# собираются все объявленные и импортированные имена модуля, а затем ищутся
+# сокращённые свойства вида `{ foo }` или `{ a, foo }`, которых среди них нет.
+# Такая ссылка даёт ReferenceError при запуске страницы.
+
+JS_KEYWORDS = set("""
+break case catch class const continue debugger default delete do else export extends
+finally for function if import in instanceof let new return super switch this throw
+try typeof var void while with yield async await of static get set true false null
+undefined
+""".split())
+
+JS_GLOBALS = set("""
+window document console setTimeout setInterval clearTimeout clearInterval
+requestAnimationFrame cancelAnimationFrame localStorage sessionStorage fetch alert
+confirm prompt navigator location history performance URL URLSearchParams Notification
+CustomEvent Event KeyboardEvent MouseEvent Image Audio FileReader File Blob FormData
+AbortController Headers Request Response WebSocket crypto indexedDB caches screen
+matchMedia getComputedStyle parseInt parseFloat isNaN Infinity NaN Math JSON Object
+Array String Number Boolean Promise Map Set WeakMap WeakSet Symbol Date RegExp Error
+TypeError BigInt Intl encodeURIComponent decodeURIComponent encodeURI decodeURI atob
+btoa queueMicrotask structuredClone globalThis ResizeObserver IntersectionObserver
+MutationObserver DOMParser XMLHttpRequest ClipboardItem CSS CSSStyleSheet HTMLElement
+Node Element CustomElementRegistry EventTarget
+""".split())
+
+JS_REGEX_PREV = set("""
+return typeof case in of new delete void instanceof yield await else do throw
+""".split())
+
+
+def js_tokens(text):
+    """Токены (вид, значение, строка). Строки, шаблоны, regex и комментарии — без кода."""
+    tokens = []
+    i, n, line = 0, len(text), 1
+    prev = None
+
+    def add(kind, value, ln):
+        nonlocal prev
+        tokens.append((kind, value, ln))
+        prev = tokens[-1]
+
+    while i < n:
+        c = text[i]
+        if c == '\n':
+            line += 1
+            i += 1
+            continue
+        if c.isspace():
+            i += 1
+            continue
+        if text.startswith('//', i):
+            j = text.find('\n', i)
+            i = n if j < 0 else j
+            continue
+        if text.startswith('/*', i):
+            j = text.find('*/', i + 2)
+            if j < 0:
+                j = n
+            line += text.count('\n', i, j)
+            i = j + 2
+            continue
+        if c in '"\'':
+            j = i + 1
+            while j < n and text[j] != c and text[j] != '\n':
+                if text[j] == '\\':
+                    j += 1
+                j += 1
+            add('str', '', line)
+            i = j + 1
+            continue
+        if c == '`':
+            j, depth = i + 1, 0
+            while j < n:
+                if text[j] == '\\':
+                    j += 2
+                    continue
+                if text[j] == '\n':
+                    line += 1
+                if text[j] == '$' and j + 1 < n and text[j + 1] == '{':
+                    depth += 1
+                    j += 2
+                    continue
+                if depth and text[j] == '}':
+                    depth -= 1
+                    j += 1
+                    continue
+                if text[j] == '`' and depth == 0:
+                    j += 1
+                    break
+                j += 1
+            add('str', '', line)
+            i = j
+            continue
+        if c == '/':
+            is_div = False
+            if prev is not None:
+                if prev[0] == 'punct':
+                    is_div = prev[1] in ')]}'
+                elif prev[0] == 'id':
+                    is_div = prev[1] not in JS_REGEX_PREV
+                elif prev[0] in ('num', 'str', 'regex'):
+                    is_div = True
+            if not is_div:
+                j, in_class = i + 1, False
+                while j < n and text[j] != '\n':
+                    if text[j] == '\\':
+                        j += 2
+                        continue
+                    if text[j] == '[':
+                        in_class = True
+                    elif text[j] == ']':
+                        in_class = False
+                    elif text[j] == '/' and not in_class:
+                        j += 1
+                        break
+                    j += 1
+                while j < n and text[j].isalpha():
+                    j += 1
+                add('regex', '', line)
+                i = j
+                continue
+        if c.isalpha() or c in '_$':
+            j = i + 1
+            while j < n and (text[j].isalnum() or text[j] in '_$'):
+                j += 1
+            add('id', text[i:j], line)
+            i = j
+            continue
+        if c.isdigit():
+            j = i + 1
+            while j < n and (text[j].isalnum() or text[j] in '._'):
+                j += 1
+            add('num', '', line)
+            i = j
+            continue
+        if text.startswith('=>', i):
+            add('punct', '=>', line)
+            i += 2
+            continue
+        add('punct', c, line)
+        i += 1
+    return tokens
+
+
+def _js_match(tokens, i):
+    """Индекс парной закрывающей скобки для tokens[i]."""
+    opener = tokens[i][1]
+    closer = {'(': ')', '{': '}', '[': ']'}[opener]
+    depth, j = 0, i
+    while j < len(tokens):
+        kind, val, _ = tokens[j]
+        if kind == 'punct':
+            if val == opener:
+                depth += 1
+            elif val == closer:
+                depth -= 1
+                if depth == 0:
+                    return j
+        j += 1
+    return len(tokens) - 1
+
+
+def _js_pattern(tokens, start, end, out):
+    """Имена из шаблона привязки: x, {a, b: c = 1}, [x, y]."""
+    i = start
+    while i < end:
+        kind, val, _ = tokens[i]
+        if kind == 'id' and val not in JS_KEYWORDS:
+            nxt = tokens[i + 1][1] if i + 1 < end else ''
+            if nxt == ':':
+                i += 2
+                continue
+            out.add(val)
+            if nxt == '=':
+                i += 1
+                while i < end and tokens[i][1] != ',':
+                    if tokens[i][0] == 'punct' and tokens[i][1] in '([{':
+                        i = _js_match(tokens, i)
+                    i += 1
+                continue
+        elif kind == 'punct' and val in '([{':
+            close = _js_match(tokens, i)
+            _js_pattern(tokens, i + 1, min(close, end), out)
+            i = close
+        i += 1
+
+
+def _js_declarators(tokens, start, end, out):
+    """const/let/var: имена всех деклараторов через запятую."""
+    i = start
+    while i < end:
+        kind, val, _ = tokens[i]
+        if kind == 'punct' and val in '{[':
+            close = _js_match(tokens, i)
+            _js_pattern(tokens, i + 1, close, out)
+            i = close + 1
+        elif kind == 'id' and val not in JS_KEYWORDS:
+            out.add(val)
+            i += 1
+        else:
+            return
+        while i < end:
+            k, v, _ = tokens[i]
+            if k == 'punct' and v in '([{':
+                i = _js_match(tokens, i) + 1
+                continue
+            if k == 'punct' and v in ')]}':
+                return
+            if k == 'punct' and v == ',':
+                i += 1
+                break
+            if k == 'punct' and v == ';':
+                return
+            i += 1
+
+
+def js_known_names(tokens):
+    """Имена, объявленные или импортированные в модуле."""
+    known = set(JS_KEYWORDS) | set(JS_GLOBALS)
+    i, n = 0, len(tokens)
+    while i < n:
+        kind, val, _ = tokens[i]
+        if kind == 'punct' and val == '(':
+            close = _js_match(tokens, i)
+            nxt = tokens[close + 1][1] if close + 1 < n else ''
+            prev = tokens[i - 1] if i > 0 else None
+            is_params = nxt == '=>'
+            if nxt == '{' and prev is not None:
+                if prev[0] == 'id' and prev[1] not in JS_KEYWORDS:
+                    is_params = True
+                elif prev[1] in ('function', '*'):
+                    is_params = True
+            if is_params:
+                _js_pattern(tokens, i + 1, close, known)
+                i = close + 1
+                continue
+            i += 1
+            continue
+        if kind != 'id':
+            i += 1
+            continue
+        if val == 'import':
+            j = i + 1
+            if j < n and tokens[j][0] == 'id' and tokens[j][1] != 'from':
+                known.add(tokens[j][1])
+                j += 1
+            if j < n and tokens[j][1] == ',':
+                j += 1
+            if j < n and tokens[j][1] == '*':
+                if j + 2 < n and tokens[j + 1][1] == 'as':
+                    known.add(tokens[j + 2][1])
+            elif j < n and tokens[j][1] == '{':
+                close = _js_match(tokens, j)
+                for k in range(j + 1, close):
+                    if tokens[k][0] != 'id' or tokens[k][1] == 'as':
+                        continue
+                    nxt = tokens[k + 1][1] if k + 1 < close else ''
+                    prev = tokens[k - 1][1] if k - 1 > j else ''
+                    if nxt == 'as':
+                        continue
+                    if prev == 'as' or nxt in (',', ''):
+                        known.add(tokens[k][1])
+            i += 1
+            continue
+        if val in ('const', 'let', 'var'):
+            end = i + 1
+            while end < n:
+                k, v, _ = tokens[end]
+                if k == 'punct' and v in '([{':
+                    end = _js_match(tokens, end) + 1
+                    continue
+                if k == 'punct' and v in ')]};':
+                    break
+                if k == 'id' and v in ('of', 'in'):
+                    break
+                end += 1
+            _js_declarators(tokens, i + 1, end, known)
+            i += 1
+            continue
+        if val == 'function':
+            j = i + 1
+            if j < n and tokens[j][0] == 'id':
+                known.add(tokens[j][1])
+                j += 1
+            if j < n and tokens[j][1] == '(':
+                close = _js_match(tokens, j)
+                _js_pattern(tokens, j + 1, close, known)
+            i += 1
+            continue
+        if val == 'class':
+            if i + 1 < n and tokens[i + 1][0] == 'id':
+                known.add(tokens[i + 1][1])
+            i += 1
+            continue
+        if val == 'catch':
+            if i + 1 < n and tokens[i + 1][1] == '(':
+                close = _js_match(tokens, i + 1)
+                _js_pattern(tokens, i + 2, close, known)
+            i += 1
+            continue
+        if val not in JS_KEYWORDS and i + 1 < n and tokens[i + 1][1] == '=>':
+            known.add(val)
+            i += 1
+            continue
+        i += 1
+    return known
+
+
+def js_undefined_shorthand(text):
+    """[(строка, имя)] — сокращённые свойства объекта без объявления."""
+    tokens = js_tokens(text)
+    known = js_known_names(tokens)
+    problems = []
+    for i, (kind, val, line) in enumerate(tokens):
+        if kind != 'id' or val in known:
+            continue
+        prev = tokens[i - 1][1] if i > 0 else ''
+        nxt = tokens[i + 1][1] if i + 1 < len(tokens) else ''
+        if prev in ('{', ',') and nxt in (',', '}'):
+            problems.append((line, val))
+    return problems
+
+
 
 def check_js(r):
     files = JS_FILES
@@ -1013,7 +1917,97 @@ def check_js(r):
             if not target.exists():
                 problems.append(f'{where(path, line_of(text, match.start()))} — '
                                 f'import {spec}: файла нет')
+
+        for match in NAMED_IMPORT_RE.finditer(text):
+            spec = match.group(2)
+            if not spec.startswith('.'):
+                continue
+            target = (path.parent / strip_query(spec)).resolve()
+            if not target.exists():
+                continue
+            target_text = read(target)
+            exports = set(EXPORT_NAME_RE.findall(target_text))
+            for block in EXPORT_BLOCK_RE.findall(target_text):
+                for item in block.split(','):
+                    name = item.strip().split(' as ', 1)[0].strip()
+                    if name:
+                        exports.add(name)
+            for item in match.group(1).split(','):
+                imported = item.strip().split(' as ', 1)[0].strip()
+                if imported and imported not in exports:
+                    problems.append(
+                        f'{where(path, line_of(text, match.start()))} — '
+                        f'import {{{imported}}} из {spec}: export не найден'
+                    )
+
     r.check(f'{imports} импортов разрешаются', problems)
+
+    problems = []
+    for relative, required in REQUIRED_FEATURE_BINDINGS.items():
+        target = R34 / 'static' / 'js' / relative
+        target_text = read(target)
+        bindings = set()
+        for match in NAMED_IMPORT_RE.finditer(target_text):
+            for item in match.group(1).split(','):
+                binding = item.strip()
+                bindings.add(binding.split(' as ', 1)[1].strip()
+                             if ' as ' in binding else binding)
+        missing = sorted(required - bindings)
+        if missing:
+            problems.append(f'{rel(target)} — отсутствуют bindings: '
+                            f'{", ".join(missing)}')
+    r.check('feature bindings', problems)
+
+    forbidden_globals = (
+        'showConfirmModal', 'setAccent', 'setBackground',
+        'applyThemeSettings', 'openGameChoiceModal', 'startPuzzleGame',
+        'openPuzzleMenu', 'startGuessGame', 'expertStylesEditor',
+        'ensureExpertStylesEditor', 'getSavedExcludedTags',
+        'saveSavedExcludedTags', 'apiSettingsManager',
+    )
+    forbidden = '|'.join(map(re.escape, forbidden_globals))
+    problems = []
+    for path in files:
+        text = read(path)
+        for match in re.finditer(rf'\bwindow\.({forbidden})\b', text):
+            problems.append(f'{where(path, line_of(text, match.start()))} — '
+                            f'window.{match.group(1)}: используй ES-модульный импорт')
+    r.check('module contracts: app globals', problems)
+
+    problems = []
+    for path in files:
+        for line, name in js_undefined_shorthand(read(path)):
+            problems.append(f'{where(path, line)} — {name}: '
+                            'имя не объявлено и не импортировано')
+    r.check('сокращённые свойства без объявления', problems)
+
+    # Самопроверка ловца: фикстура с известной ошибкой и чистый код.
+    sample = (
+        "import { knownA } from './a.js';\n"
+        "export function init(opts = {}) {\n"
+        "    const { a = 1, b } = opts;\n"
+        "    let c = 2, d = 3;\n"
+        "    const obj = { knownA, undefinedName, a, c };\n"
+        "    return (x) => ({ x, b, d });\n"
+        "}\n"
+        "class K { m(p) { return { p }; } }\n"
+    )
+    got = [name for _, name in js_undefined_shorthand(sample)]
+    problems = []
+    if got != ['undefinedName']:
+        problems.append('ловец shorthand сам сломан: ждали [undefinedName], '
+                        f'получили {got}')
+    clean = (
+        "const a = 1;\n"
+        "function f({ b, c: rename = 2 }, d) { return { a, b, rename, d }; }\n"
+        "const g = (e) => ({ e, a });\n"
+        "const t = `текст ${a} }`;\n"
+        "const s = '{ notCode, }';\n"
+    )
+    bad = [name for _, name in js_undefined_shorthand(clean)]
+    if bad:
+        problems.append(f'ловец shorthand ругается на верный код: {bad}')
+    r.check('ловец shorthand ловит ошибку (фикстура)', problems)
 
     if r.opts.fast:
         r.skip('node --check: режим --fast')
@@ -1726,6 +2720,8 @@ def _http_checks(r, port, log_path):
 
 GROUPS = [
     ('python', 'PYTHON', check_python),
+    ('services', 'СЕРВИСЫ', check_services),
+    ('inline', 'INLINE-СТИЛИ', check_inline),
     ('assets', 'СТАТИКА', check_assets),
     ('js', 'JS: МОДУЛИ', check_js),
     ('i18n', 'ПЕРЕВОДЫ', check_i18n),

@@ -20,7 +20,27 @@
 }
 
 .favorites-subgrid {
+  display: grid;
+  width: 100%;
+  column-gap: var(--media-gap, 16px);
   row-gap: 0 !important;
+}
+
+.favorites-placeholder {
+  min-height: 250px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: var(--radius-sm);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.favorites-placeholder-label {
+  color: rgba(255, 255, 255, 0.3);
+  font-size: 0.9rem;
+  font-weight: 500;
 }
 
 #results > .media-container,
@@ -769,6 +789,10 @@ body.can-hover .sound-toggle-btn:hover svg, body:not(.can-hover) .sound-toggle-b
 }
 
 .media-dimensions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
   color: var(--text-muted);
   font-size: 0.9rem;
   font-weight: 500;
@@ -1260,6 +1284,35 @@ body.r34-low-power-mode .media-details-drawer-inner {
 }
 
 /* ---------- Теги карточки ---------- */
+.media-authors-group,
+.media-characters-group {
+  display: none;
+  margin-top: 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--glass-border);
+}
+
+.media-group-title {
+  margin-bottom: 6px;
+  font-size: 0.8em;
+  font-weight: bold;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.media-group-title--authors { color: #2dd4bf; }
+.media-group-title--characters { color: var(--accent, #a78bfa); }
+.media-group-icon { display: inline-flex; align-items: center; }
+.media-authors-list,
+.media-characters-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
 .media-tags-list {
   display: var(--card-tags-display, flex);
   flex-wrap: wrap;
@@ -1269,6 +1322,13 @@ body.r34-low-power-mode .media-details-drawer-inner {
 
 .media-tags-title {
   display: var(--card-tags-display, block) !important;
+  margin-top: 10px;
+  margin-bottom: 6px;
+  font-size: 0.8em;
+  font-weight: bold;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: rgba(255, 255, 255, 0.4);
 }
 
 /* Теги появляются только при наведении (если включено в настройках) */
@@ -1579,6 +1639,7 @@ body:not(.can-hover) .media-tags-toggle-btn:active {
 }
 
 .r34-source-header svg {
+  flex-shrink: 0;
   color: var(--accent);
   filter: drop-shadow(0 0 4px var(--accent-glow));
 }
@@ -1767,6 +1828,8 @@ body.can-hover .r34-source-link-btn:hover .r34-link-arrow, body:not(.can-hover) 
 
 /* Media Meta Badges */
 .media-id-badge { opacity: 0.8; font-weight: normal; font-size: 0.85em; color: var(--accent, #a78bfa); background: rgba(var(--accent-rgb, 167, 139, 250), 0.12); padding: 2px 6px; border-radius: var(--radius-xs); border: 1px solid rgba(var(--accent-rgb, 167, 139, 250), 0.2); white-space: nowrap; cursor: pointer; transition: opacity var(--transition-speed, 0.2s) var(--ease), filter var(--transition-speed, 0.2s) var(--ease); }
+.media-id-badge svg { display: inline-block; vertical-align: middle; }
+.media-date-badge svg { opacity: 0.8; flex-shrink: 0; }
 body.can-hover .media-id-badge:hover, body:not(.can-hover) .media-id-badge:active { opacity: 1; filter: brightness(1.2); }
 .media-date-badge { opacity: 0.8; font-weight: normal; font-size: 0.85em; color: #38bdf8; background: rgba(56, 189, 248, 0.1); padding: 2px 6px; border-radius: var(--radius-xs); border: 1px solid rgba(56, 189, 248, 0.2); white-space: nowrap; display: inline-flex; align-items: center; gap: 4px; }
 
@@ -2410,3 +2473,7 @@ body.r34-low-power-mode .r34-grid-inspector-backdrop {
   }
 }
 
+/* Сетка избранного в чужом профиле: ширина из favoritesManager.js. */
+#profileFavoritesGridContainer {
+  width: 100%;
+}

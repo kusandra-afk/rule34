@@ -1,9 +1,10 @@
+import { appRefs } from '../state/refs.js';
 import { icon } from '../icons.js';
 
 const TOAST_DEFAULT_ICONS = { success: 'check', danger: 'ban', info: 'info', warning: 'warning' };
 
 export function showToast(msg, type = 'info', iconName = null) {
-    if (window.safeScreen && window.safeScreen.isActive) return;
+    if (appRefs.safeScreen && appRefs.safeScreen.isActive) return;
     const toast = document.createElement('div');
     toast.className = `r34-toast r34-toast-${type}`;
     toast.innerHTML = `

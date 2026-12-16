@@ -1,5 +1,6 @@
+import { appRefs } from '../state/refs.js';
 import { escapeHtml } from '../utils.js';
-import { localeTag } from '../i18n/i18n.js';
+import { localeTag } from '../i18n/i18n.js?v=1.0.8';
 import { downloadMedia } from '../mediaDownload.js';
 
 export class CardComponent {
@@ -65,18 +66,29 @@ export class CardComponent {
         const isLong = (post.width && post.height && (post.height / post.width > 2.8));
         const isProtected = localStorage.getItem('r34_long_image_protection') !== 'false';
         if (isLong && isProtected && !isVideo) {
-            container.classList.add('long-truncated');
-            const expandBtn = document.createElement('button');
-            expandBtn.type = 'button';
-            expandBtn.textContent = 'Развернуть';
-            expandBtn.className = 'expand-btn';
-            expandBtn.onclick = (e) => {
-                e.stopPropagation();
-                container.classList.remove('long-truncated');
-                container.style.setProperty('--card-aspect', 'auto');
-                expandBtn.remove();
-            };
-            container.appendChild(expandBtn);
+            const expandedAspect = (post.width && post.height) ? (post.width / post.height) : aspectRatio;
+            const wasExpanded = Boolean(gallery && typeof gallery.isLongPostExpanded === 'function' && gallery.isLongPostExpanded(post.id));
+            if (wasExpanded) {
+                container.classList.add('long-expanded');
+                container.style.setProperty('--card-aspect', expandedAspect);
+            } else {
+                container.classList.add('long-truncated');
+                const expandBtn = document.createElement('button');
+                expandBtn.type = 'button';
+                expandBtn.textContent = 'Развернуть';
+                expandBtn.className = 'expand-btn';
+                expandBtn.onclick = (e) => {
+                    e.stopPropagation();
+                    if (gallery && typeof gallery.markLongPostExpanded === 'function') {
+                        gallery.markLongPostExpanded(post.id);
+                    }
+                    container.classList.remove('long-truncated');
+                    container.classList.add('long-expanded');
+                    container.style.setProperty('--card-aspect', expandedAspect);
+                    expandBtn.remove();
+                };
+                container.appendChild(expandBtn);
+            }
         }
 
         // Панорамные изображения (комиксы, широкие сцены) — --card-aspect выше
@@ -268,7 +280,7 @@ export class CardComponent {
 
         sourceBlock.innerHTML = `
             <div class="r34-source-header">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink: 0;"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg>
                 Источник медиафайла
             </div>
             <div class="r34-source-row">
@@ -487,7 +499,7 @@ export class CardComponent {
 
     static createExtraInfo(post, index, gallery) {
         const tagsArr = Array.from(new Set((post.tags || '').split(' ').filter(Boolean)));
-        const activeTags = window.tagSearch ? window.tagSearch.activeTags.map(t => t.value) : [];
+        const activeTags = appRefs.tagSearch ? appRefs.tagSearch.activeTags.map(t => t.value) : [];
         const safeTags = tagsArr.filter(tag => typeof tag === 'string' && tag.trim());
         const tagsHtml = safeTags.map(tag => {
             const escapedTag = escapeHtml(tag);
@@ -524,11 +536,11 @@ export class CardComponent {
         const postId = post.id != null ? String(post.id) : '?';
         extraInfo.innerHTML = `
             <div class="media-meta">
-                <div class="media-dimensions" style="display: flex; align-items: center; flex-wrap: wrap; gap: 6px;">
+                <div class="media-dimensions">
                     <span>${escapeHtml(width)}×${escapeHtml(height)}</span>
                     <span class="media-id-badge" data-id="${escapeHtml(postId)}" title="Нажмите, чтобы скопировать ID">ID: ${escapeHtml(postId)}</span>
                     ${dateInfo ? `<span class="media-date-badge" title="Опубликовано: ${escapeHtml(dateInfo.full)}">
-                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="opacity:0.8; flex-shrink: 0;"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
                         ${escapeHtml(dateInfo.short)}
                     </span>` : ''}
                 </div>
@@ -542,22 +554,22 @@ export class CardComponent {
                 </div>
             </div>
             
-            <div class="media-authors-group" style="display: none; margin-top: 10px; border-bottom: 1px solid var(--glass-border); padding-bottom: 8px;">
-                <div style="font-size: 0.8em; color: #2dd4bf; margin-bottom: 6px; font-weight: bold; text-transform: uppercase; letter-spacing: 0.5px; display: flex; align-items: center; gap: 4px;">
-                    <span style="display:inline-flex; align-items:center;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r=".5"/><circle cx="17.5" cy="10.5" r=".5"/><circle cx="8.5" cy="7.5" r=".5"/><circle cx="6.5" cy="12.5" r=".5"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/></svg></span> Автор:
+            <div class="media-authors-group">
+                <div class="media-group-title media-group-title--authors">
+                    <span class="media-group-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r=".5"/><circle cx="17.5" cy="10.5" r=".5"/><circle cx="8.5" cy="7.5" r=".5"/><circle cx="6.5" cy="12.5" r=".5"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/></svg></span> Автор:
                 </div>
-                <div class="media-authors-list" style="display: flex; flex-wrap: wrap; gap: 6px;"></div>
+                <div class="media-authors-list"></div>
             </div>
 
-            <div class="media-characters-group" style="display: none; margin-top: 10px; border-bottom: 1px solid var(--glass-border); padding-bottom: 8px;">
-                <div style="font-size: 0.8em; color: var(--accent, #a78bfa); margin-bottom: 6px; font-weight: bold; text-transform: uppercase; letter-spacing: 0.5px; display: flex; align-items: center; gap: 4px;">
-                    <span style="display:inline-flex; align-items:center;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span> Персонаж:
+            <div class="media-characters-group">
+                <div class="media-group-title media-group-title--characters">
+                    <span class="media-group-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span> Персонаж:
                 </div>
-                <div class="media-characters-list" style="display: flex; flex-wrap: wrap; gap: 6px;"></div>
+                <div class="media-characters-list"></div>
             </div>
 
             <div class="media-tags-group">
-                <div class="media-tags-title" style="font-size: 0.8em; color: rgba(255,255,255,0.4); margin-top: 10px; margin-bottom: 6px; font-weight: bold; text-transform: uppercase; letter-spacing: 0.5px; display: none;">Теги:</div>
+                <div class="media-tags-title">Теги:</div>
                 <div class="media-tags-list">${tagsHtml}</div>
             </div>
         `;
@@ -609,7 +621,7 @@ export class CardComponent {
                     
                     copyToClipboard(id).then(() => {
                         const originalText = idBadge.textContent;
-                        idBadge.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block; vertical-align:middle;"><polyline points="20 6 9 17 4 12"/></svg> Скопировано!';
+                        idBadge.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg> Скопировано!';
                         idBadge.style.background = 'rgba(52, 227, 154, 0.15)';
                         idBadge.style.color = '#34e39a';
                         idBadge.style.borderColor = 'rgba(52, 227, 154, 0.25)';
@@ -630,14 +642,14 @@ export class CardComponent {
             const tag = el.dataset.tag;
             
             const handleExclude = () => {
-                if (window.tagSearch) {
-                    const existing = window.tagSearch.activeTags.find(t => t.value === tag);
+                if (appRefs.tagSearch) {
+                    const existing = appRefs.tagSearch.activeTags.find(t => t.value === tag);
                     if (!existing || existing.active) {
-                        window.tagSearch.activeTags = window.tagSearch.activeTags.filter(t => t.value !== tag);
-                        window.tagSearch.activeTags.push({ value: tag, active: false });
+                        appRefs.tagSearch.activeTags = appRefs.tagSearch.activeTags.filter(t => t.value !== tag);
+                        appRefs.tagSearch.activeTags.push({ value: tag, active: false });
                     }
-                    if (window.addExcludedTag) window.addExcludedTag(tag);
-                    window.tagSearch.updateActiveTagsDisplay();
+                    if (appRefs.addExcludedTag) appRefs.addExcludedTag(tag);
+                    appRefs.tagSearch.updateActiveTagsDisplay();
                     
                     document.querySelectorAll(`.media-tag[data-tag="${CSS.escape(tag)}"]`).forEach(tagEl => {
                         tagEl.style.textDecoration = 'line-through';
@@ -660,14 +672,14 @@ export class CardComponent {
                     handleExclude();
                     return;
                 }
-                if (window.tagSearch) {
-                    const existing = window.tagSearch.activeTags.find(t => t.value === tag);
+                if (appRefs.tagSearch) {
+                    const existing = appRefs.tagSearch.activeTags.find(t => t.value === tag);
                     let becameActive = false;
                     if (existing && existing.active) {
-                        window.tagSearch.activeTags = window.tagSearch.activeTags.filter(t => t.value !== tag);
+                        appRefs.tagSearch.activeTags = appRefs.tagSearch.activeTags.filter(t => t.value !== tag);
                     } else {
-                        window.tagSearch.activeTags = window.tagSearch.activeTags.filter(t => t.value !== tag);
-                        window.tagSearch.activeTags.push({ value: tag, active: true });
+                        appRefs.tagSearch.activeTags = appRefs.tagSearch.activeTags.filter(t => t.value !== tag);
+                        appRefs.tagSearch.activeTags.push({ value: tag, active: true });
                         becameActive = true;
                     }
                     
@@ -681,7 +693,7 @@ export class CardComponent {
                         }
                     });
 
-                    window.tagSearch.updateActiveTagsDisplay();
+                    appRefs.tagSearch.updateActiveTagsDisplay();
                 }
             };
         });

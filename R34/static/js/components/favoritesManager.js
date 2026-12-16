@@ -147,7 +147,7 @@ export class FavoritesManager {
                     </div>
                 </div>
             </div>
-            <div id="profileFavoritesGridContainer" style="width: 100%;"></div>
+            <div id="profileFavoritesGridContainer"></div>
         `;
 
         const refreshBtn = document.getElementById('refreshProfileBtn');
@@ -288,14 +288,10 @@ export class FavoritesManager {
                 container.innerHTML = '';
                 const subGrid = document.createElement('div');
                 subGrid.className = 'favorites-subgrid';
-                subGrid.style.display = 'grid';
                 const favCols = FavoritesManager.getDisplayedFavoritesColumns(gallery);
                 subGrid.style.gridTemplateColumns = `repeat(${favCols}, minmax(0, 1fr))`;
                 subGrid.classList.toggle('multi-cols-mode', favCols >= 2);
-                subGrid.style.columnGap = 'var(--media-gap, 16px)';
-                subGrid.style.rowGap = '0';
                 subGrid.style.setProperty('--grid-row-gap', 'var(--media-gap, 16px)');
-                subGrid.style.width = '100%';
 
                 if (!gallery.observer) {
                     const isMobile = window.innerWidth < 900 || /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent);
@@ -340,25 +336,15 @@ export class FavoritesManager {
                     const index = start + pIdx;
                     const placeholder = document.createElement('div');
                     placeholder.id = `fav-card-${post.id}`;
-                    placeholder.className = 'media-container animate-pulse';
+                    placeholder.className = 'media-container animate-pulse favorites-placeholder';
                     placeholder.dataset.idx = index;
-                    placeholder.style.minHeight = '250px';
-                    placeholder.style.background = 'rgba(255,255,255,0.04)';
-                    placeholder.style.border = '1px solid rgba(255,255,255,0.08)';
-                    placeholder.style.borderRadius = 'var(--radius-sm)';
-                    placeholder.style.display = 'flex';
-                    placeholder.style.flexDirection = 'column';
-                    placeholder.style.alignItems = 'center';
-                    placeholder.style.justifyContent = 'center';
                     if (favCols >= 2) {
                         placeholder.classList.add('custom-cols');
                     }
                     
                     const label = document.createElement('div');
+                    label.className = 'favorites-placeholder-label';
                     label.textContent = `Загрузка #${post.id}...`;
-                    label.style.color = 'rgba(255,255,255,0.3)';
-                    label.style.fontSize = '0.9rem';
-                    label.style.fontWeight = '500';
                     placeholder.appendChild(label);
                     
                     fragment.appendChild(placeholder);

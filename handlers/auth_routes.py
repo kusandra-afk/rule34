@@ -3,7 +3,7 @@ import secrets
 from flask import Blueprint, request, send_file, redirect, jsonify
 from handlers.core_utils import (
     BASE_DIR, get_saved_api_key, api_key_status, check_api_key_valid,
-    clear_creds, save_api_creds
+    clear_creds, save_api_creds, load_session_token, save_session_token
 )
 
 # Cookie-метка «этот браузер уже прошёл вход». Всё, что связано с ней, живёт
@@ -21,7 +21,6 @@ from handlers.core_utils import (
 # Ограничение: это НЕ проверка личности, а только метка входа. Кто узнал
 # значение, тот сможет повторить запрос с ним.
 SESSION_COOKIE = 'r34_session'
-SESSION_TOKEN_FILE = os.path.join(BASE_DIR, 'R34', '.secrets', 'session_token')
 _session_token = None
 
 
@@ -31,25 +30,11 @@ def session_value():
     if _session_token:
         return _session_token
 
-    token = ''
-    try:
-        with open(SESSION_TOKEN_FILE, 'r', encoding='utf-8') as handle:
-            token = handle.read().strip()
-    except Exception:
-        token = ''
+    token = load_session_token()
 
     if len(token) < 32:
         token = secrets.token_urlsafe(32)
-        try:
-            os.makedirs(os.path.dirname(SESSION_TOKEN_FILE), exist_ok=True)
-            with open(SESSION_TOKEN_FILE, 'w', encoding='utf-8') as handle:
-                handle.write(token)
-            try:
-                os.chmod(SESSION_TOKEN_FILE, 0o600)
-            except Exception:
-                pass
-        except Exception:
-            pass
+        save_session_token(token)
 
     _session_token = token
     return token

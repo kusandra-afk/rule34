@@ -8,6 +8,7 @@
 import { BaseOnlineEngine } from '../multiplayer.js';
 import { GuessGame, prettifyTag, postImageUrl } from './guessGame.js';
 import { GuessOnlineUI } from './guessOnlineUI.js';
+import { showConfirmModal } from '../modals/confirmModal.js';
 
 export class GuessOnlineManager extends BaseOnlineEngine {
     constructor() {
@@ -196,11 +197,7 @@ export class GuessOnlineManager extends BaseOnlineEngine {
             if (this.active) {
                 GuessOnlineUI.showToast('Комната закрыта организатором. Соединение разорвано.', 'danger', 'ban');
                 const finish = () => this.leaveRoom();
-                if (typeof window.showConfirmModal === 'function') {
-                    window.showConfirmModal('Комната закрыта', 'Организатор закрыл комнату. Соединение отключено.', { hideCancel: true, confirmLabel: 'Понятно' }).then(finish);
-                } else {
-                    finish();
-                }
+                showConfirmModal('Комната закрыта', 'Организатор закрыл комнату. Соединение отключено.', { hideCancel: true, confirmLabel: 'Понятно' }).then(finish);
             }
             return;
         }

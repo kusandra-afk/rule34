@@ -1,3 +1,4 @@
+import { appRefs } from '../state/refs.js';
 // ============================================================
 // Web Audio API Retro Sound Effects
 // ============================================================
@@ -22,7 +23,7 @@ export function stopPuzzleSounds() {
 }
 
 export function playSound(type) {
-    if (window.safeScreen && window.safeScreen.isActive) return;
+    if (appRefs.safeScreen && appRefs.safeScreen.isActive) return;
     if (_cachedPerfMode === null) {
         _cachedPerfMode = localStorage.getItem('r34_low_power_mode') === 'true' || localStorage.getItem('r34_reduced_motion') === 'true' || localStorage.getItem('r34_puzzle_perf_mode') === 'true';
     }

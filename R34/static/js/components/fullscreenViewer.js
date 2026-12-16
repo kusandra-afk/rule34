@@ -1,5 +1,6 @@
+import { appRefs } from '../state/refs.js';
 import { PhotoViewer } from './photoViewer.js';
-import { VideoPlayer } from './videoPlayer.js?v=2.6.38';
+import { VideoPlayer } from './videoPlayer.js?v=2.6.40';
 import { downloadMedia } from '../mediaDownload.js';
 
 export class FullscreenViewer {
@@ -250,15 +251,6 @@ export class FullscreenViewer {
 
         const newSlide = document.createElement('div');
         newSlide.className = 'media-slide';
-        newSlide.style.position = 'absolute';
-        newSlide.style.left = '0';
-        newSlide.style.top = '0';
-        newSlide.style.width = '100%';
-        newSlide.style.height = '100dvh';
-        newSlide.style.display = 'flex';
-        newSlide.style.alignItems = 'center';
-        newSlide.style.justifyContent = 'center';
-        newSlide.style.background = 'none';
 
         if (['mp4','webm','mov'].includes((post.file_url?.split('.').pop() || '').toLowerCase())) {
             this._stopPhotoTimer();
@@ -297,9 +289,6 @@ export class FullscreenViewer {
             video.loop = autoVideoSlide ? false : loopEnabled;
             video.playsInline = true;
             video.preload = 'metadata';
-            video.style.width = '100%';
-            video.style.height = '100dvh';
-            video.style.objectFit = 'contain';
 
             newSlide.appendChild(video);
 
@@ -316,6 +305,8 @@ export class FullscreenViewer {
             if (isCustomControlsDisabled) {
                 video.controls = true;
             }
+
+            video.addEventListener('error', () => this._hideFullscreenLoader());
 
             video.onloadeddata = () => {
                 if (minDuration > 0 && !isNaN(video.duration) && video.duration < minDuration) {
@@ -380,9 +371,7 @@ export class FullscreenViewer {
             }
             
             img.alt = post.tags || '';
-            img.style.width = '100%';
-            img.style.height = '100dvh';
-            img.style.objectFit = 'contain';
+            
 
             newSlide.appendChild(img);
 
@@ -508,7 +497,6 @@ export class FullscreenViewer {
                 hdBtn.textContent = 'HD';
                 hdBtn.title = 'Качество: Оригинальное (HD)';
                 hdBtn.setAttribute('aria-label', 'Качество оригинальное HD');
-                hdBtn.style.cursor = 'default';
                 hdBtn.onclick = (e) => e.stopPropagation();
                 photoBar.appendChild(hdBtn);
             }
@@ -644,7 +632,7 @@ export class FullscreenViewer {
         const postsList = g._activeFullscreenPosts || (g.isFavoritesActive ? g.favoritesPosts : g.currentPosts) || [];
         const isAtStart = g.fullscreenIdx == null || g.fullscreenIdx <= 0;
         const isFiniteList = !!g.isFavoritesActive;
-        const isAtEnd = (window.reachedEnd || isFiniteList) && g.fullscreenIdx >= postsList.length - 1;
+        const isAtEnd = (appRefs.reachedEnd || isFiniteList) && g.fullscreenIdx >= postsList.length - 1;
         if (prevBtn) prevBtn.disabled = isAtStart;
         if (nextBtn) nextBtn.disabled = Boolean(isAtEnd);
     }
@@ -1096,7 +1084,7 @@ export class FullscreenViewer {
                     gesture.activeSlideEl.style.transition = 'none';
                     let translateY = diffY;
                     const isAtTop = g.fullscreenIdx <= 0;
-                    const isAtBottom = postsList && g.fullscreenIdx >= postsList.length - 1 && window.reachedEnd;
+                    const isAtBottom = postsList && g.fullscreenIdx >= postsList.length - 1 && appRefs.reachedEnd;
                     if ((isAtTop && diffY > 0) || (isAtBottom && diffY < 0)) {
                         translateY = diffY * 0.35;
                     }
@@ -1200,7 +1188,7 @@ export class FullscreenViewer {
         };
 
         const keyHandler = (e) => {
-            if (window.safeScreen && window.safeScreen.isActive) return;
+            if (appRefs.safeScreen && appRefs.safeScreen.isActive) return;
             if (!g.fullscreenContainer) return;
             const isShiftEsc = e.shiftKey && e.key === 'Escape';
             const isCtrlShiftS = e.ctrlKey && e.shiftKey && (e.key === 's' || e.key === 'S' || e.key === 'ы' || e.key === 'Ы');
@@ -1626,12 +1614,12 @@ export class FullscreenViewer {
         // которая никогда не приходила, а page накручивался вхолостую.
         const isFiniteList = !!g.isFavoritesActive;
 
-        if (g.onLoadMore && !isFiniteList && !window.reachedEnd && (postsList.length - nextIdx < 8)) {
+        if (g.onLoadMore && !isFiniteList && !appRefs.reachedEnd && (postsList.length - nextIdx < 8)) {
             g.onLoadMore();
         }
 
         if (nextIdx >= postsList.length) {
-            if (window.reachedEnd || isFiniteList) {
+            if (appRefs.reachedEnd || isFiniteList) {
                 this._showFullscreenEndSlide(direction);
             } else if (g.onLoadMore) {
                 this._showFullscreenLoadingSlide(direction);

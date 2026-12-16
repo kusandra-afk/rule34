@@ -159,6 +159,7 @@ body:not(.can-hover) .media-slide .photo-controls-bar.fullscreen.auto-slide-off 
 }
 
 .media-slide .photo-controls-bar.fullscreen.auto-slide-off .fullscreen-hd-btn.loaded {
+    cursor: default;
     background: linear-gradient(135deg, var(--accent) 0%, var(--accent-alt) 100%);
     border-color: transparent;
     color: #fff;
@@ -444,6 +445,7 @@ body.can-hover .fullscreen-hd-btn:hover, body:not(.can-hover) .fullscreen-hd-btn
     transform: scale(1.05);
 }
 .fullscreen-hd-btn.loaded {
+    cursor: default;
     background: linear-gradient(135deg, var(--accent) 0%, var(--accent-alt) 100%);
     border-color: transparent;
     color: #fff;
