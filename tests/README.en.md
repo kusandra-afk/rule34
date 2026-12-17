@@ -9,14 +9,16 @@
 ![Python](https://img.shields.io/badge/Python-3.8%2B-3776AB?style=flat-square&logo=python&logoColor=white)
 ![Deps](https://img.shields.io/badge/dependencies-stdlib%20only-2ea44f?style=flat-square)
 ![Node](https://img.shields.io/badge/node-optional-339933?style=flat-square&logo=node.js&logoColor=white)
-![Checks](https://img.shields.io/badge/checks-75-8b5cf6?style=flat-square)
-![Time](https://img.shields.io/badge/run-~6%20s-f59e0b?style=flat-square)
+![Checks](https://img.shields.io/badge/checks-109-8b5cf6?style=flat-square)
+![Time](https://img.shields.io/badge/run-~11%20s-f59e0b?style=flat-square)
 
 </div>
 
-One file, `tests/run_tests.py`, no frameworks and no browser: Python standard
-library only. The suite walks the project, finds pages, modules, styles and
-dictionaries by itself, and every failure names the file, the line and the reason.
+One file, `tests/run_tests.py`, no frameworks: Python standard library only.
+The suite itself does not launch Playwright or a real browser and does not
+replace browser audit; the live server is exercised through Flask's test client.
+The suite walks the project, finds pages, modules, styles and dictionaries by
+itself, and every failure names the file, the line and the reason.
 
 AI also wrote this README: DeepSeek, Beam 1.0, Claude, GitHub Copilot, ChatGPT, Gemini, Grok and Qwen.
 
@@ -25,7 +27,7 @@ AI also wrote this README: DeepSeek, Beam 1.0, Claude, GitHub Copilot, ChatGPT, 
 ## ⚡ Quick start
 
 ```bash
-python tests/run_tests.py             # everything (~6 s), app language
+python tests/run_tests.py             # everything (~11 s), app language
 python tests/run_tests.py --fast      # skip the HTTP run and node --check
 python tests/run_tests.py --only js,live
 python tests/run_tests.py --list      # list groups

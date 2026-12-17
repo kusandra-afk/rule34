@@ -1,0 +1,57 @@
+/* ═══ Настройки: фильтр длительности ═══ */
+
+.settings-duration-container {
+  margin-top: 12px;
+  transition: opacity var(--dur) var(--ease);
+}
+.duration-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+.duration-label-text {
+  font-size: 0.8rem;
+  color: rgba(255, 255, 255, 0.8);
+}
+.duration-preset-row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.duration-preset-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1 1 52px;
+  min-width: 52px;
+  min-height: 36px;
+  text-align: center;
+  line-height: 1;
+  white-space: nowrap;
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-xs, 6px);
+  color: rgba(255, 255, 255, 0.8);
+  padding: 7px 12px;
+  font-size: 0.82rem;
+  font-weight: normal;
+  cursor: pointer;
+  transition: background-color var(--dur) var(--ease), border-color var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+@media (hover: none), (pointer: coarse), (max-width: 768px) {
+  .duration-preset-btn {
+    min-height: 44px;
+  }
+}
+body.can-hover .duration-preset-btn:hover, body:not(.can-hover) .duration-preset-btn:active {
+  background: rgba(var(--accent-rgb), 0.2);
+  border-color: var(--accent);
+  color: #fff;
+}
+.duration-preset-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+  font-weight: 600;
+}

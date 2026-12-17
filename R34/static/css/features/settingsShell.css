@@ -1,0 +1,144 @@
+/* ═══ Модалка настроек: шапка, вкладки и оболочка ═══ */
+
+.settings-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.settings-reset-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+  flex-shrink: 0;
+  min-height: 44px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  padding: 8px 16px;
+  height: auto;
+  background: rgba(255, 75, 75, 0.14);
+  color: #ff7b7b;
+  border: 1px solid rgba(255, 75, 75, 0.42);
+  border-radius: var(--radius-xs, 8px);
+}
+
+body.can-hover .settings-reset-btn:hover, body:not(.can-hover) .settings-reset-btn:active {
+  background: var(--error);
+  border-color: var(--error);
+  color: #fff;
+}
+
+.settings-shell {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.settings-tabs {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 6px;
+  padding: 8px 20px 0;
+  border-bottom: 1px solid var(--divider-border, rgba(255, 255, 255, 0.08));
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-x;
+}
+
+.settings-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.settings-tab-btn {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  padding: 10px 14px;
+  color: var(--modal-text-muted, rgba(255, 255, 255, 0.6));
+  font-weight: 600;
+  font-size: 0.88rem;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 0.15s var(--ease);
+}
+
+.settings-tab-icon {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+
+body.can-hover .settings-tab-btn:not(.active):hover, body:not(.can-hover) .settings-tab-btn:not(.active):active {
+  color: var(--modal-text-color, rgba(255, 255, 255, 0.92));
+}
+
+.settings-tabs .settings-tab-btn.active {
+  color: var(--accent);
+  font-weight: 600;
+  border-bottom: 2px solid var(--accent);
+}
+
+@media (min-width: 769px) and (min-height: 501px) {
+  .settings-shell {
+    flex-direction: row;
+  }
+
+  .settings-tabs {
+    flex: 0 0 226px;
+    flex-direction: column;
+    overflow-x: visible;
+    overflow-y: auto;
+    padding: 14px 12px;
+    gap: 6px;
+    border-bottom: none;
+    border-right: 1px solid var(--divider-border, rgba(255, 255, 255, 0.08));
+    background: rgba(0, 0, 0, 0.16);
+    touch-action: pan-y;
+  }
+
+  .settings-tab-btn {
+    width: 100%;
+    justify-content: flex-start;
+    text-align: left;
+    padding: 11px 14px;
+    border-bottom: none;
+    border-left: 3px solid transparent;
+    border-radius: 10px;
+    font-size: 0.9rem;
+  }
+
+  body.can-hover .settings-tab-btn:not(.active):hover {
+    background: rgba(255, 255, 255, 0.05);
+  }
+
+  .settings-tabs .settings-tab-btn.active {
+    background-color: rgba(var(--accent-rgb), 0.14);
+    background-color: color-mix(in srgb, var(--accent) 14%, transparent);
+    border-bottom: none;
+    border-left: 3px solid var(--accent);
+    color: var(--modal-text-color, #fff);
+  }
+
+  .settings-tabs .settings-tab-btn.active .settings-tab-icon {
+    color: var(--accent);
+  }
+}
+
+.settings-tab-pane {
+  display: none;
+  flex-direction: column;
+  gap: 20px;
+}

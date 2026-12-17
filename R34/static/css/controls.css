@@ -3,6 +3,190 @@
    Контролы плеера внутри карточек
    ============================================================ */
 
+/* ---------- Оболочка управления звуком (GPU-анимация без изменения height) ---------- */
+.sound-control-wrapper {
+  position: absolute;
+  top: calc(12px + var(--media-radius, 20px) * 0.1);
+  right: calc(12px + var(--media-radius, 20px) * 0.1);
+  z-index: 10;
+  width: 36px;
+  height: 36px;
+  overflow: visible;
+  box-sizing: border-box;
+}
+
+.sound-control-wrapper::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 130px;
+  border-radius: 18px;
+  background: rgba(18, 18, 26, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  backdrop-filter: blur(12px) brightness(0.85) contrast(1.1);
+  -webkit-backdrop-filter: blur(12px) brightness(0.85) contrast(1.1);
+  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.6);
+  box-sizing: border-box;
+  opacity: 0;
+  pointer-events: none;
+  transform-origin: top center;
+  transform: translate3d(0, 0, 0) scaleY(0.28);
+  transition: transform var(--dur-slow) var(--ease-in-out),
+              opacity var(--dur) var(--ease-in-out);
+  z-index: 0;
+}
+
+body.can-hover .sound-control-wrapper:hover::before {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translate3d(0, 0, 0) scaleY(1);
+}
+
+@media (max-width: 768px), (hover: none) {
+  .sound-control-wrapper::before {
+    display: none !important;
+  }
+  body.can-hover .sound-control-wrapper:hover .sound-volume-slider-container,
+  body:not(.can-hover) .sound-control-wrapper:active .sound-volume-slider-container {
+    opacity: 0 !important;
+    pointer-events: none !important;
+    transform: translate3d(0, -8px, 0) scale(0.9) !important;
+  }
+  body.can-hover .sound-control-wrapper:hover .sound-toggle-btn,
+  body:not(.can-hover) .sound-control-wrapper:active .sound-toggle-btn {
+    transform: translate3d(0, 0, 0) !important;
+  }
+}
+
+/* Контейнер слайдера (располагается в верхней части открытой панели) */
+.sound-volume-slider-container {
+  position: absolute;
+  top: 8px;
+  left: 0;
+  z-index: 2;
+  width: 100%;
+  height: 76px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  pointer-events: none;
+  transform: translate3d(0, -8px, 0) scale(0.9);
+  transition: opacity var(--dur) var(--ease-in-out),
+              transform var(--dur) var(--ease-in-out);
+}
+
+body.can-hover .sound-control-wrapper:hover .sound-volume-slider-container {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translate3d(0, 0, 0) scale(1);
+}
+
+/* Вертикальный ползунок громкости */
+.sound-volume-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 60px;
+  height: 4px;
+  background: rgba(255, 255, 255, 0.25);
+  border-radius: 2px;
+  outline: none;
+  cursor: pointer;
+  transform: rotate(-90deg);
+  margin: 0;
+}
+
+.sound-volume-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--accent, #ff3b6b);
+  cursor: pointer;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+  transition: transform var(--dur-fast) var(--ease);
+}
+
+body.can-hover .sound-volume-slider::-webkit-slider-thumb:hover, body:not(.can-hover) .sound-volume-slider::-webkit-slider-thumb:active {
+  transform: scale(1.25);
+}
+
+.sound-volume-slider::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border: none;
+  border-radius: 50%;
+  background: var(--accent, #ff3b6b);
+  cursor: pointer;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+  transition: transform var(--dur-fast) var(--ease);
+}
+
+/* Кнопка звука (значок): при наведении плавно смещается вниз по GPU */
+.sound-toggle-btn {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 2;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 100% !important;
+  height: 100% !important;
+  max-height: 44px;
+  background: rgba(18, 18, 26, 0.72) !important;
+  border: 1px solid rgba(255, 255, 255, 0.28) !important;
+  border-radius: 50%;
+  backdrop-filter: blur(12px) brightness(0.85) contrast(1.1);
+  -webkit-backdrop-filter: blur(12px) brightness(0.85) contrast(1.1);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4), 0 0 0 1px rgba(0, 0, 0, 0.2);
+  color: #ffffff !important;
+  cursor: pointer;
+  outline: none;
+  padding: 0 !important;
+  margin: 0 !important;
+  box-sizing: border-box;
+  transition: transform var(--dur-slow) var(--ease-in-out),
+              opacity var(--dur) var(--ease),
+              background-color var(--dur) var(--ease),
+              border-color var(--dur) var(--ease);
+}
+
+.sound-toggle-btn svg {
+  width: 18px !important;
+  height: 18px !important;
+  max-width: 58% !important;
+  max-height: 58% !important;
+  display: block !important;
+  margin: auto !important;
+  stroke: #ffffff !important;
+  stroke-width: 2;
+  fill: none;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.6));
+}
+
+body.can-hover .sound-control-wrapper:hover .sound-toggle-btn {
+  transform: translate3d(0, 94px, 0);
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+body.can-hover .sound-toggle-btn:hover, body:not(.can-hover) .sound-toggle-btn:active {
+  color: var(--accent, #ff3b6b) !important;
+}
+
+body.can-hover .sound-toggle-btn:hover svg, body:not(.can-hover) .sound-toggle-btn:active svg {
+  stroke: var(--accent, #ff3b6b) !important;
+}
+
+/* Бейдж длительности видео */
+
 /* ---------- Панель управления фото ---------- */
 .photo-controls-bar {
   z-index: 16;

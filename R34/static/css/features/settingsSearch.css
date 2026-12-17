@@ -1,0 +1,113 @@
+/* ═══ Настройки: шапка и поиск ═══ */
+
+.settings-title-group {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.settings-search-bar {
+  padding: 10px 26px;
+  border-bottom: 1px solid var(--divider-border, rgba(255, 255, 255, 0.08));
+  background: rgba(0, 0, 0, 0.12);
+  flex-shrink: 0;
+}
+
+.settings-search-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.settings-search-icon {
+  position: absolute;
+  left: 12px;
+  color: var(--modal-text-muted, rgba(255, 255, 255, 0.45));
+  pointer-events: none;
+}
+
+.settings-search-input {
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 40px 8px 36px;
+  background: var(--ctrl-bg, rgba(255, 255, 255, 0.05));
+  border: 1px solid var(--ctrl-border, rgba(255, 255, 255, 0.1));
+  border-radius: 10px;
+  color: var(--modal-text-color, #fff);
+  font-size: 0.9rem;
+  outline: none;
+  box-sizing: border-box;
+  transition: border-color 0.2s var(--ease), box-shadow 0.2s var(--ease), background-color 0.2s var(--ease);
+}
+
+.settings-search-input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px rgba(var(--accent-rgb), 0.22);
+  background: var(--ctrl-hover-bg, rgba(255, 255, 255, 0.08));
+}
+
+.settings-search-input::placeholder {
+  color: var(--ctrl-placeholder, rgba(255, 255, 255, 0.4));
+}
+
+.settings-search-input::-webkit-search-cancel-button,
+.settings-search-input::-webkit-search-decoration {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.settings-search-clear {
+  position: absolute;
+  right: 4px;
+  width: 34px;
+  height: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: none;
+  border-radius: 8px;
+  color: var(--modal-text-muted, rgba(255, 255, 255, 0.6));
+  cursor: pointer;
+}
+
+.settings-search-clear[hidden] {
+  display: none;
+}
+
+body.can-hover .settings-search-clear:hover,
+body:not(.can-hover) .settings-search-clear:active {
+  color: var(--modal-text-color, #fff);
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.settings-search-empty {
+  text-align: center;
+  padding: 36px 16px;
+  font-size: 0.95rem;
+  color: var(--modal-text-muted, rgba(255, 255, 255, 0.6));
+}
+
+.settings-search-empty[hidden] {
+  display: none;
+}
+
+.settings-search-pane-title {
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.8px;
+  color: var(--accent);
+  padding-bottom: 6px;
+  border-bottom: 1px solid rgba(var(--accent-rgb), 0.28);
+}
+
+.settings-modal .search-hidden {
+  display: none !important;
+}
+
+.settings-shell.is-searching .settings-tab-btn.active {
+  opacity: 0.72;
+}

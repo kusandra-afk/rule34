@@ -57,11 +57,38 @@ Rule34-WIP-main/
 │           ├── base.css       # variables, reset, global primitives
 │           ├── search.css     # search/header and associated modals
 │           ├── gallery.css    # gallery/cards/favorites
-│           ├── fullscreen.css # media viewer
+│           ├── fullscreen.css # media viewer shell and controls
 │           ├── controls.css   # media controls
 │           ├── adaptive.css   # breakpoints/mobile/navigation
-│           ├── ui.css         # mixed shared UI and feature-specific styles
-│           ├── lobby.css       # shared game shell and Puzzle styles
+│           ├── ui.css         # shared UI, settings and remaining mixed features
+│           ├── components/
+│           │   ├── confirmModal.css # shared confirmation dialog
+│           │   ├── fullscreenInfo.css # fullscreen info drawer and mobile layout
+│           │   ├── instructionModal.css # API-key instruction dialog
+│           │   ├── mediaMetadata.css # dimensions, badges and like controls
+│           │   ├── mediaDetails.css # media card details drawer and content
+│           │   ├── mediaSource.css # shared media source and responsive actions
+│           │   └── toast.css # shared application notifications
+│           ├── features/
+│           │   ├── gameChoice.css # game choice modal
+│           │   ├── puzzleSetup.css # puzzle shell and setup flow
+│           │   ├── puzzleLobby.css # room lobby UI
+│           │   ├── puzzleOnline.css # online status and sync UI
+│           │   ├── puzzleResults.css # puzzle result modal
+│           │   ├── puzzleHud.css # in-game Puzzle tray and HUD
+│           │   ├── tutorial.css # tutorial badge and modal
+│           │   ├── settingsPreview.css # appearance live preview and mobile toolbar
+│           │   ├── safeScreen.css # Safe Screen overlay, settings and file list
+│           │   ├── puzzleLibrary.css # puzzle library, statistics and lightbox
+│           │   ├── galleryCard.css # media card shell and multi-column states
+│           │   ├── galleryInspector.css # multi-column gallery details inspector
+│           │   ├── settingsShell.css # settings modal shell and tabs
+│           │   ├── settingsSearch.css # settings header and search controls
+│           │   ├── settingsRows.css # settings headings, rows and shared controls
+│           │   └── settingsDuration.css # duration filter and preset controls
+│           ├── responsive/
+│           │   └── puzzle.css  # puzzle breakpoints and orientation
+│           ├── lobby.css       # shared game shell and controls
 │           ├── guess.css       # Higher/Lower feature styles
 │           ├── devpanel.css   # developer panel
 │           └── downloadButton.css
@@ -191,8 +218,8 @@ MainActivity.onCreate
 | Settings | `settingsModal.js` | Разметка, бизнес-логика, persistence, settings search и UI |
 | Puzzle | `puzzleGame.js` | Engine, DOM, drag/drop, layout, persistence и remote sync |
 | Guess UI | `guessUI.js`, `guessOnlineUI.js` | UI, state, remote transport и rendering |
-| CSS | `lobby.css` | Общий каркас и разные стили Puzzle/Guess/online-модулей |
-| CSS | `ui.css` | Общие UI-примитивы, settings, games, modal и feature overrides |
+| CSS | `lobby.css` | Общие игровые оболочки и controls; Puzzle UI вынесен в feature CSS |
+| CSS | `ui.css` | Общие UI/settings; modal components, tutorial, appearance preview и feature styles вынесены в модули |
 | Backend shared layer | `core_utils.py` | Credentials, crypto, caches, network, files и sync-политика |
 | Android host | `MainActivity.java` | Boot, assets, server, WebView, bridges, fullscreen, updates |
 
@@ -203,7 +230,8 @@ MainActivity.onCreate
    `R34/static/js/state/refs.js`. Оставшиеся внешние контракты —
    [LEGACY_GLOBALS.md](./LEGACY_GLOBALS.md).
 2. **CSS-сцепление.** Глобальные селекторы и `!important` перекрывают стили
-   независимо от домена. `lobby.css` и `ui.css` требуют разбиения.
+   независимо от домена. `lobby.css`, `ui.css`, `gallery.css` и `search.css`
+   требуют дальнейшего разбиения.
 3. **Inline-стили.** HTML и JS содержат локальные стили и `style.*`-правки,
    которые обходят дизайн-токены и усложняют responsive-проверки.
 4. **Дублирование runtime-копий.** Android assets и build outputs могут
@@ -233,14 +261,13 @@ MainActivity.onCreate
 
 | Файл | Строк | Причина исключения |
 |---|---|---|
-| `R34/static/css/ui.css` | ~4640 | Общий слой UI + settings + games; разделение на `features/` запланировано отдельным CH после CH-001. |
-| `R34/static/css/lobby.css` | ~2830 | Общий каркас игр и Puzzle после выделения `guess.css`; ждёт разделения CSS на домены. |
-| `R34/static/css/gallery.css` | ~2480 | Стили галереи, карточек и избранного в одном домене; дробится вместе с `ui.css`. |
-| `R34/static/css/search.css` | ~1860 | Шапка, поиск, теги и настройки; дробится вместе с `ui.css`. |
+| `R34/static/css/ui.css` | ~69 | CH-014 завершён; оставшиеся shared primitives/buttons вынесены из feature-доменов. |
+| `R34/static/css/lobby.css` | ~480 | Shared game shell/лобби; menu/controls вынесены в feature-модули. |
+| `R34/static/css/gallery.css` | ~643 | Один gallery/profile domain; card/inspector/source/details вынесены. |
+| `R34/static/css/search.css` | ~905 | Один search/tag domain; modal/effects/suggestions вынесены; approved CH-014 exception just over ~800. |
 | `R34/static/css/guess.css` | ~1610 | Отдельный feature-файл Guess; целиком относится к одному домену. |
 | `R34/static/css/base.css` | ~1520 | Токены и примитивы, используются всеми экранами. |
 | `R34/static/css/adaptive.css` | ~1460 | Адаптивные переопределения для всех экранов. |
-| `R34/static/css/fullscreen.css` | ~1140 | Полноэкранный просмотрщик — один домен. |
 | `R34/static/js/components/puzzleGame.js` | ~2685 | Engine пазла после CH-005; дробление engine/DOM/сети — следующий шаг. |
 | `R34/static/js/components/fullscreenViewer.js` | ~1725 | Просмотрщик медиа; дробится вместе с media pipeline. |
 | `R34/static/js/components/expertStylesEditor.js` | ~1380 | Редактор CSS-переменных; привязан к expert-демо и динамике. |

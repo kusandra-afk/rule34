@@ -40,7 +40,7 @@ public class MainActivity extends Activity {
 
     private static final String TAG = "Rule34";
     // Меняйте при обновлении файлов проекта: тогда они копируются заново.
-    private static final String ASSET_VERSION = "5";
+    private static final String ASSET_VERSION = "6";
 
     private WebView webView;
     private FrameLayout content;

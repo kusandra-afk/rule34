@@ -6,7 +6,7 @@ import { rememberScrollAt, restoreScroll } from '../scrollState.js?v=2.5.6';
  */
 
 import { PuzzleGame } from './puzzleGame.js?v=2.5.20';
-import { PuzzleOnlineManager } from './puzzleOnline.js?v=2.5.9';
+import { PuzzleOnlineManager } from './puzzleOnline.js?v=2.6.0';
 import { loadResume, clearResume } from '../puzzle/resume.js';
 import { icon } from '../icons.js';
 import { getSavedExcludedTags } from '../init/initServerSync.js';

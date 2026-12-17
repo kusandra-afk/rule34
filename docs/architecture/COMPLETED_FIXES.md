@@ -151,15 +151,15 @@
 - Problem: `lobby.css` смешивал общий game shell, Puzzle и Higher/Lower;
   изменение одной игры могло затронуть другую.
 - Fix: все `.guess-*` selectors moved to `R34/static/css/guess.css`;
-  `lobby.css` retains shared game primitives and Puzzle styles; `index.html`
-  loads the feature stylesheet explicitly with cache-busting.
+  `lobby.css` retained shared game primitives and Puzzle styles at that time;
+  `index.html` loads feature stylesheets explicitly with cache-busting.
 - Files: `R34/static/css/lobby.css`, `R34/static/css/guess.css`,
   `R34/index.html`
 - Validation: full project suite 53/53; 11 CSS files parsed; braces and UTF-8
   encoding checked; no `.guess-*` rules remain in `lobby.css`.
 - Evidence: `docs/architecture/CHANGE_REGISTER.md` CH-001.
-- Known limitations: Puzzle and online styles are still in `lobby.css`;
-  their extraction is tracked as the next step of CH-001.
+- Known limitations: Puzzle style extraction was completed later in FIX-060;
+  remaining mixed CSS domains are tracked by CH-014.
 
 ### FIX-011 — Убрать глобальный контракт подтверждений
 - Date: 2026-12-15
@@ -1029,3 +1029,456 @@
 - Files: `android/app/src/main/java/ru/rule34/gallery/AppUpdate.java`, `UpdateManager.java`, `android/app/build.gradle`.
 - Validation: тесты `--strict` 79/79; `assembleRelease` — `BUILD SUCCESSFUL`; `aapt`: versionCode 26, versionName 0.1.3; `apksigner`: `CN=Rule34 Gallery`, SHA-256 `dc36cb122b4c1a48c17a907312eb1c0c5a659b15ca6c4db58941f1f4ede21dea`; отдельная проверка `AppUpdate.compare`: `0.1.3 > 0.1.3-20`, `0.1.3 > 0.1.3-11-dev`, `0.1.2 < 0.1.3-20`.
 - Known limitations: на Android-устройстве установка и обновление не проверялись.
+
+### FIX-057 — Выделить CSS библиотеки пазлов в feature-модуль
+- Date: 2026-12-16
+- Area: frontend / architecture / responsive
+- Problem: стили библиотеки пазлов, статистики и lightbox находились внутри
+  общего `ui.css`, затрудняя изменение и проверку отдельного интерфейса.
+- Fix: правила перенесены без изменения селекторов в
+  `R34/static/css/features/puzzleLibrary.css`; файл подключён сразу после
+  `ui.css`, cache key обновлён. Архитектурный тест и baseline `!important`
+  закрепляют новый владелец стилей без увеличения общего числа overrides.
+- Files: `R34/static/css/ui.css`,
+  `R34/static/css/features/puzzleLibrary.css`, `R34/index.html`,
+  `tests/run_tests.py`, `docs/architecture/INLINE_BASELINE.json`.
+- Validation: `python tests/run_tests.py --strict` — 80/80; browser fixture
+  loaded the module at 320×640, 390×844, 768×1024, 1024×768, 1440×900 and
+  844×390; no horizontal overflow, stylesheet load failure or browser errors;
+  mobile close target measured 44×44 px.
+- Evidence: `CSS ownership: puzzle library feature`; live local CSS response
+  and browser computed styles.
+- Known limitations: full app is behind API-key login; only the isolated
+  browser fixture was used to verify this CSS module.
+
+### FIX-058 — Экранировать имена участников онлайн-пазла
+- Date: 2026-12-16
+- Area: frontend / security
+- Problem: ник и имя победителя приходили от P2P-участника и вставлялись в
+  HTML шаблоны через `innerHTML` без экранирования.
+- Fix: `escapeHtml` применён во всех семи интерполяциях имени, включая lobby,
+  race/co-op HUD и результаты; обновлены query cache keys по цепочке модулей.
+  Добавлена проверка, ловящая небезопасную интерполяцию и содержащая безопасную
+  и небезопасную фикстуры.
+- Files: `R34/static/js/puzzle/onlineUI.js`,
+  `R34/static/js/components/puzzleOnline.js`,
+  `R34/static/js/components/puzzleLauncher.js`,
+  `R34/static/js/features/gameLaunchers.js`,
+  `tests/run_tests.py`,
+  `android/app/src/main/java/ru/rule34/gallery/MainActivity.java`.
+- Validation: `python tests/run_tests.py --strict` — 82/82; live browser
+  проверил lobby, race/co-op HUD и окно результатов на строке с HTML-разметкой:
+  разметка отображается текстом, внедрённых элементов нет, ошибок браузера 0.
+  `:app:copyAppFiles` успешно; packaged assets совпадают с исходниками.
+- Evidence: `online puzzle remote player names are HTML-escaped`; marker-элемент
+  отсутствовал во всех четырёх отображениях.
+- Known limitations: APK не собирался; полный вход в аккаунт и реальное P2P-
+  соединение не тестировались.
+
+### FIX-059 — Выделить стили выбора игры
+- Date: 2026-12-16
+- Area: frontend / architecture / responsive
+- Problem: CSS модального выбора игры занимал около 500 строк в общем
+  `ui.css`, вместе с unrelated UI и стилями других фич.
+- Fix: модальное окно и его animation keyframes перенесены без изменения
+  селекторов в `R34/static/css/features/gameChoice.css`; stylesheet подключён
+  рядом с feature CSS. Добавлен guard на ownership; baseline `!important`
+  не увеличился.
+- Files: `R34/static/css/ui.css`,
+  `R34/static/css/features/gameChoice.css`, `R34/index.html`,
+  `tests/run_tests.py`, `docs/architecture/PROJECT_MAP.md`.
+- Validation: strict suite 82/82; локальный браузер открыл реальный modal
+  controller на 320/390/768/1024/1440 px и 844×390 landscape: внутренний
+  overflow не найден, close работает; Android `copyAppFiles` успешен.
+- Evidence: `CSS ownership: game choice feature`; modal measurements and
+  browser interaction on the local server.
+- Known limitations: full-page visual baseline comparison не выполнялся;
+  CH-014 остаётся активным, так как другие shared CSS-файлы ещё смешаны.
+
+### FIX-060 — Разделить стили Puzzle lobby по доменам
+- Date: 2026-12-16
+- Area: frontend / architecture / responsive
+- Problem: `lobby.css` смешивал общий game shell с настройкой пазла, лобби,
+  online status, результатами и breakpoint overrides.
+- Fix: Puzzle UI извлечён в `features/puzzleSetup.css`,
+  `features/puzzleLobby.css`, `features/puzzleOnline.css`,
+  `features/puzzleResults.css` и `responsive/puzzle.css`. `lobby.css` оставляет
+  общий игровой каркас; новые ссылки расположены после него для сохранения
+  каскада. Mobile helper text and field labels use 16px text. Добавлена
+  проверка владения селекторами.
+- Files: `R34/static/css/lobby.css`, `R34/static/css/features/puzzleSetup.css`,
+  `R34/static/css/features/puzzleLobby.css`,
+  `R34/static/css/features/puzzleOnline.css`,
+  `R34/static/css/features/puzzleResults.css`,
+  `R34/static/css/responsive/puzzle.css`, `R34/index.html`,
+  `tests/run_tests.py`, `docs/architecture/PROJECT_MAP.md`,
+  `docs/architecture/INLINE_BASELINE.json`.
+- Validation: strict suite 83/83; local browser at 320/390/768/1024/1440 px and
+  844×390 landscape loaded all five modules without horizontal overflow or
+  browser errors. At 320×640, setup content scrolls and the final hint remains
+  reachable; online inputs use 16px text, controls meet 44px targets, and the
+  online modal has no horizontal overflow. Android `copyAppFiles` succeeded and
+  all six changed assets plus `index.html` match the source hashes.
+- Evidence: `CSS ownership: Puzzle lobby features`.
+- Known limitations: full-page visual baseline comparison и P2P session
+  validation не выполнялись; CH-014 остаётся активным для остальных CSS-доменов.
+
+### FIX-061 — Выделить стили инструктажа
+- Date: 2026-12-16
+- Area: frontend / architecture / responsive
+- Problem: стили обучающего окна и кнопки инструктажа находились в общем
+  `ui.css` вперемешку с настройками и другими компонентами.
+- Fix: 253 строки стилей перенесены без изменения селекторов в
+  `features/tutorial.css`, stylesheet подключён отдельно. На touch/mobile
+  текст инструктажа и CTA увеличены до 16px, высота CTA — минимум 44px.
+  Добавлен ownership guard, `!important` baseline не изменился.
+- Files: `R34/static/css/ui.css`, `R34/static/css/features/tutorial.css`,
+  `R34/index.html`, `tests/run_tests.py`,
+  `docs/architecture/PROJECT_MAP.md`, `README.md`.
+- Validation: strict suite 84/84; browser at 320×640 loaded the feature module,
+  had no horizontal overflow or console errors, kept the footer CTA reachable
+  by scrolling, and measured 16px body text / 44px touch targets. Android
+  `copyAppFiles` succeeded; all affected stylesheets and `index.html` match the
+  packaged assets by SHA-256.
+- Evidence: `CSS ownership: tutorial feature`; live tutorial modal measurements.
+- Known limitations: desktop full-page visual comparison was not performed;
+  CH-014 remains active for the other mixed CSS domains.
+
+### FIX-062 — Выделить стили live preview настроек
+- Date: 2026-12-16
+- Area: frontend / architecture / responsive
+- Problem: мини-сайт предпросмотра оформления, полноэкранный режим и его
+  адаптивная мобильная панель занимали около 680 строк в общем `ui.css`.
+- Fix: preview rules перенесены в `features/settingsPreview.css`, включая
+  sticky/mobile toggle и fullscreen rules. Связанные selectors удалены из
+  `ui.css`; stylesheet загружается сразу после него, cache key обновлён.
+  Добавлен ownership guard; `!important` baseline не вырос.
+- Files: `R34/static/css/ui.css`,
+  `R34/static/css/features/settingsPreview.css`, `R34/index.html`,
+  `tests/run_tests.py`, `docs/architecture/PROJECT_MAP.md`, `README.md`.
+- Validation: strict suite 85/85; live Appearance settings panel loaded the
+  extracted CSS, collapsed/expanded preview worked at 320/390/768/844/1024/1440
+  px, with no horizontal overflow or browser console errors. Android
+  `copyAppFiles` and asset hash comparison succeeded.
+- Evidence: `CSS ownership: settings preview feature`; live preview measurements.
+- Known limitations: full-page pixel-diff was not captured; CH-014 remains
+  active for other mixed stylesheets.
+
+### FIX-063 — Выделить Puzzle HUD и управление
+- Date: 2026-12-16
+- Area: frontend / architecture / games
+- Problem: стили лотка, статуса, индикатора загрузки и прогресса пазла
+  находились в общем `ui.css`.
+- Fix: Puzzle HUD, loader styles и `pzSpin` / `puzzle-progress-shine` keyframes
+  перенесены в `features/puzzleHud.css`. Добавлен ownership guard, все
+  `.puzzle-*` / `.pz-*` rules исключены из `ui.css`; `!important` baseline
+  не изменился.
+- Files: `R34/static/css/ui.css`, `R34/static/css/features/puzzleHud.css`,
+  `R34/index.html`, `tests/run_tests.py`, `docs/architecture/PROJECT_MAP.md`.
+- Validation: strict suite 85/85; browser loaded the feature stylesheet and
+  confirmed `pzSpin`, loader size and tray overflow styles; no browser errors.
+- Evidence: `CSS ownership: Puzzle lobby features`; computed styles.
+- Known limitations: actual live Puzzle round and multiplayer session were not
+  started; CH-014 remains active for other mixed CSS files.
+
+### FIX-064 — Выделить стили Safe Screen
+- Date: 2026-12-16
+- Area: frontend / architecture / responsive
+- Problem: Safe Screen overlay, toast, settings, file list, mobile handling
+  and APK overrides were scattered through `ui.css`.
+- Fix: all Safe Screen-specific selectors and keyframes consolidated in
+  `features/safeScreen.css`; styles removed from `ui.css`. Seven
+  `!important` declarations moved with the feature and the shared baseline
+  decreased by the same amount.
+- Files: `R34/static/css/ui.css`, `R34/static/css/features/safeScreen.css`,
+  `R34/index.html`, `tests/run_tests.py`,
+  `docs/architecture/INLINE_BASELINE.json`,
+  `docs/architecture/PROJECT_MAP.md`, `README.md`.
+- Validation: strict suite 86/86; browser confirmed the feature stylesheet
+  loads, overlay is fixed and its close target is 44×44, with no console
+  errors. Android `copyAppFiles` succeeded and all changed CSS plus `index.html`
+  match packaged SHA-256 hashes.
+- Evidence: `CSS ownership: Safe Screen feature`; live computed styles.
+- Known limitations: full Safe Screen activation and APK launch were not
+  exercised; CH-014 remains active for other mixed CSS files.
+
+### FIX-065 — Выделить стили общих модальных компонентов
+- Date: 2026-12-16
+- Area: frontend / architecture / UI
+- Problem: стили общего окна подтверждения и инструкции для API-ключа были
+  встроены в общий settings stylesheet.
+- Fix: стили подтверждения и API-key instruction вынесены без изменения
+  селекторов в `components/confirmModal.css` и
+  `components/instructionModal.css`. Оба модуля подключены отдельно,
+  ownership guard проверяет их наличие, подключение и отсутствие их правил в
+  `ui.css`; cache key общего stylesheet повышен.
+- Files: `R34/static/css/ui.css`, `R34/static/css/components/confirmModal.css`,
+  `R34/static/css/components/instructionModal.css`, `R34/index.html`,
+  `tests/run_tests.py`, `docs/architecture/PROJECT_MAP.md`, `README.md`.
+- Validation: strict suite 87/87; live browser opened the API-key instruction
+  dialog and confirmed both component stylesheets load, modal styles apply,
+  and there is no horizontal overflow or browser console error. Android
+  `copyAppFiles` succeeded; source and packaged SHA-256 hashes match for 14/14
+  changed HTML/CSS assets.
+- Evidence: `CSS ownership: shared modal components`; live computed styles.
+- Known limitations: the confirmation flow was not triggered to avoid changing
+  user state; CH-014 remains active for other mixed CSS files.
+
+### FIX-066 — Выделить компонент метаданных медиа
+- Date: 2026-12-16
+- Area: frontend / architecture / gallery
+- Problem: метаданные, бейджи и like controls были распределены между
+  `gallery.css` и `fullscreen.css`, включая overrides для инспектора и
+  fullscreen-панели.
+- Fix: shared rules и контекстные overrides собраны в
+  `components/mediaMetadata.css`; оба исходных stylesheet очищены от этих
+  селекторов. Удалены также неиспользуемые keyframes `shake` и
+  `heart-pulse-glass` (ссылок на них в проекте нет). Ownership guard и
+  `!important` baseline обновлены.
+- Files: `R34/static/css/gallery.css`, `R34/static/css/fullscreen.css`,
+  `R34/static/css/components/mediaMetadata.css`, `R34/index.html`,
+  `tests/run_tests.py`, `docs/architecture/INLINE_BASELINE.json`,
+  `docs/architecture/PROJECT_MAP.md`, `README.md`.
+- Validation: strict suite 88/88; browser reload required the new component
+  stylesheet and style checks for gallery/fullscreen metadata; no horizontal
+  overflow or frontend console errors. Android `copyAppFiles` and 17/17
+  packaged asset SHA-256 comparisons succeeded.
+- Evidence: `CSS ownership: shared media metadata component`; live computed
+  styles.
+- Known limitations: a like action was not clicked to avoid changing user data;
+  CH-014 remains active for other mixed CSS files.
+
+### FIX-067 — Выделить панель информации fullscreen
+- Date: 2026-12-16
+- Area: frontend / architecture / media viewer / responsive
+- Problem: настройки переключателя, выдвижной панели тегов/источника, мобильные
+  переопределения и смещения fullscreen-контролов находились в `fullscreen.css`.
+- Fix: панель и связанные open-state правила собраны в
+  `components/fullscreenInfo.css`, включая desktop-позиционирование и mobile /
+  landscape layout. `fullscreen.css` оставлен для оболочки и контролов; его
+  размер уменьшен ниже порога 800 строк. Добавлен ownership guard, CSS
+  cache key обновлён, `!important` baseline перенесён без роста.
+- Files: `R34/static/css/fullscreen.css`,
+  `R34/static/css/components/fullscreenInfo.css`, `R34/index.html`,
+  `tests/run_tests.py`, `docs/architecture/INLINE_BASELINE.json`,
+  `docs/architecture/PROJECT_MAP.md`, `README.md`.
+- Validation: strict suite 89/89; browser verifies the component stylesheet,
+  touch-sized close control and mobile layout without horizontal overflow.
+  Android `copyAppFiles` and 18/18 packaged asset SHA-256 comparisons succeed.
+- Evidence: `CSS ownership: fullscreen info component`; mobile computed styles.
+- Known limitations: a live media viewer session was not opened; CH-014 remains
+  active for other mixed CSS files.
+
+### FIX-068 — Выделить базовые стили панели деталей карточки
+- Area: frontend / architecture / gallery / responsive
+- Problem: базовая панель подробностей карточки и её контент были частью
+  смешанного `gallery.css`.
+- Fix: базовые стили панели перенесены в `components/mediaDetails.css` с
+  сохранением порядка загрузки. Responsive overrides остаются в `adaptive.css`,
+  а shared hover/source-action rules — в `gallery.css`; их перенос потребует
+  разделить правила, общие с `.media-extra-info` и другими source contexts.
+  Добавлен ownership guard, обновлены cache key и `!important` baseline.
+- Files: `R34/static/css/gallery.css`,
+  `R34/static/css/components/mediaDetails.css`, `R34/index.html`,
+  `tests/run_tests.py`, `docs/architecture/INLINE_BASELINE.json`,
+  `docs/architecture/PROJECT_MAP.md`, `README.md`.
+- Validation: strict suite 90/90; mobile и desktop computed styles и browser
+  console проверены; Android `copyAppFiles` и packaged asset hashes проверены.
+- Known limitations: responsive и shared hover/source-action rules пока
+  распределены между `gallery.css` и `adaptive.css`; CH-014 остаётся активным.
+
+### FIX-069 — Выделить инспектор карточки в многоколоночной галерее
+- Area: frontend / architecture / gallery / responsive
+- Problem: боковой инспектор, его адаптивное поведение и стили содержимого
+  находились в общем файле галереи.
+- Fix: базовая оболочка инспектора и контентные overrides перенесены в
+  `features/galleryInspector.css`; responsive overrides остаются в
+  `adaptive.css`. Сохранён порядок относительно остальных CSS-модулей и
+  responsive stylesheet; добавлен ownership guard, обновлены cache key и
+  `!important` baseline.
+- Files: `R34/static/css/gallery.css`,
+  `R34/static/css/features/galleryInspector.css`, `R34/index.html`,
+  `tests/run_tests.py`, `docs/architecture/INLINE_BASELINE.json`,
+  `docs/architecture/PROJECT_MAP.md`, `README.md`.
+- Validation: strict suite 91/91; browser computed styles checked at mobile
+  and desktop widths with no JS errors or horizontal overflow; Android
+  `copyAppFiles` succeeded and 4/4 updated asset hashes match. `assembleDebug`
+  remains blocked because no working Python 3.12 interpreter is available;
+  `adb` is also unavailable for device installation.
+- Known limitations: responsive overrides остаются в общем `adaptive.css`;
+  CH-014 остаётся активным для других смешанных CSS-доменов.
+
+### FIX-070 — Сгруппировать контролы громкости карточки
+- Area: frontend / architecture / gallery / media controls
+- Problem: базовые стили плавающего регулятора громкости медиа-карточки
+  находились в `gallery.css`, хотя `controls.css` уже владел мобильными
+  переопределениями этого компонента.
+- Fix: базовые стили оболочки, ползунка и кнопки перемещены в начало
+  `controls.css`, перед существующими responsive/container overrides.
+  Пер-карточные state rules остаются в `gallery.css`; добавлен ownership guard,
+  обновлены cache keys и `!important` baseline без увеличения общего числа.
+- Files: `R34/static/css/gallery.css`, `R34/static/css/controls.css`,
+  `R34/index.html`, `tests/run_tests.py`,
+  `docs/architecture/INLINE_BASELINE.json`,
+  `docs/architecture/PROJECT_MAP.md`, `README.md`.
+- Validation: strict suite 92/92; browser computed styles checked on mobile
+  and desktop; Android `copyAppFiles` succeeded and 5/5 updated asset hashes
+  match.
+- Known limitations: APK build remains blocked by missing Python 3.12; `adb`
+  is unavailable for device installation.
+
+### FIX-071 — Выделить общий блок источника медиа
+- Area: frontend / architecture / gallery / media sources
+- Problem: стили ссылки на источник и её responsive actions находились в
+  `gallery.css`, несмотря на использование в карточках, drawer и inspector.
+- Fix: shared `.media-source-block`, header/link/domain/row controls и правила
+  ширины до 520px перенесены в `components/mediaSource.css`. Drawer и inspector
+  сохраняют только контекстные overrides; модуль подключён перед ними, добавлен
+  ownership guard и обновлён `!important` baseline без роста.
+- Files: `R34/static/css/gallery.css`,
+  `R34/static/css/components/mediaSource.css`, `R34/index.html`,
+  `tests/run_tests.py`, `docs/architecture/INLINE_BASELINE.json`,
+  `docs/architecture/PROJECT_MAP.md`, `README.md`.
+- Validation: strict suite 93/93; mobile and desktop browser checks; Android
+  `copyAppFiles` and 6/6 updated asset SHA-256 comparisons succeed. APK install
+  remains blocked by unavailable Python 3.12 and `adb`.
+
+### FIX-072 — Выделить стили карточки галереи
+- Area: frontend / architecture / gallery
+- Problem: оболочка карточки, virtualized-card states, multi-column layout,
+  truncation and the GIF badge were part of the mixed gallery stylesheet.
+- Fix: the card shell and its gallery-column states moved to
+  `features/galleryCard.css`, loaded after `gallery.css` and before source /
+  inspector modules. Ownership guard added; `!important` baseline moved without
+  increasing the total.
+- Files: `R34/static/css/gallery.css`,
+  `R34/static/css/features/galleryCard.css`, `R34/index.html`,
+  `tests/run_tests.py`, `docs/architecture/INLINE_BASELINE.json`,
+  `docs/architecture/PROJECT_MAP.md`, `README.md`.
+- Validation: strict suite 94/94; browser mobile and desktop computed styles
+  and overflow checked with no JS errors; Android `copyAppFiles` succeeded and
+  7/7 updated asset SHA-256 comparisons match.
+- Known limitations: remaining gallery content/card controls and responsive
+  overrides are still distributed across shared stylesheets; APK installation
+  is unavailable in this environment.
+
+### FIX-073 — Выделить общий компонент уведомлений
+- Area: frontend / architecture / UI
+- Problem: toast UI использовался настройками, Puzzle, Guess и fullscreen, но
+  его позиционирование и состояния находились в смешанном `ui.css`.
+- Fix: базовые состояния, варианты и мобильное размещение перенесены в
+  `components/toast.css`; low-power override остаётся в `adaptive.css` как
+  сквозное поведение. Добавлен ownership guard, CSS cache key и baseline
+  обновлены без роста `!important`.
+- Files: `R34/static/css/ui.css`,
+  `R34/static/css/components/toast.css`, `R34/index.html`,
+  `tests/run_tests.py`, `docs/architecture/INLINE_BASELINE.json`,
+  `docs/architecture/PROJECT_MAP.md`, `README.md`.
+- Validation: strict suite 95/95; browser checks of desktop/mobile toast layout;
+  Android `copyAppFiles` and 3/3 updated asset SHA-256 comparisons succeed.
+
+### FIX-074 — Выделить поиск по настройкам в feature-модуль
+- Date: 2026-12-16
+- Area: frontend / architecture / UI
+- Problem: оформление заголовка и поиска настроек находилось в смешанном
+  `ui.css`.
+- Fix: стили шапки, поля и состояний поиска перенесены в
+  `features/settingsSearch.css`; сохранён порядок каскада, добавлены ownership
+  guard и отдельный cache key, `!important` baseline скорректирован без роста.
+- Files: `R34/static/css/ui.css`,
+  `R34/static/css/features/settingsSearch.css`, `R34/index.html`,
+  `tests/run_tests.py`, `docs/architecture/INLINE_BASELINE.json`,
+  `docs/architecture/PROJECT_MAP.md`, `README.md`,
+  `docs/architecture/CHANGE_REGISTER.md`.
+- Validation: `python tests/run_tests.py --strict` — 96/96; browser проверка
+  desktop и 390px mobile, включая поиск без результатов и очистку; ошибок JS
+  и горизонтального overflow нет. Android `:app:copyAppFiles` успешен;
+  4/4 SHA-256 сравнения ресурсов совпадают.
+- Evidence: CSS ownership test в `tests/run_tests.py`; live browser check на
+  `127.0.0.1:3001`; source/Android assets SHA-256 verification.
+- Known limitations: APK не устанавливался; CH-014 остаётся активным для
+  остальных смешанных CSS-доменов.
+
+### FIX-075 — Выделить оболочку вкладок настроек
+- Date: 2026-12-17
+- Area: frontend / architecture / UI
+- Problem: header actions, reset control, tabs и settings shell находились в
+  смешанном `ui.css`.
+- Fix: стили оболочки и навигации настроек перенесены в
+  `features/settingsShell.css`, подключён рядом с settings search и covered by
+  ownership guard.
+- Files: `R34/static/css/ui.css`,
+  `R34/static/css/features/settingsShell.css`, `R34/index.html`,
+  `tests/run_tests.py`, `docs/architecture/INLINE_BASELINE.json`,
+  `docs/architecture/PROJECT_MAP.md`, `README.md`,
+  `docs/architecture/CHANGE_REGISTER.md`.
+- Validation: `python tests/run_tests.py --strict` — 97/97; browser check desktop
+  and 390px mobile: shell/tabs render in their breakpoints, no JS errors or
+  horizontal overflow. Android `:app:copyAppFiles` successful.
+- Evidence: settings shell ownership test in `tests/run_tests.py`; live browser
+  check on `127.0.0.1:3001`.
+- Known limitations: APK installation not performed; remaining mixed CSS
+  domains are tracked by CH-014.
+
+### FIX-076 — Выделить общие строки и controls настроек
+- Date: 2026-12-17
+- Area: frontend / architecture / UI
+- Problem: заголовки секций, строки настроек, статусные подписи, подсказки,
+  range controls и мини-инпуты оставались в смешанном `ui.css`.
+- Fix: общие settings rows/control стили перенесены в
+  `features/settingsRows.css`, responsive override мини-инпута сохранён в том же
+  модуле, добавлен ownership guard.
+- Files: `R34/static/css/ui.css`,
+  `R34/static/css/features/settingsRows.css`, `R34/index.html`,
+  `tests/run_tests.py`, `docs/architecture/INLINE_BASELINE.json`,
+  `docs/architecture/PROJECT_MAP.md`, `README.md`,
+  `docs/architecture/CHANGE_REGISTER.md`.
+- Validation: `python tests/run_tests.py --strict` — 98/98; browser check desktop
+  and 390px mobile: settings rows/headings visible, mini-input mobile dimensions
+  applied, no JS errors or horizontal overflow. Android `:app:copyAppFiles`
+  successful.
+- Evidence: settings rows ownership test in `tests/run_tests.py`; live browser
+  check on `127.0.0.1:3001`.
+- Known limitations: related settings option variants and expert editor styles
+  remain tracked for subsequent CH-014 extraction steps.
+
+### FIX-077 — Выделить фильтр длительности настроек
+- Date: 2026-12-17
+- Area: frontend / architecture / UI
+- Problem: контейнер фильтра длительности, подписи и preset-кнопки были в
+  смешанном `ui.css`.
+- Fix: стили фильтра перенесены в `features/settingsDuration.css`, сохранены
+  desktop/mobile размеры и active-состояние, добавлен ownership guard.
+- Files: `R34/static/css/ui.css`,
+  `R34/static/css/features/settingsDuration.css`, `R34/index.html`,
+  `tests/run_tests.py`, `docs/architecture/INLINE_BASELINE.json`,
+  `docs/architecture/PROJECT_MAP.md`, `README.md`,
+  `docs/architecture/CHANGE_REGISTER.md`.
+- Validation: `python tests/run_tests.py --strict` — 99/99; Android
+  `:app:copyAppFiles` successful; browser check desktop and 390px mobile:
+  preset visible, mobile minimum height 44px, no JS errors or horizontal
+  overflow; 3/3 source/Android SHA-256 comparisons match.
+- Evidence: duration ownership test in `tests/run_tests.py`; live browser check
+  on `127.0.0.1:3001`.
+- Known limitations: CH-014 remains active for remaining mixed settings and
+  shared CSS domains.
+
+### FIX-078 — Выделить advanced settings/perf-блоки
+- Date: 2026-12-17
+- Area: frontend / architecture / UI
+- Problem: advanced options, color presets, perf-блоки и Turso/разметочные
+  варианты settings были смешаны в `ui.css`.
+- Fix: соответствующие стили перенесены в `features/settingsAdvanced.css`,
+  добавлен ownership guard и cache key.
+- Files: `R34/static/css/ui.css`,
+  `R34/static/css/features/settingsAdvanced.css`, `R34/index.html`,
+  `tests/run_tests.py`, `docs/architecture/INLINE_BASELINE.json`,
+  `docs/architecture/PROJECT_MAP.md`, `README.md`,
+  `docs/architecture/CHANGE_REGISTER.md`.
+- Validation: `python tests/run_tests.py --strict` — 101/101; Android
+  `:app:copyAppFiles` successful; browser desktop/mobile appearance tab checked,
+  theme dots/picker rendered, no JS errors or horizontal overflow.
+- Evidence: advanced settings ownership test; live browser check on
+  `127.0.0.1:3001`.
+- Known limitations: expert editor, remaining shared settings variants and
+  full-page visual diff remain in CH-014 scope.

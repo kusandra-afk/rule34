@@ -122,21 +122,6 @@ sh run_termux.sh
    **Add python.exe to PATH** during setup.
 2. Run `run_windows.bat` — it checks Python, installs dependencies and starts the server.
 
-### Windows as a desktop app
-
-`run_desktop.bat` starts the same server but opens the gallery in its own window: no browser tab
-and no black console. On first run it installs the `pywebview` package. It needs the Edge WebView2
-runtime, which Windows 10 and 11 already have.
-
-Build a single `R34 Gallery.exe`:
-
-```bash
-python desktop/build_exe.py
-```
-
-The file appears in `dist/`. The exe keeps its data in `%LOCALAPPDATA%\R34 Gallery\app`, so
-updating the app does not erase your login and favorites.
-
 ### Linux / macOS
 
 ```bash
@@ -262,7 +247,10 @@ expert style editor for detailed tweaks.
 - `index.html` — SPA shell (gallery, search, settings, games).
 - `login.html` — API key login.
 - `.secrets/` — keys and local data (do not publish).
-- `static/css/` — `base.css`, `search.css`, `gallery.css`, `fullscreen.css`, `controls.css`, `adaptive.css`, `ui.css`, `downloadButton.css`, `lobby.css`, `guess.css`, `devpanel.css`.
+- `static/css/` — shared `base.css`, `search.css`, `gallery.css`, `fullscreen.css`, `controls.css`, `adaptive.css`, `ui.css`, `pagination.css`, `downloadButton.css`, `lobby.css`, `guess.css`, `devpanel.css`.
+  - `components/` — shared confirm/fullscreen/media/toast modules.
+  - `features/` — settings shell/search/rows/duration/optimization/advanced/expert/PC modules, search effects/suggestions/modal, favorites toolbar, lobby menu/controls, gallery/puzzle/safe-screen modules.
+  - `responsive/` — responsive puzzle styles.
 - `static/js/`
   - root: `main.js`, `api.js`, `icons.js`, `utils.js`, `storage.js`, `scrollState.js`, `backgroundPause.js`, `clipboard.js`, `mediaDownload.js`, `multiplayer.js`, `tursoSync.js`, `login.js`.
   - `config/constants.js`; `effects/ripple.js`; `vendor/peerjs.min.js`.

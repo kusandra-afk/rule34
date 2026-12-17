@@ -1,0 +1,209 @@
+/* ═══ КАСТОМНЫЕ ЭЛЕМЕНТЫ УПРАВЛЕНИЯ (SELECT, TOGGLE, CHECKBOX) ═══ */
+
+/* 1. Кастомные выпадающие списки (Custom Floating Dropdown UI) */
+.game-custom-dropdown {
+  position: relative;
+  width: 100%;
+  user-select: none;
+  font-family: inherit;
+  box-sizing: border-box;
+}
+
+.game-custom-dropdown-trigger {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 14px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: var(--game-radius-sm);
+  color: #fff;
+  font-size: 0.92rem;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color var(--dur) var(--ease), border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease), transform var(--dur-fast) var(--ease);
+  box-sizing: border-box;
+  text-align: left;
+}
+
+body.can-hover .game-custom-dropdown-trigger:hover,
+.game-custom-dropdown-trigger:active {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(var(--accent-rgb), 0.5);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
+}
+
+.game-custom-dropdown.open .game-custom-dropdown-trigger {
+  border-color: var(--game-accent-color);
+  box-shadow: 0 0 16px var(--accent-glow);
+  background: rgba(30, 30, 48, 0.95);
+}
+
+.game-custom-dropdown-arrow {
+  display: flex;
+  align-items: center;
+  color: var(--game-accent-color);
+  transition: transform var(--dur) var(--ease);
+}
+
+.game-custom-dropdown.open .game-custom-dropdown-arrow {
+  transform: rotate(180deg);
+}
+
+.game-custom-dropdown-panel {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  width: 100%;
+  background: rgba(16, 18, 28, 0.98);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: var(--game-radius-md);
+  padding: 6px;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.72), 0 0 20px var(--accent-glow);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  z-index: 70000;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: min(260px, 46dvh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(-8px) scale(0.98);
+  transition: opacity var(--transition-speed, 0.2s) var(--ease), transform var(--transition-speed, 0.2s) var(--ease), visibility var(--transition-speed, 0.2s) var(--ease);
+  box-sizing: border-box;
+}
+
+.game-custom-dropdown.open .game-custom-dropdown-panel,
+.game-custom-dropdown-panel.open {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translateY(0) scale(1);
+}
+
+.game-custom-dropdown-item {
+  min-height: 44px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  color: rgba(255, 255, 255, 0.85);
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  box-sizing: border-box;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease);
+}
+
+body.can-hover .game-custom-dropdown-item:hover {
+  background: rgba(var(--accent-rgb), 0.15);
+  color: #fff;
+  transform: translateX(2px);
+}
+
+.game-custom-dropdown-item:active {
+  background: rgba(var(--accent-rgb), 0.22);
+  color: #fff;
+}
+
+.game-custom-dropdown-item.selected {
+  background: linear-gradient(135deg, rgba(var(--accent-rgb), 0.25), rgba(var(--accent-rgb), 0.12));
+  color: var(--accent, #c4b5fd);
+  font-weight: 700;
+  border: 1px solid rgba(var(--accent-rgb, 167, 139, 250), 0.3);
+}
+
+.game-custom-dropdown-item-check {
+  display: flex;
+  align-items: center;
+  color: var(--accent, #a78bfa);
+}
+
+/* Обычные выпадающие списки от браузера (<select>) */
+select.game-select,
+.game-select {
+  width: 100%;
+  padding: 10px 14px;
+  background: rgba(20, 20, 30, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: var(--game-radius-sm);
+  color: #fff;
+  font-size: 0.9rem;
+  outline: none;
+  cursor: pointer;
+  transition: border-color var(--transition-speed, 0.2s) var(--ease), box-shadow var(--transition-speed, 0.2s) var(--ease);
+  box-sizing: border-box;
+}
+
+select.game-select:focus,
+.game-select:focus {
+  border-color: var(--accent, #a78bfa);
+  box-shadow: 0 0 12px var(--accent-glow, rgba(167, 139, 250, 0.3));
+}
+
+select.game-select option,
+.game-select option {
+  background: #181825;
+  color: #ffffff;
+  padding: 8px;
+}
+
+/* 2. Переключатель (Toggle Switch) */
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+/* 3. Чекбоксы (Custom Checkbox) */
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+.game-sync-logs {
+  width: 100%;
+  background: rgba(0, 0, 0, 0.25);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  border-radius: var(--game-radius-sm);
+  padding: 8px 12px;
+  font-family: monospace;
+  font-size: 0.7rem;
+  color: #888;
+  height: 60px;
+  overflow-y: auto;
+  box-sizing: border-box;
+}
+

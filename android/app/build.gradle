@@ -51,6 +51,7 @@ android {
         // Dev-сборка подписывается тем же ключом, что и release: её можно
         // ставить поверх релиза без удаления приложения.
         debug {
+            versionNameSuffix '-12-dev'
             if (hasReleaseKey) {
                 signingConfig signingConfigs.release
             }

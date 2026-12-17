@@ -11,7 +11,7 @@ export function openGameChoiceModal(onStartPuzzle) {
 
 export function startPuzzleGame(...args) {
     if (!puzzleLauncherPromise) {
-        puzzleLauncherPromise = import('../components/puzzleLauncher.js?v=2.5.22');
+        puzzleLauncherPromise = import('../components/puzzleLauncher.js?v=2.5.23');
     }
     return puzzleLauncherPromise.then(({ startPuzzleGame: start }) => start(...args));
 }

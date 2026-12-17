@@ -1,0 +1,92 @@
+/* Итоги онлайн-пазла (onlineUI.js) */
+.pz-select option { background: #111; }
+.pz-id-pill--empty { display: none; }
+
+.pz-over-icon { font-size: 2.5rem; }
+.pz-over-title { font-size: 1.4rem; font-weight: 900; }
+.pz-over-title--coop { color: #38bdf8; }
+.pz-over-title--winner { color: #fbbf24; }
+.pz-over-title--stopped { color: #ef4444; }
+.pz-over-subtitle { font-size: 0.9rem; color: #aaa; }
+.pz-over-name { color: #fff; }
+.pz-over-name--stopped { color: #ef4444; }
+.pz-over-moves { font-size: 0.8rem; color: #94a3b8; margin-top: -4px; }
+.pz-over-contrib-title {
+  width: 100%;
+  text-align: left;
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: #94a3b8;
+  margin-bottom: -4px;
+  font-weight: bold;
+  padding-left: 4px;
+}
+.pz-over-list { width: 100%; display: flex; flex-direction: column; gap: 6px; }
+.pz-over-list--scroll { max-height: 160px; overflow-y: auto; padding-right: 2px; }
+.pz-over-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: rgba(255, 255, 255, 0.06);
+  padding: 8px 12px;
+  border-radius: 8px;
+}
+.pz-over-row--winner { border: 1px solid #fbbf24; }
+.pz-over-row--surrendered { border: 1px solid rgba(239, 68, 68, 0.3); }
+.pz-over-player { display: flex; align-items: center; gap: 8px; font-weight: bold; font-size: 0.85rem; }
+.pz-over-player--surrendered { opacity: 0.6; }
+.pz-over-progress { font-weight: bold; font-size: 0.85rem; color: #38bdf8; }
+.pz-over-progress--right { text-align: right; }
+.pz-over-progress--surrendered { color: #ef4444; }
+.pz-over-count { color: #fff; }
+.pz-over-subcount { font-size: 0.75rem; color: #94a3b8; font-weight: normal; margin-left: 4px; }
+.pz-over-actions { width: 100%; display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
+.pz-over-btn {
+  width: 100%;
+  padding: 12px;
+  border: none;
+  border-radius: 10px;
+  color: #fff;
+  font-weight: bold;
+  font-size: 0.95rem;
+  cursor: pointer;
+  transition: opacity 0.2s;
+}
+.pz-over-btn--amber { background: linear-gradient(135deg, #f59e0b, #d97706); }
+.pz-over-btn--sky { background: linear-gradient(135deg, #38bdf8, #0284c7); }
+.pz-over-btn--blue { background: linear-gradient(135deg, #3b82f6, #2563eb); }
+.pz-over-btn--green { background: linear-gradient(135deg, #10b981, #059669); }
+.pz-over-btn--red { background: linear-gradient(135deg, #ef4444, #dc2626); }
+.pz-over-waiting {
+  font-size: 0.85rem;
+  color: #94a3b8;
+  text-align: center;
+  padding: 4px 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.pz-over-spinner {
+  width: 12px;
+  height: 12px;
+  border-width: 1.5px;
+  border-top-color: var(--accent, #8b5cf6);
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: pzSpin 1s linear infinite;
+}
+
+.puzzle-badge.puzzle-completed-btn {
+  background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+  border-color: rgba(16, 185, 129, 0.5);
+  box-shadow: 0 4px 12px rgba(16, 185, 129, 0.4);
+  cursor: pointer;
+}
+
+.puzzle-badge.puzzle-completed-btn.pz-disabled {
+  background: linear-gradient(135deg, rgba(100, 100, 100, 0.5) 0%, rgba(80, 80, 80, 0.5) 100%);
+  border-color: rgba(150, 150, 150, 0.3);
+  box-shadow: none;
+}

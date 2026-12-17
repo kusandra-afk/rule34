@@ -9,14 +9,16 @@
 ![Python](https://img.shields.io/badge/Python-3.8%2B-3776AB?style=flat-square&logo=python&logoColor=white)
 ![Deps](https://img.shields.io/badge/dependencies-stdlib%20only-2ea44f?style=flat-square)
 ![Node](https://img.shields.io/badge/node-optional-339933?style=flat-square&logo=node.js&logoColor=white)
-![Checks](https://img.shields.io/badge/checks-75-8b5cf6?style=flat-square)
-![Time](https://img.shields.io/badge/run-~6%20s-f59e0b?style=flat-square)
+![Checks](https://img.shields.io/badge/checks-109-8b5cf6?style=flat-square)
+![Time](https://img.shields.io/badge/run-~11%20s-f59e0b?style=flat-square)
 
 </div>
 
-Один файл `tests/run_tests.py`, никаких фреймворков и браузера: только
-стандартная библиотека Python. Тест сам обходит проект, сам находит страницы,
-модули, стили и словари — и на каждый провал показывает файл, строку и причину.
+Один файл `tests/run_tests.py`, никаких фреймворков: только стандартная
+библиотека Python. Сам набор не запускает Playwright/реальный браузер и не
+заменяет browser-аудит; живой сервер проверяется через встроенный Flask test
+client. Тест сам обходит проект, находит страницы, модули, стили и словари —
+и на каждый провал показывает файл, строку и причину.
 
 Этот README тоже написан ИИ: DeepSeek, Beam 1.0, Claude, GitHub Copilot, ChatGPT, Gemini, Grok и Qwen.
 
@@ -25,7 +27,7 @@
 ## ⚡ Быстрый старт
 
 ```bash
-python tests/run_tests.py             # всё (~6 с), язык — как в настройках приложения
+python tests/run_tests.py             # всё (~11 с), язык — как в настройках приложения
 python tests/run_tests.py --fast      # без HTTP-прогона и node --check
 python tests/run_tests.py --only js,live
 python tests/run_tests.py --list      # список групп

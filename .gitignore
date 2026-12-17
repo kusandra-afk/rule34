@@ -33,3 +33,9 @@ dist/
 Thumbs.db
 .vscode/
 .idea/
+
+# Local/assistant-only workspace data
+.audit/
+.cloud-attachments/
+.freebuff/
+docs/architecture/

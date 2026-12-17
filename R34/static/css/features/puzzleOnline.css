@@ -1,0 +1,590 @@
+/* ============================================================
+   ГОТОВНОСТЬ В ЛОББИ ПАЗЛОВ
+   ============================================================ */
+.pz-ready-btn.is-ready {
+  background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+  border-color: transparent;
+  color: #fff;
+  box-shadow: 0 8px 24px rgba(16, 185, 129, 0.35);
+}
+
+.pz-start:disabled {
+  opacity: 0.58;
+  cursor: not-allowed;
+  box-shadow: none;
+  filter: saturate(0.55);
+}
+
+.pz-chip--ready {
+  color: #34d399;
+  background: rgba(52, 211, 153, 0.12);
+  border-color: rgba(52, 211, 153, 0.4);
+}
+
+/* ============================================================
+   ВОЗВРАТ В КОМНАТУ ПОСЛЕ ПЕРЕЗАГРУЗКИ
+   ============================================================ */
+.pz-rejoin {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid rgba(56, 189, 248, 0.38);
+  background: linear-gradient(135deg, rgba(56, 189, 248, 0.14), rgba(139, 92, 246, 0.12));
+}
+
+.pz-rejoin-text {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+  flex: 1 1 220px;
+  color: var(--text-primary, #fff);
+}
+
+.pz-rejoin-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(56, 189, 248, 0.16);
+  color: #7dd3fc;
+}
+
+.pz-rejoin-text b {
+  display: block;
+  font-size: 0.9rem;
+}
+
+.pz-rejoin-text small {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.78rem;
+  color: rgba(226, 232, 240, 0.72);
+  line-height: 1.35;
+}
+
+.pz-rejoin-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.pz-rejoin-btn {
+  min-height: 44px;
+  padding: 10px 16px !important;
+  font-size: 0.86rem !important;
+  border-radius: 12px !important;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.pz-rejoin-dismiss {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.04);
+  color: rgba(255, 255, 255, 0.7);
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease);
+}
+
+body.can-hover .pz-rejoin-dismiss:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(255, 255, 255, 0.35);
+}
+
+.pz-rejoin-dismiss:active {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.16);
+  transform: scale(0.94);
+}
+
+/* ============================================================
+   БЫСТРЫЕ ЭМОЦИИ И КАЧЕСТВО СОЕДИНЕНИЯ
+   ============================================================ */
+.pz-emotes {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  flex-wrap: wrap;
+}
+
+.pz-emotes--game {
+  margin-top: 0;
+}
+
+.pz-emote-btn {
+  width: 40px;
+  height: 38px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.1rem;
+  line-height: 1;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  background: rgba(255, 255, 255, 0.05);
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 0.12s ease, background-color 0.12s ease, border-color 0.12s ease;
+}
+
+body.can-hover .pz-emote-btn:hover {
+  background: rgba(255, 255, 255, 0.14);
+  border-color: rgba(255, 255, 255, 0.28);
+  transform: translateY(-1px);
+}
+
+.pz-emote-btn:active {
+  transform: scale(0.92);
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.pz-conn-badge {
+  margin-left: auto;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  padding: 4px 10px;
+  border-radius: 999px;
+  color: #34d399;
+  background: rgba(52, 211, 153, 0.12);
+  border: 1px solid rgba(52, 211, 153, 0.35);
+}
+
+.pz-conn-badge:empty {
+  display: none;
+}
+
+.pz-conn-badge.is-relay {
+  color: #fbbf24;
+  background: rgba(251, 191, 36, 0.12);
+  border-color: rgba(251, 191, 36, 0.35);
+}
+
+.pz-emote-float {
+    position: fixed;
+    bottom: 18vh;
+    font-size: 2.4rem;
+    z-index: 65000;
+    pointer-events: none;
+    animation: pzEmoteFloat 2.4s ease-out forwards;
+    filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.45));
+}
+
+@keyframes pzEmoteFloat {
+    0% { opacity: 0; transform: translateY(14px) scale(0.7); }
+    15% { opacity: 1; transform: translateY(0) scale(1.1); }
+    30% { transform: translateY(-6px) scale(1); }
+    100% { opacity: 0; transform: translateY(-90px) scale(0.9); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .pz-emote-float {
+        animation-duration: 0.01ms;
+        opacity: 1;
+    }
+}
+
+/* ============================================================
+   ИНФО-ПАНЕЛЬ ОНЛАЙН-ПАЗЛА (гонка / совместный сбор)
+   Панель стоит под шапкой пазла и отвечает за режим, код комнаты,
+   общий прогресс и вклад каждого участника. Раньше это была одна
+   инлайновая строка: на телефоне заголовок и полоски переносились
+   вперемешку, проценты липли к нику, а у совместного режима вообще не
+   было ни бара, ни разбивки по игрокам.
+   ============================================================ */
+.pz-hud {
+    --pz-hud-accent: #a78bfa;
+    --pz-hud-accent-rgb: 167, 139, 250;
+    position: relative;
+    display: flex;
+    /* Карточка пазла — flex-колонка на всю высоту окна: без этого панель
+       сжималась до 22 px и её содержимое обрезалось. */
+    flex: 0 0 auto;
+    /* Шапка игры имеет order: 1, бейджи — 2. Без своего order панель
+       оказывалась нулевой и выталкивала строку с заголовком и крестиком вниз. */
+    order: 2;
+    flex-direction: column;
+    gap: 10px;
+    width: 100%;
+    max-width: 980px;
+    margin: 0 auto;
+    padding: 12px 14px;
+    border-radius: 16px;
+    box-sizing: border-box;
+    background: linear-gradient(135deg, rgba(22, 22, 38, 0.92), rgba(14, 14, 26, 0.92));
+    border: 1px solid rgba(var(--pz-hud-accent-rgb), 0.22);
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.32);
+    overflow: hidden;
+}
+
+.pz-hud::before {
+    content: '';
+    position: absolute;
+    inset: 0 0 auto 0;
+    height: 2px;
+    background: linear-gradient(90deg, transparent, var(--pz-hud-accent), transparent);
+    opacity: 0.75;
+}
+
+.pz-hud--race { --pz-hud-accent: #fbbf24; --pz-hud-accent-rgb: 251, 191, 36; }
+.pz-hud--coop { --pz-hud-accent: #38bdf8; --pz-hud-accent-rgb: 56, 189, 248; }
+
+.pz-hud-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.pz-hud-mode {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    font-size: 0.82rem;
+    font-weight: 800;
+    color: #fff;
+}
+
+.pz-hud-mode-icon {
+    flex: 0 0 auto;
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    border-radius: 9px;
+    font-size: 0.82rem;
+    background: rgba(var(--pz-hud-accent-rgb), 0.14);
+    border: 1px solid rgba(var(--pz-hud-accent-rgb), 0.32);
+}
+
+.pz-hud-mode-title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.pz-hud-tags { display: flex; align-items: center; gap: 6px; }
+
+.pz-hud-code {
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 0.68rem;
+    font-weight: 800;
+    letter-spacing: 0.16em;
+    padding: 3px 8px;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    color: var(--pz-hud-accent);
+}
+
+.pz-hud-count {
+    font-size: 0.68rem;
+    font-weight: 800;
+    color: rgba(255, 255, 255, 0.5);
+    font-variant-numeric: tabular-nums;
+}
+
+.pz-hud-progress { display: flex; flex-direction: column; gap: 6px; }
+
+.pz-hud-progress-head {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    min-width: 0;
+}
+
+.pz-hud-progress-label {
+    font-size: 0.64rem;
+    font-weight: 800;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+    color: rgba(255, 255, 255, 0.55);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.pz-hud-progress-count {
+    font-size: 0.74rem;
+    font-weight: 800;
+    color: rgba(255, 255, 255, 0.85);
+    font-variant-numeric: tabular-nums;
+}
+
+.pz-hud-progress-pct {
+    margin-left: auto;
+    font-size: 0.95rem;
+    font-weight: 900;
+    color: var(--pz-hud-accent);
+    font-variant-numeric: tabular-nums;
+}
+
+.pz-hud-bar {
+    width: 100%;
+    height: 8px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.08);
+    overflow: hidden;
+}
+
+.pz-hud-bar--thin { height: 5px; }
+
+.pz-hud-bar-fill {
+    width: 0;
+    height: 100%;
+    border-radius: inherit;
+    background: linear-gradient(90deg, var(--pz-hud-accent), #ec4899);
+    transition: width 0.35s ease;
+}
+
+.pz-hud-players {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 8px;
+}
+
+.pz-hud-player {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    min-width: 0;
+    padding: 7px 9px;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.pz-hud-player.is-me {
+    background: rgba(var(--pz-hud-accent-rgb), 0.09);
+    border-color: rgba(var(--pz-hud-accent-rgb), 0.4);
+}
+
+.pz-hud-rank {
+    flex: 0 0 auto;
+    display: grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    font-size: 0.7rem;
+    font-weight: 900;
+    line-height: 1;
+    color: rgba(255, 255, 255, 0.72);
+    background: rgba(255, 255, 255, 0.07);
+    font-variant-numeric: tabular-nums;
+}
+
+.pz-hud-player.is-leader .pz-hud-rank {
+    color: #1a1206;
+    background: linear-gradient(135deg, #fcd34d, #f59e0b);
+    box-shadow: 0 0 10px rgba(251, 191, 36, 0.35);
+}
+
+.pz-hud-player-main {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
+.pz-hud-player-line {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    min-width: 0;
+}
+
+.pz-hud-player-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 0.74rem;
+    font-weight: 700;
+    color: #fff;
+}
+
+.pz-hud-player-pct {
+    flex: 0 0 auto;
+    font-size: 0.72rem;
+    font-weight: 900;
+    color: var(--pz-hud-accent);
+    font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 480px) {
+    .pz-hud { padding: 10px 11px; border-radius: 14px; gap: 8px; }
+    .pz-hud-mode { font-size: 0.76rem; }
+    .pz-hud-mode-icon { width: 22px; height: 22px; font-size: 0.72rem; }
+    .pz-hud-players { grid-template-columns: repeat(auto-fit, minmax(132px, 1fr)); gap: 6px; }
+    .pz-hud-player { padding: 6px 7px; gap: 6px; }
+    .pz-hud-player-name { font-size: 0.68rem; }
+    .pz-hud-rank { width: 20px; height: 20px; font-size: 0.64rem; }
+}
+
+/* ============================================================
+   ПРОДОЛЖЕНИЕ НЕЗАКОНЧЕННОГО ПАЗЛА И АДАПТИВНАЯ РЕАКТИВНОСТЬ
+   ============================================================ */
+.pz-resume {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  margin: 0;
+  padding: 13px 16px;
+  min-height: 58px;
+  border-radius: 16px;
+  border: 1px solid rgba(251, 191, 36, 0.42);
+  background: linear-gradient(135deg, rgba(251, 191, 36, 0.15), rgba(245, 158, 11, 0.06));
+  color: var(--text-primary, #fff);
+  cursor: pointer;
+  text-align: left;
+  box-sizing: border-box;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
+}
+
+body.can-hover .pz-resume:hover {
+  transform: translateY(-1px);
+  border-color: rgba(251, 191, 36, 0.75);
+  background: linear-gradient(135deg, rgba(251, 191, 36, 0.22), rgba(245, 158, 11, 0.09));
+}
+
+.pz-resume:active {
+  border-color: rgba(251, 191, 36, 0.8);
+  background: linear-gradient(135deg, rgba(251, 191, 36, 0.22), rgba(245, 158, 11, 0.09));
+}
+
+.pz-resume:active .pz-resume-cta svg {
+  transform: translateX(3px);
+}
+
+.pz-resume-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  background: rgba(251, 191, 36, 0.18);
+  border: 1px solid rgba(251, 191, 36, 0.32);
+  color: #fbbf24;
+  flex-shrink: 0;
+}
+
+.pz-resume-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.pz-resume-text b {
+  font-size: 0.92rem;
+  line-height: 1.2;
+}
+
+.pz-resume-text small {
+  font-size: 0.78rem;
+  color: rgba(226, 232, 240, 0.72);
+  line-height: 1.25;
+}
+
+.pz-resume-progress {
+  display: block;
+  width: 100%;
+  height: 4px;
+  margin-top: 2px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+
+.pz-resume-progress-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #fbbf24, #f59e0b);
+}
+
+.pz-resume-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: #fbbf24;
+  flex-shrink: 0;
+}
+
+/* ── Экран синхронизации / создания комнаты ── */
+.pz-sync-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 16px;
+  padding: 26px 22px;
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+}
+
+.pz-sync-spinner {
+  width: 48px;
+  height: 48px;
+  border: 4px solid rgba(255, 255, 255, 0.1);
+  border-top: 4px solid var(--accent, #ff3b6b);
+  border-radius: 50%;
+  animation: pzSpin 0.9s linear infinite;
+}
+
+.pz-sync-title {
+  margin: 0;
+  font-size: 1.3rem;
+  font-weight: 800;
+  color: #fff;
+}
+
+.pz-sync-desc {
+  margin: 0;
+  font-size: 0.9rem;
+  line-height: 1.45;
+  color: rgba(255, 255, 255, 0.68);
+}
+
+.pz-sync-card .pz-logs {
+  width: 100%;
+}
+
+.pz-sync-cancel {
+  width: 100%;
+  min-height: 46px;
+  border-radius: 14px;
+}
+

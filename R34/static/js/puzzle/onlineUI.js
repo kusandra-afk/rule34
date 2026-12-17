@@ -7,6 +7,7 @@ import { loadRoomSession, clearRoomSession } from './session.js';
 import { showToast } from '../utils/toast.js';
 import { copyText } from '../clipboard.js';
 import { startPuzzleGame } from '../features/gameLaunchers.js';
+import { escapeHtml } from '../utils.js';
 
 // ntfy.sh молча превращает сообщение в файл-вложение, если тело превышает
 // ~4096 байт, а клиент такое вложение не читает (JSON.parse падает на тексте
@@ -724,7 +725,7 @@ export class OnlineUI {
             <div class="pz-player${p.id === onlineMgr.playerId ? ' pz-player--me' : ''}">
                 <div class="pz-player-name">
                     ${p.isHost ? icon('crown', { size: 16, className: 'game-host-crown' }) : icon('user', { size: 16 })}
-                    <span>${p.name}</span>
+                    <span>${escapeHtml(p.name)}</span>
                     ${p.id === onlineMgr.playerId ? '<small class="pz-you">(Вы)</small>' : ''}
                 </div>
                 <span class="pz-chip${chipClass}">${chipText}</span>
@@ -913,7 +914,7 @@ export class OnlineUI {
                         <span class="pz-hud-rank">${rank}</span>
                         <div class="pz-hud-player-main">
                             <div class="pz-hud-player-line">
-                                <span class="pz-hud-player-name">${p.name}${isMe ? ' <small class="pz-you">(Вы)</small>' : ''}</span>
+                                <span class="pz-hud-player-name">${escapeHtml(p.name)}${isMe ? ' <small class="pz-you">(Вы)</small>' : ''}</span>
                                 <span class="pz-hud-player-pct">${pct}%</span>
                             </div>
                             <div class="pz-hud-bar pz-hud-bar--thin">
@@ -952,7 +953,7 @@ export class OnlineUI {
                         <span class="pz-hud-rank">${icon('puzzle', { size: 14 })}</span>
                         <div class="pz-hud-player-main">
                             <div class="pz-hud-player-line">
-                                <span class="pz-hud-player-name">${p.name}${isMe ? ' <small class="pz-you">(Вы)</small>' : ''}</span>
+                                <span class="pz-hud-player-name">${escapeHtml(p.name)}${isMe ? ' <small class="pz-you">(Вы)</small>' : ''}</span>
                                 <span class="pz-hud-player-pct">${placed}</span>
                             </div>
                             <div class="pz-hud-bar pz-hud-bar--thin">
@@ -1009,7 +1010,7 @@ export class OnlineUI {
                     ${players.map((p) => `
                         <div class="pz-over-row">
                             <div class="pz-over-player">
-                                <span>👤</span> <span>${p.name}</span>
+                                <span>👤</span> <span>${escapeHtml(p.name)}</span>
                             </div>
                             <div class="pz-over-progress pz-over-progress--right">
                                 Собрано деталей: <span class="pz-over-count">${p.placedCount || 0}</span>
@@ -1053,8 +1054,8 @@ export class OnlineUI {
             const titleIcon = winnerSurrendered ? '🏳️' : '🏆';
             const titleText = winnerSurrendered ? 'ИГРА ОСТАНОВЛЕНА' : 'ИГРА ЗАВЕРШЕНА!';
             const subtitleText = winnerSurrendered 
-                ? `Участник <b class="pz-over-name pz-over-name--stopped">${winnerName}</b> сдался (использовал автосбор)` 
-                : `Победитель: <b class="pz-over-name">${winnerName}</b> (${timeStr})`;
+                ? `Участник <b class="pz-over-name pz-over-name--stopped">${escapeHtml(winnerName)}</b> сдался (использовал автосбор)` 
+                : `Победитель: <b class="pz-over-name">${escapeHtml(winnerName)}</b> (${timeStr})`;
 
             card.innerHTML = `
                 <div class="pz-over-icon">${titleIcon}</div>
@@ -1070,7 +1071,7 @@ export class OnlineUI {
                         return `
                             <div class="pz-over-row${rowClass}">
                                 <div class="pz-over-player${p.surrendered ? ' pz-over-player--surrendered' : ''}">
-                                    <span>#${idx + 1}</span> <span>${p.name} ${p.surrendered ? '🏳️' : ''}</span>
+                                    <span>#${idx + 1}</span> <span>${escapeHtml(p.name)} ${p.surrendered ? '🏳️' : ''}</span>
                                 </div>
                                 <div class="${progressClass}">
                                     ${progressText}

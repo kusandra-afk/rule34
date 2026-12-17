@@ -1,0 +1,85 @@
+/* ============================================================
+   ФУТУРИСТИЧНЫЙ СЛОЙ — ПОИСК И ТЕГИ
+   Энергетическое кольцо вокруг строки поиска при фокусе,
+   голографический блик по тегам, «заряд» при нажатии.
+   ============================================================ */
+
+@property --r34-ring {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+
+/* В фокусе по контуру строки бежит дуга света (белое ядро → акцент) */
+.r34-search-row:focus-within::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  z-index: 2;
+  padding: 1px;
+  border-radius: inherit;
+  background: conic-gradient(
+    from var(--r34-ring),
+    transparent 0deg 294deg,
+    rgba(255, 255, 255, 0.9) 330deg,
+    var(--accent) 348deg,
+    transparent 360deg
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  animation: r34RingSpin 3.4s linear infinite;
+  pointer-events: none;
+}
+
+body.r34-low-power-mode .r34-search-row:focus-within::after {
+  animation: none !important;
+  background: none !important;
+  border: 1px solid rgba(var(--accent-rgb), 0.6);
+}
+
+@keyframes r34RingSpin {
+  to { --r34-ring: 360deg; }
+}
+
+/* Кнопка поиска дополнительно «нагревается» в фокусе */
+.r34-search-row:focus-within .r34-search-arrow-btn {
+  box-shadow: 0 6px 22px rgba(var(--accent-rgb), 0.5), inset 0 0 0 1px rgba(255, 255, 255, 0.16);
+}
+
+/* ── Теги: голографический блик ── */
+.tag {
+  position: relative;
+  overflow: hidden;
+}
+
+.tag::after {
+  content: '';
+  position: absolute;
+  top: -10%;
+  bottom: -10%;
+  left: -40%;
+  width: 45%;
+  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.28), transparent);
+  transform: translateX(-160%) skewX(-16deg);
+  opacity: 0;
+  pointer-events: none;
+  transition: transform 0.5s var(--ease), opacity 0.2s var(--ease);
+}
+
+body.can-hover .tag:hover::after,
+body:not(.can-hover) .tag:active::after {
+  opacity: 1;
+  transform: translateX(360%) skewX(-16deg);
+}
+
+/* Нажатие: короткий «заряд» — энергия расходится кольцом от чипа */
+.tag:active {
+  animation: tagCharge 0.4s var(--ease-out, ease-out);
+}
+
+@keyframes tagCharge {
+  0%   { box-shadow: 0 0 0 0 rgba(var(--accent-rgb), 0.5), 0 0 0 rgba(var(--accent-rgb), 0.35); }
+  100% { box-shadow: 0 0 0 9px rgba(var(--accent-rgb), 0), 0 0 20px rgba(var(--accent-rgb), 0.25); }
+}

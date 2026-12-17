@@ -122,21 +122,6 @@ sh run_termux.sh
    отметьте **Add python.exe to PATH**.
 2. Запустите `run_windows.bat` — он проверит Python, поставит зависимости и стартует сервер.
 
-### Windows как приложение
-
-`run_desktop.bat` поднимает тот же сервер, но открывает галерею в своём окне: без вкладки
-браузера и без чёрной консоли. Скрипт сам поставит пакет `pywebview` при первом запуске.
-Нужен компонент Edge WebView2 — в Windows 10 и 11 он уже есть.
-
-Собрать один файл `R34 Gallery.exe`:
-
-```bash
-python desktop/build_exe.py
-```
-
-Готовый файл появится в `dist/`. Данные exe хранит в `%LOCALAPPDATA%\R34 Gallery\app`,
-поэтому обновление приложения не стирает вход и избранное.
-
 ### Linux / macOS
 
 ```bash
@@ -250,98 +235,143 @@ python server.py --mode lan --https --port 3000
 
 ## 🗂 Структура проекта
 
-### Корень
-- `server.py` — Flask-приложение: режимы сети, защита API, HTTPS, запуск.
-- `requirements.txt`, `requirements.lock` — зависимости Python.
-- `run_termux.sh`, `run_windows.bat` — запуск на Android (Termux) и Windows.
-- `LICENSE` — MIT.
+Ниже — карта репозитория по назначению. Для каждого ключевого файла указано,
+что именно он отвечает и почему находится в этой папке.
+
+### Краткая карта
+
+| Папка / файл | Назначение |
+|---|---|
+| `server.py` | Точка входа Python-сервера, маршрутизация, режимы сети и запуск. |
+| `R34/` | Web SPA и статические assets приложения. |
+| `handlers/` | HTTP-слой и адаптеры backend-маршрутов. |
+| `services/` | Доменная логика избранного, пазлов и безопасного экрана. |
+| `android/` | Android shell на Chaquopy + WebView и packaging assets. |
+| `tests/` | Регрессионный набор и проверка целостности проекта. |
+
+### Дерево проекта
+
+```text
+Rule34-WIP-main/
+├── server.py                 # Flask-сервер и точка входа
+├── requirements.txt          # зависимости Python
+├── requirements.lock         # закрепленный набор зависимостей
+├── run_windows.bat           # запуск сервера на Windows
+├── run_termux.sh             # запуск сервера в Termux
+├── R34/                      # веб-клиент и локальные пользовательские данные
+│   ├── index.html            # основная SPA-оболочка
+│   ├── login.html            # форма входа по user_id/API key
+│   └── static/
+│       ├── css/              # стили приложения и feature-модули
+│       └── js/               # ES-модули приложения
+├── handlers/                 # HTTP-маршруты и backend-adapters
+├── services/                 # доменная логика backend
+├── android/                  # Android shell и asset sync
+├── tests/                    # проверки и baseline-тесты
+├── game_data/                # кэш данных игр
+├── safe_screen/              # файлы Safe Screen
+├── build/, dist/             # артефакты сборки
+└── LICENSE                   # лицензия проекта
+```
 
 ### Backend
-- `handlers/`
-  - `auth_routes.py` — вход/выход, сессии, страницы.
-  - `proxy_routes.py` — allowlisted-прокси к Rule34.
-  - `user_routes.py` — настройки, избранное, данные пазлов (тонкий HTTP-слой).
-  - `safescreen_routes.py` — файлы «безопасного экрана».
-  - `game_routes.py` — классификация и предзагрузка игр.
-  - `room_routes.py` — поиск мультиплеер-комнат.
-  - `startup_sync.py` — синхронизация при старте.
-  - `turso_handler.py` — транспорт и операции Turso.
-  - `core_utils.py` — credentials, крипто, файлы, кэши, сетевая политика.
-  - `storage_utils.py` — атомарная запись настроек, валидация ключей.
-  - `crypto_utils.py` — шифрование API-ключа.
-  - `cache_utils.py` — кэширование.
-  - `network_utils.py` — сетевые утилиты.
-  - `console_ui.py` — консольный интерфейс сервера.
-  - `puzzle_store.py` — хранение данных пазлов.
-- `services/`
-  - `favorites.py` — логика избранного.
-  - `puzzles.py` — логика пазлов.
-  - `safe_screen.py` — логика безопасного экрана.
-  - `errors.py` — ошибки домена.
 
-### Frontend — `R34/`
-- `index.html` — оболочка SPA (галерея, поиск, настройки, игры).
-- `login.html` — вход по API-ключу.
-- `.secrets/` — ключи и локальные данные (не публиковать).
-- `static/css/`
-  - `base.css` — переменные, сброс, базовые примитивы.
-  - `search.css` — поиск, шапка, подсказки.
-  - `gallery.css` — галерея, карточки, избранное.
-  - `fullscreen.css` — полноэкранный просмотрщик.
-  - `controls.css` — элементы управления, мобильные размеры.
-  - `adaptive.css` — адаптивные переопределения.
-  - `ui.css` — настройки, модалки, компоненты.
-  - `downloadButton.css` — кольцо прогресса скачивания.
-  - `lobby.css` — лобби игр, пазл, онлайн.
-  - `guess.css` — игра «больше/меньше».
-  - `devpanel.css` — панель разработчика.
-- `static/js/`
-  - `main.js` — bootstrap, глобальный фасад, сборка интерфейса.
-  - `api.js` — HTTP/прокси-хелперы.
-  - `icons.js` — SVG-иконки.
-  - `utils.js`, `storage.js`, `scrollState.js`, `backgroundPause.js`, `clipboard.js`, `mediaDownload.js`, `multiplayer.js`, `tursoSync.js`, `login.js` — утилиты и модули верхнего уровня.
-  - `config/constants.js` — константы.
-  - `components/` — галерея, карточки, поиск, медиа, игры:
-    - `gallery.js` — отрисовка галереи.
-    - `cardComponent.js` — карточка поста.
-    - `tagSearch.js` — поиск по тегам.
-    - `videoPlayer.js` — видеоплеер.
-    - `photoViewer.js` — просмотр фото.
-    - `fullscreenViewer.js` — полноэкранный просмотр.
-    - `favoritesManager.js` — избранное.
-    - `customDropdown.js` — выпадающие списки.
-    - `devPanel.js` — панель разработчика.
-    - `expertStylesEditor.js` — редактор CSS-переменных.
-    - `safeScreen.js` — безопасный экран.
-    - `puzzleGame.js`, `puzzleLauncher.js`, `puzzleOnline.js` — пазл и онлайн.
-    - `guessGame.js`, `guessUI.js`, `guessOnline.js`, `guessOnlineUI.js` — игры.
-  - `controllers/` — `galleryController.js`, `modeController.js`.
-  - `features/` — `galleryRuntime.js`, `gameLaunchers.js`, `gameTrigger.js`, `compactHeader.js`, `devPanel.js`, `expertStylesEditor.js`, `interactionEnhancements.js`, `mobileNavigation.js`, `rangeGradients.js`, `settingsRuntime.js`.
-  - `gallery/` — `galleryInspector.js`, `galleryLayout.js`, `galleryMediaLoader.js`, `galleryVideoState.js`, `galleryVirtualization.js`.
-  - `init/` — `initSafeScreen.js`, `initServerSync.js`.
-  - `modals/` — `modalManager.js`, `settingsModal.js`, `tutorialModal.js`, `gameChoiceModal.js`, `confirmModal.js`, `excludedTagsSync.js`.
-  - `puzzle/` — `puzzleDom.js`, `puzzleGrid.js`, `puzzleGeometry.js`, `puzzleUI.js`, `puzzleStyles.js`, `puzzleAudio.js`, `puzzleConfetti.js`, `puzzleDragLayout.js`, `puzzleSessionState.js`, `puzzleStorage.js`, `resume.js`, `session.js`, `onlineSync.js`, `onlineUI.js`.
-  - `settings/` — `settingsTabs.js`, `settingsModal`-интеграции: `apiSettings.js`, `appUpdate.js`, `appearanceSettings.js`, `demoScroll.js`, `languageSettings.js`, `systemSettings.js`.
-  - `theme/` — `themeManager.js`, `themePresets.js`, `adaptiveText.js`.
-  - `i18n/` — `i18n.js`, словари `locales/`.
-  - `effects/` — `ripple.js`.
-  - `utils/` — `toast.js`.
-  - `vendor/` — `peerjs.min.js`.
+| Файл | Роль |
+|---|---|
+| `server.py` | Создает приложение, подключает routes/services и запускает сервер. |
+| `handlers/auth_routes.py` | Вход/выход, сессии, страницы и auth-cookie. |
+| `handlers/proxy_routes.py` | Ограниченный proxy к разрешенным Rule34 endpoint'ам. |
+| `handlers/user_routes.py` | HTTP-интерфейс settings, избранного и данных пазлов. |
+| `handlers/safescreen_routes.py` | API и файлы режима Safe Screen. |
+| `handlers/game_routes.py` | Классификация персонажей и предзагрузка игровых данных. |
+| `handlers/room_routes.py` | Поиск и управление multiplayer-комнатами. |
+| `handlers/startup_sync.py` | Синхронизация и подготовка при старте сервера. |
+| `handlers/turso_handler.py` | Транспорт и операции синхронизации Turso. |
+| `handlers/core_utils.py` | Credentials, crypto/files, кэш и сетевые политики. |
+| `handlers/storage_utils.py` | Атомарное хранение настроек и валидация ключей. |
+| `handlers/crypto_utils.py` | Шифрование и расшифровка API-ключа. |
+| `handlers/cache_utils.py` | Кэширование и работа с cache-маркерами. |
+| `handlers/network_utils.py` | Общие сетевые утилиты backend. |
+| `handlers/console_ui.py` | Консольный интерфейс запуска и диагностики. |
+| `handlers/puzzle_store.py` | Хранилище persisted-данных пазлов. |
+| `services/favorites.py` | Правила merge/merge conflict избранного. |
+| `services/puzzles.py` | Доменная логика данных и ошибок пазлов. |
+| `services/safe_screen.py` | Расширения и политика Safe Screen. |
+| `services/errors.py` | Единые доменные ошибки backend. |
+
+### Frontend: точки входа и основные assets
+
+| Путь | Роль |
+|---|---|
+| `R34/index.html` | Основная SPA-оболочка галереи, поиска, settings и игр. |
+| `R34/login.html` | Login flow и ввод user_id/API key. |
+| `R34/.secrets/` | Локальные credentials/settings; не публиковать. |
+| `R34/static/js/main.js` | Bootstrap приложения, глобальный фасад и wiring интерфейса. |
+| `R34/static/js/api.js` | HTTP/proxy-клиент и API-ошибки. |
+| `R34/static/js/icons.js` | Общие SVG-иконки приложения. |
+| `R34/static/js/` | Корневые utilities и runtime-модули. |
+
+### Frontend: CSS-домены
+
+| Путь | Роль |
+|---|---|
+| `base.css` | Токены, reset и общие primitives. |
+| `search.css` | Core-layout поиска, header/search/tags. |
+| `gallery.css` | Core-сетка галереи, карточки и избранное. |
+| `fullscreen.css` | Shell и controls полноэкранного viewer. |
+| `controls.css` | Медиа-контролы, громкость и card-controls. |
+| `adaptive.css` | Общие responsive/low-power переопределения. |
+| `ui.css` | Небольшой остаток shared UI primitives после CH-014. |
+| `pagination.css` | Пагинация и кнопки страниц. |
+| `lobby.css` | Shared shell игровых лобби. |
+| `guess.css` | Единый feature-домен игры «Больше / Меньше». |
+| `devpanel.css` | Стили служебной developer-панели. |
+| `downloadButton.css` | Кольцо прогресса и состояния скачивания. |
+| `components/` | Shared UI-компоненты: confirm/instruction/fullscreen/media metadata/details/source/toast. |
+| `features/settings*.css` | Shell, tabs, search, rows, duration, optimization, advanced, expert и PC-settings. |
+| `features/settingsModal.css` | Modal/scroll overrides settings, вынесенные из search.css. |
+| `features/settingsPreview.css` | Live preview оформления и mobile toolbar. |
+| `features/searchEffects.css` | Энергетические effects фокуса поиска и тегов. |
+| `features/searchSuggestions.css` | Выпадающие suggestions и keyboard-active states. |
+| `features/lobbyMenu.css` | Меню и карточки игровых режимов. |
+| `features/lobbyControls.css` | Dropdown/toggle/checkbox controls lobby. |
+| `features/favoritesToolbar.css` | Toolbar избранного и selector колонок. |
+| `features/galleryCard.css` | Shell карточки галереи и grid states. |
+| `features/galleryInspector.css` | Multi-column inspector карточки. |
+| `features/safeScreen.css` | Overlay, settings и file list Safe Screen. |
+| `features/tutorial.css` | Tutorial badge и modal. |
+| `features/puzzle*.css` | Отдельные Puzzle feature-модули: setup/library/lobby/online/results/HUD. |
+| `responsive/puzzle.css` | Responsive Puzzle breakpoints/orientation. |
+
+### Frontend: JavaScript-домены
+
+| Папка / файл | Роль |
+|---|---|
+| Корневые модули `utils.js`, `storage.js`, `scrollState.js`, `backgroundPause.js`, `clipboard.js`, `mediaDownload.js`, `multiplayer.js`, `tursoSync.js`, `login.js` | Общие utilities верхнего уровня: storage и state, пауза фона, clipboard/download, multiplayer, синхронизация и login. |
+| `components/` | Карточки, gallery/search/media, favorites, Safe Screen, puzzle/guess и dev-инструменты. |
+| `controllers/` | Оркестрация gallery/mode/controller runtime. |
+| `features/` | Feature runtime: gallery, game launchers, compact header, mobile nav, settings и enhancements. |
+| `gallery/` | Layout, inspector, media loading, video state и virtualization галереи. |
+| `init/` | Startup bootstrap Safe Screen и server sync. |
+| `modals/` | Modal manager и settings/tutorial/game-choice/confirm dialogs. |
+| `puzzle/` | DOM/grid/geometry/UI Puzzle, storage/session/audio/confetti и online sync. |
+| `settings/` | Settings tabs и интеграции API/appearance/app update/language/system. |
+| `theme/` | Theme presets, manager и adaptive text. |
+| `i18n/` | Локализация и словари RU/EN. |
+| `effects/ripple.js` | Ripple-эффект интерактивных элементов. |
+| `utils/toast.js` | Общие toast-уведомления. |
+| `vendor/peerjs.min.js` | PeerJS-клиент для multiplayer-сценариев. |
 
 ### Прочее
-- `game_data/` — кэш игровых данных.
-- `safe_screen/` — файлы безопасного экрана.
-- `android/` — Android-оболочка (Chaquopy + WebView).
-- `build/`, `dist/` — сборки.
-- `docs/architecture/` — карта проекта, правила аудита, реестр изменений, завершённые исправления, базовая линия inline-стилей, обоснование `!important`.
-- `tests/` — самопроверяющийся набор тестов (`run_tests.py`, `README.md`).
-- `.audit/`, `.cloud-attachments/`, `.freebuff/` — служебные.
 
-Подробная архитектура и порядок рефакторинга:
-[карта проекта](docs/architecture/PROJECT_MAP.md),
-[правила аудита](docs/architecture/AUDIT_RULES.md),
-[реестр изменений](docs/architecture/CHANGE_REGISTER.md),
-[завершённые исправления](docs/architecture/COMPLETED_FIXES.md).
+| Путь | Роль |
+|---|---|
+| `game_data/` | Локальный кэш игровых данных. |
+| `safe_screen/` | Файлы и assets режима Safe Screen. |
+| `android/` | Android shell: Chaquopy/WebView и sync web assets. |
+| `build/`, `dist/` | Служебные артефакты сборки и distribution output. |
+| `tests/run_tests.py` | Строгая самопроверка проекта и ownership guards. |
+| `tests/README.md` | Описание режимов и сценариев тестового набора. |
 
 ---
 
@@ -363,12 +393,13 @@ python server.py --mode lan --https --port 3000
 ## 🧪 Проверки
 
 В проекте есть самопроверяющийся набор тестов — один файл `tests/run_tests.py`,
-только стандартная библиотека Python, без браузера. Он сам обходит проект (страницы,
+только стандартная библиотека Python; сам набор не запускает Playwright/реальный
+браузер и browser-аудит дополняет отдельно. Он сам обходит проект (страницы,
 Python, JS, CSS, JSON, переводы), сам находит точки входа и на каждый провал
 показывает файл, строку и причину.
 
 ```bash
-python tests/run_tests.py             # всё (~6 с)
+python tests/run_tests.py             # всё (~11 с)
 python tests/run_tests.py --fast      # без HTTP-прогона и node --check
 python tests/run_tests.py --lang en   # вывод по-английски
 ```

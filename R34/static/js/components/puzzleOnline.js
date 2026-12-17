@@ -5,7 +5,7 @@ import { appRefs } from '../state/refs.js';
 
 import { BaseOnlineEngine } from '../multiplayer.js';
 import { OnlineSync } from '../puzzle/onlineSync.js';
-import { OnlineUI } from '../puzzle/onlineUI.js?v=2.5.9';
+import { OnlineUI } from '../puzzle/onlineUI.js?v=2.6.0';
 import { rememberScroll } from '../scrollState.js?v=2.5.6';
 import { saveRoomSession, loadRoomSession, clearRoomSession } from '../puzzle/session.js';
 import { showConfirmModal } from '../modals/confirmModal.js';

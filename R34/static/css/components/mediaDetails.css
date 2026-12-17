@@ -1,0 +1,307 @@
+/* ---------- Единая выдвижная панель деталей карточки ---------- */
+.media-details-drawer {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-rows: 0fr;
+  width: min(100%, var(--forced-width, 100%));
+  max-width: var(--forced-max-width, 680px);
+  margin: calc(-1 * var(--grid-row-gap, var(--media-gap, 24px))) auto 0;
+  opacity: 0;
+  pointer-events: none;
+  contain: layout style;
+  transition: grid-template-rows 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+              margin-top 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+              margin-bottom 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+              opacity 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.media-details-drawer[hidden] {
+  display: none !important;
+}
+
+.media-details-drawer.is-open {
+  grid-template-rows: 1fr;
+  margin-top: calc(10px - var(--grid-row-gap, var(--media-gap, 24px)));
+  margin-bottom: var(--grid-row-gap, var(--media-gap, 24px));
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.media-details-drawer.is-closing {
+  pointer-events: none;
+}
+
+.media-details-drawer-inner {
+  min-height: 0;
+  overflow: hidden;
+  transform: translate3d(0, -10px, 0);
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.media-details-drawer.is-open > .media-details-drawer-inner {
+  transform: translate3d(0, 0, 0);
+}
+
+.media-details-drawer.is-open > .media-details-drawer-inner,
+.media-details-drawer.is-closing > .media-details-drawer-inner {
+  will-change: transform, opacity;
+}
+
+.media-details-drawer-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  box-sizing: border-box;
+  border-radius: var(--media-radius, 20px);
+  background: linear-gradient(180deg, rgba(16, 18, 30, 0.96) 0%, rgba(10, 12, 20, 0.98) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  box-shadow: var(--shadow-md), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  color: var(--light);
+  font-size: 1rem;
+  text-align: left;
+}
+
+/* ---------- Раскрывающаяся информация (модульные субкарточки) ---------- */
+.media-extra-info {
+  grid-column: 1 / -1;
+  margin-top: 8px;
+  margin-bottom: 16px;
+  padding: 22px 24px;
+  background: var(--dark);
+  opacity: 1;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--media-radius, 20px);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  color: var(--light);
+  font-size: 1rem;
+  text-align: left;
+  box-shadow: var(--shadow-md), var(--glass-highlight);
+}
+
+.media-extra-info[hidden] {
+  display: none !important;
+}
+
+.media-details-drawer .media-extra-info:not([hidden]) {
+  display: contents !important;
+}
+
+/* Блок «Источник медиафайла» — наверху выезжающей панели */
+.media-details-drawer .media-source-block {
+  order: 1;
+  display: block !important;
+  width: 100%;
+  max-width: none;
+  margin: 0 !important;
+  padding: 14px !important;
+  border-radius: 16px !important;
+  background: rgba(255, 255, 255, 0.035) !important;
+  border: 1px solid rgba(255, 255, 255, 0.09) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+body.r34-low-power-mode .media-details-drawer .media-source-block {
+  background: rgba(255, 255, 255, 0.04) !important;
+  border: 1px solid rgba(255, 255, 255, 0.09) !important;
+}
+
+.media-details-drawer .r34-source-header {
+  font-size: 0.69rem !important;
+  margin-top: 0 !important;
+  margin-bottom: 10px !important;
+  color: rgba(255, 255, 255, 0.5) !important;
+  letter-spacing: 0.09em;
+}
+
+.media-details-drawer .r34-source-row {
+  gap: 8px;
+}
+
+.media-details-drawer .r34-source-link-btn {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 8px;
+  padding: 10px 12px;
+  min-height: 44px;
+  box-sizing: border-box;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05);
+  border-color: rgba(255, 255, 255, 0.1);
+  font-size: 0.82rem;
+  line-height: 1.2;
+}
+
+.media-details-drawer .r34-source-link-btn .link-icon {
+  width: 15px;
+  height: 15px;
+}
+
+.media-details-drawer .r34-source-action-label {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.media-details-drawer .r34-domain-badge {
+  margin-left: auto;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.74rem;
+  padding: 3px 9px;
+}
+
+.media-details-drawer .r34-link-arrow {
+  margin-left: 0;
+  flex-shrink: 0;
+}
+
+.media-details-drawer .r34-source-icon-btn {
+  width: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05);
+  border-color: rgba(255, 255, 255, 0.1);
+}
+
+.media-details-drawer .r34-source-empty-state {
+  min-height: 44px;
+  box-sizing: border-box;
+  border-radius: 12px;
+  padding: 8px 12px;
+  font-size: 0.82rem;
+}
+
+.media-details-drawer .r34-source-plain-text-wrapper {
+  padding: 2px 4px;
+  min-height: 44px;
+  box-sizing: border-box;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  justify-content: center;
+}
+
+.media-details-drawer .r34-source-plain-text {
+  font-size: 0.84rem;
+}
+
+/* Карточки автора, персонажа и тегов */
+.media-details-drawer .media-authors-group {
+  order: 3;
+}
+
+.media-details-drawer .media-characters-group {
+  order: 4;
+}
+
+.media-details-drawer .media-group-empty {
+  display: none !important;
+}
+
+.media-details-drawer .media-authors-group,
+.media-details-drawer .media-characters-group {
+  padding: 12px 14px !important;
+  margin: 0 !important;
+  border-radius: 16px !important;
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+
+.media-details-drawer .media-authors-group > div:first-child,
+.media-details-drawer .media-characters-group > div:first-child {
+  font-size: 0.7rem !important;
+  font-weight: 700 !important;
+  text-transform: uppercase;
+  letter-spacing: 0.09em;
+  margin-bottom: 8px !important;
+}
+
+.media-details-drawer .media-authors-group .media-tag {
+  background: rgba(45, 212, 191, 0.1);
+  border-color: rgba(45, 212, 191, 0.25);
+  color: #99f6e4;
+}
+
+.media-details-drawer .media-characters-group .media-tag {
+  background: rgba(var(--accent-rgb, 167, 139, 250), 0.12);
+  border-color: rgba(var(--accent-rgb, 167, 139, 250), 0.28);
+  color: #f3e8ff;
+}
+
+.media-details-drawer .media-tags-group {
+  order: 5;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px 14px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+
+.media-details-drawer .media-tags-title {
+  font-size: 0.7rem !important;
+  font-weight: 700 !important;
+  text-transform: uppercase;
+  letter-spacing: 0.09em;
+  color: rgba(255, 255, 255, 0.56) !important;
+  margin: 0 !important;
+  padding: 0;
+}
+
+.media-details-drawer .media-tags-list {
+  gap: 6px;
+  margin-top: 0;
+}
+
+.media-details-drawer .media-tag {
+  font-size: var(--tag-font-size, 0.78rem);
+  padding: 6px 11px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.055);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  color: rgba(255, 255, 255, 0.86);
+}
+
+body.can-hover .media-details-drawer .media-tag:hover {
+  background: rgba(255, 255, 255, 0.13);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.media-details-drawer .media-tag.active-tag {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.media-details-drawer .media-tags-toggle-btn {
+  width: 100%;
+  border-radius: 12px;
+  min-height: 44px;
+  margin-top: 2px;
+}
+
+/* Низкая мощность и «уменьшить движение» — раскрытие без анимаций */
+body.r34-low-power-mode .media-details-drawer,
+body.r34-low-power-mode .media-details-drawer-inner {
+  transition: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .media-details-drawer,
+  .media-details-drawer-inner {
+    transition: none !important;
+  }
+}

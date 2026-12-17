@@ -1,0 +1,47 @@
+/* Badge "(только для ПК)" */
+.pc-only-badge {
+  display: inline-block;
+  font-size: 0.72rem;
+  padding: 2px 7px;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 4px;
+  color: rgba(255, 255, 255, 0.7);
+  font-weight: 500;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+/* Настройки "(Только для ПК)" вне Safe Screen (эффект/свечение/скорость
+   анимации при наведении, скрывать теги до наведения) — тот же визуальный
+   приём, что и у .safe-screen-settings-wrapper.mobile-disabled выше, но
+   кнопка-подсказка "!" остаётся кликабельной, чтобы можно было прочитать,
+   почему настройка недоступна на этом устройстве. */
+.settings-option.pc-only-disabled {
+  opacity: 0.55;
+  filter: grayscale(1);
+  pointer-events: none;
+  user-select: none;
+}
+.settings-option.pc-only-disabled .info-btn {
+  opacity: 1;
+  filter: none;
+  pointer-events: auto;
+}
+.settings-option.pc-only-disabled .pc-only-badge {
+  background: rgba(255, 255, 255, 0.18);
+  border-color: rgba(255, 255, 255, 0.3);
+  color: #ffffff;
+  font-weight: 600;
+}
+
+
+/* APK: настройки наведения мышью (эффект, свечение, скорость анимации,
+   теги до наведения) на телефоне ничего не делают — скрываем их целиком,
+   а не просто затемняем. */
+html.r34-apk #pcOnlyHoverEffectOption,
+html.r34-apk #pcOnlyGlowOption,
+html.r34-apk #pcOnlyTransitionOption,
+html.r34-apk #pcOnlyTagsHoverOption {
+    display: none !important;
+}

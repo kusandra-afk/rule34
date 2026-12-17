@@ -1,0 +1,321 @@
+/* ---------- Медиа-карточка (стекло) ---------- */
+.media-container {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: var(--forced-width, 100%);
+  height: var(--forced-height, auto);
+  max-width: var(--forced-max-width, 680px);
+  min-width: 0;
+  margin: 0 auto;
+  background: var(--dark);
+  border: var(--card-border-width, 1px) solid var(--card-border-color, var(--glass-border));
+  border-radius: var(--media-radius, 20px);
+  backdrop-filter: blur(var(--card-bg-blur, 14px));
+  -webkit-backdrop-filter: blur(var(--card-bg-blur, 14px));
+  box-shadow: var(--shadow-sm), var(--glass-highlight);
+  overflow: hidden;
+  container-type: inline-size;
+  aspect-ratio: var(--media-aspect-ratio, var(--card-aspect, 4/3));
+  content-visibility: auto;
+  contain-intrinsic-size: auto 380px;
+  opacity: 1;
+  transform: translateZ(0);
+  backface-visibility: hidden;
+  transition: transform var(--card-transition-speed, 0.3s) var(--ease), border-color var(--card-transition-speed, 0.3s) var(--ease), box-shadow var(--card-transition-speed, 0.3s) var(--ease), opacity var(--dur-enter) var(--ease);
+}
+
+/* Applied to a card while its media is unloaded (scrolled far off-screen, see
+   Gallery.unloadMedia). With no media left inside, there is nothing left to
+   blur — dropping the backdrop-filter here removes the card's GPU compositing
+   layer(s) instead of leaving them allocated forever for a card the user
+   isn't even looking at. Removed again the moment the card's media reloads.
+   Same reasoning for will-change: a long infinite-scroll session can leave
+   hundreds of unloaded cards sitting in the DOM, each still reserving its
+   own compositor layer for a hover transform it isn't using right now. */
+.media-container.media-unloaded {
+  will-change: auto !important;
+}
+
+.media-container.media-unloaded,
+.media-container.media-unloaded .fullscreen-btn,
+.media-container.media-unloaded .sound-control-wrapper {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+/* Заглушка виртуализации (см. Gallery._virtualizeCard) — карточка, уехавшая
+   далеко за экран, целиком заменяется на этот пустой div. Высоту ему
+   выставляет JS (inline style), чтобы точно совпадала с высотой карточки
+   на момент подмены — без границы/тени/блюра/анимаций ему просто нечего
+   рисовать, кроме зарезервированного места под будущую настоящую карточку. */
+.media-placeholder-slot {
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+/* :not(.card-reveal) — пока идёт анимация появления (cardReveal), hover не
+   вмешивается: раньше `animation: var(--hover-animation, none)` отменял её
+   посреди хода, а при уходе курсора класс .card-revealed снова включал
+   анимацию С НАЧАЛА — карточка видимо дёргалась при наведении и тапе.
+   После завершения reveal-классы снимает _finishReveal в gallery.js. */
+body.can-hover .media-container:not(.card-reveal):hover {
+  will-change: transform;
+  transform: var(--hover-transform, translateY(-6px)) translateZ(0);
+  border-color: var(--hover-border-color, rgba(var(--accent-rgb), 0.5));
+  box-shadow: var(--hover-box-shadow, 0 24px 48px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(var(--accent-rgb), 0.35), 0 0 32px rgba(var(--accent-rgb), 0.12)), var(--hover-border-glow);
+  animation: var(--hover-animation, none);
+}
+
+/* Классы карточек, вынесенные из inline-стилей cardComponent.js */
+.media-card-api-error {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(var(--accent-rgb), 0.08);
+  border: 1px solid rgba(var(--accent-rgb), 0.25);
+  border-radius: var(--radius-sm);
+  min-height: 200px;
+}
+
+.media-card-api-error-icon {
+  font-size: 2rem;
+  margin-bottom: 10px;
+}
+
+.media-card-api-error-icon svg {
+  display: block;
+  margin: 0 auto;
+}
+
+.media-card-api-error-title {
+  color: var(--accent);
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-align: center;
+}
+
+.media-card-api-error-sub {
+  color: rgba(255, 255, 255, 0.55);
+  font-size: 0.8rem;
+  margin-top: 5px;
+}
+
+.expand-btn {
+  position: absolute;
+  bottom: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 10;
+  min-height: 40px;
+  padding: 8px 18px;
+  background: var(--accent);
+  color: #fff;
+  border: none;
+  border-radius: 20px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.center-overlay {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 5;
+  cursor: pointer;
+  background: transparent;
+  pointer-events: none;
+}
+
+/* В многоколоночном режиме - естественный размер без фиксированной высоты */
+.multi-cols-mode .media-container,
+body[data-gallery-cols="2"] .media-container,
+body[data-gallery-cols="3"] .media-container,
+body[data-gallery-cols="4"] .media-container {
+  aspect-ratio: var(--card-aspect, auto) !important;
+  max-height: none !important;
+  height: auto !important;
+}
+
+/* Исключение для длинных изображений с защитой - сохраняем обрезку */
+.multi-cols-mode .media-container.long-truncated,
+body[data-gallery-cols="2"] .media-container.long-truncated,
+body[data-gallery-cols="3"] .media-container.long-truncated,
+body[data-gallery-cols="4"] .media-container.long-truncated {
+  height: 400px !important;
+  max-height: 400px !important;
+  aspect-ratio: auto !important;
+}
+
+/* Изображения в многоколоночном режиме - сохраняют естественное соотношение */
+.multi-cols-mode .media-content,
+body[data-gallery-cols="2"] .media-content,
+body[data-gallery-cols="3"] .media-content,
+body[data-gallery-cols="4"] .media-content {
+  object-fit: contain !important;
+  height: auto !important;
+}
+
+/* Исключение для длинных изображений с защитой - используем cover вместо contain */
+.multi-cols-mode .media-container.long-truncated .media-content,
+body[data-gallery-cols="2"] .media-container.long-truncated .media-content,
+body[data-gallery-cols="3"] .media-container.long-truncated .media-content,
+body[data-gallery-cols="4"] .media-container.long-truncated .media-content {
+  object-fit: cover !important;
+  height: 100% !important;
+}
+
+/* Производительность в многоколоночном режиме */
+.media-container.custom-cols,
+.multi-cols-mode .media-container {
+  /* contain: layout paint style; -- disabled to prevent dynamic grid sizing and expansion bugs on click */
+}
+
+.multi-cols-mode .custom-video-controls,
+.media-container.custom-cols .custom-video-controls {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  background: var(--dark) !important;
+  box-shadow: none !important;
+}
+
+.multi-cols-mode .video-time,
+.media-container.custom-cols .video-time {
+  text-shadow: none !important;
+}
+
+body.can-hover .multi-cols-mode .media-container:hover,
+body.can-hover .media-container.custom-cols:hover, body:not(.can-hover) .media-container.custom-cols:active {
+  box-shadow: var(--shadow-md) !important;
+}
+
+/* Выделение карточки, открытой в инспекторе многоколончатого режима */
+.media-container.is-inspected {
+  border-color: var(--accent, #ff3b6b) !important;
+  box-shadow: 0 0 0 2px rgba(var(--accent-rgb, 255, 59, 107), 0.65),
+              0 14px 32px rgba(0, 0, 0, 0.55) !important;
+}
+
+/* Бейдж GIF внутри карточки */
+.gif-label {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  z-index: 11;
+  padding: 2px 8px;
+  background: rgba(8, 10, 16, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 7px;
+  color: rgba(255, 255, 255, 0.92);
+  font-weight: 700;
+  font-size: 0.76rem;
+  letter-spacing: 0.06em;
+  line-height: 1.3;
+  pointer-events: none;
+  user-select: none;
+}
+
+.multi-cols-mode .gif-label {
+  right: 7px;
+  bottom: 7px;
+  padding: 2px 6px;
+  font-size: 0.68rem;
+  border-radius: 6px;
+}
+
+/* На ПК в многоколончатом режиме оверлейные кнопки и нижний скраббер скрыты
+   в покое и плавно появляются только при наведении / фокусе на карточку,
+   чтобы сетка выглядела как чистая галерея без визуального шума. */
+body.can-hover .multi-cols-mode .media-container .fullscreen-btn,
+body.can-hover .multi-cols-mode .media-container .sound-control-wrapper,
+body.can-hover .multi-cols-mode .media-container .in-card-controls,
+body.can-hover .multi-cols-mode .media-container .gallery-video-controls-wrapper {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.18s var(--ease), transform 0.18s var(--ease),
+              background-color var(--dur) var(--ease), border-color var(--dur) var(--ease);
+}
+
+body.can-hover .multi-cols-mode .media-container:hover .fullscreen-btn,
+body.can-hover .multi-cols-mode .media-container:focus-within .fullscreen-btn,
+body.can-hover .multi-cols-mode .media-container.is-inspected .fullscreen-btn,
+body.can-hover .multi-cols-mode .media-container:hover .sound-control-wrapper,
+body.can-hover .multi-cols-mode .media-container:focus-within .sound-control-wrapper,
+body.can-hover .multi-cols-mode .media-container.is-inspected .sound-control-wrapper,
+body.can-hover .multi-cols-mode .media-container:hover .in-card-controls:not(.hide-controls),
+body.can-hover .multi-cols-mode .media-container:focus-within .in-card-controls:not(.hide-controls),
+body.can-hover .multi-cols-mode .media-container.is-inspected .in-card-controls:not(.hide-controls),
+body.can-hover .multi-cols-mode .media-container:hover .gallery-video-controls-wrapper:not(.hide-controls),
+body.can-hover .multi-cols-mode .media-container:focus-within .gallery-video-controls-wrapper:not(.hide-controls),
+body.can-hover .multi-cols-mode .media-container.is-inspected .gallery-video-controls-wrapper:not(.hide-controls) {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* Когда в многоколончатом режиме показан полный скраббер по наведению,
+   фоновая нижняя полоска и мини-таймер плавно скрываются, чтобы не дублироваться. */
+body.can-hover .multi-cols-mode .media-container:hover:has(.in-card-controls:not(.hide-controls)) .card-ambient-progress,
+body.can-hover .multi-cols-mode .media-container:focus-within:has(.in-card-controls:not(.hide-controls)) .card-ambient-progress,
+body.can-hover .multi-cols-mode .media-container.is-inspected:has(.in-card-controls:not(.hide-controls)) .card-ambient-progress,
+body.can-hover .multi-cols-mode .media-container:hover:has(.in-card-controls:not(.hide-controls)) .card-video-duration-pill,
+body.can-hover .multi-cols-mode .media-container:focus-within:has(.in-card-controls:not(.hide-controls)) .card-video-duration-pill,
+body.can-hover .multi-cols-mode .media-container.is-inspected:has(.in-card-controls:not(.hide-controls)) .card-video-duration-pill {
+  opacity: 0;
+}
+
+.multi-cols-mode .expand-btn {
+  min-height: 34px;
+  padding: 5px 12px;
+  font-size: 0.78rem;
+  bottom: 8px;
+}
+
+/* Обрезка длинных изображений (манга) */
+.media-container.long-truncated {
+  height: 400px;
+  aspect-ratio: auto;
+  overflow: hidden;
+  position: relative;
+}
+
+.media-container.long-truncated .media-content {
+  object-fit: cover !important;
+  object-position: top;
+}
+
+.media-container.long-truncated::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: 100px;
+  background: linear-gradient(to bottom, transparent, var(--dark));
+  pointer-events: none;
+}
+
+.media-container.wide-media {
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  .media-container.wide-media {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar-thumb-color, var(--accent)) transparent;
+  }
+}
+
+.media-container.wide-media .media-content {
+  width: auto !important;
+  max-width: none !important;
+  height: 100% !important;
+  flex-shrink: 0;
+  align-self: flex-start;
+  object-fit: cover !important;
+}

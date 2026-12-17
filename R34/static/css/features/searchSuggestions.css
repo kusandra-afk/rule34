@@ -1,0 +1,146 @@
+/* ---------- Саджесты (Выпадающие подсказки) ---------- */
+.suggestions-container {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  z-index: 1000;
+  display: none;
+  width: 100%;
+  max-height: 320px;
+  padding: 4px;
+  overflow: hidden;
+  overflow-y: auto;
+  background: var(--suggestion-bg, rgba(13, 15, 22, 0.985));
+  border: 1px solid var(--glass-border-strong);
+  border-radius: var(--radius-md, 14px);
+  backdrop-filter: blur(28px);
+  -webkit-backdrop-filter: blur(28px);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.05);
+}
+
+.suggestions-container::-webkit-scrollbar {
+  width: min(var(--scrollbar-width, 8px), 6px);
+  height: min(var(--scrollbar-width, 8px), 6px);
+}
+
+.suggestions-container::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.suggestions-container::-webkit-scrollbar-thumb {
+  background: var(--scrollbar-thumb-color, rgba(255, 255, 255, 0.15));
+  border-radius: 99px;
+}
+
+.suggestion-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 40px;
+  padding: 8px 14px;
+  margin-bottom: 2px;
+  color: var(--suggestion-text-color, var(--adaptive-text-main, var(--light)));
+  font-size: 0.92rem;
+  font-weight: 500;
+  border-radius: var(--radius-xs, 6px);
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+
+.suggestion-item:last-child {
+  margin-bottom: 0;
+}
+
+body.can-hover .suggestion-item:hover, body:not(.can-hover) .suggestion-item:active,
+.suggestion-item.kb-active {
+  background: rgba(var(--accent-rgb), 0.14);
+  color: #fff;
+}
+
+.suggestion-item.kb-active {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.suggestion-item span {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 8px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 999px;
+  color: rgba(255, 255, 255, 0.65);
+  font-size: 0.74rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  transition: background-color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+
+body.can-hover .suggestion-item:hover span, body:not(.can-hover) .suggestion-item:active span,
+.suggestion-item.kb-active span {
+  background: rgba(var(--accent-rgb), 0.28);
+  border-color: rgba(var(--accent-rgb), 0.55);
+  color: #fff;
+}
+
+.suggestion-item * {
+  pointer-events: none;
+}
+
+/* ---------- Анимация появления suggestions ---------- */
+.suggestions-container.visible {
+  display: block;
+  animation: r34-base-slideDown var(--dur) var(--ease) backwards;
+}
+
+/* ---------- Счётчик результатов ---------- */
+.r34-results-count {
+  margin-top: 12px;
+  text-align: center;
+  font-size: 1.15rem;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  background: linear-gradient(90deg, #ffffff 0%, var(--accent) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 2px 10px rgba(var(--accent-rgb), 0.3));
+  animation: fadeIn 0.8s var(--dur-slow) var(--ease) backwards;
+}
+
+/* ---------- Кнопка настроек в строке поиска ---------- */
+.r34-settings-btn {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  margin-right: 6px;
+  padding: 0;
+  background: var(--glass-bg-strong);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-sm, 12px);
+  color: rgba(255, 255, 255, 0.7);
+  cursor: pointer;
+  transition: background-color var(--dur) var(--ease), border-color var(--dur) var(--ease), color var(--dur) var(--ease), transform var(--dur) var(--ease);
+}
+
+body.can-hover .r34-settings-btn:hover, body:not(.can-hover) .r34-settings-btn:active {
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+  transform: translateY(-1px);
+}
+
+.r34-settings-btn:active {
+  transform: translateY(1px);
+}
+
+.r34-settings-btn svg {
+  transition: transform var(--dur-slow) var(--ease);
+}
+
+body.can-hover .r34-settings-btn:hover svg, body:not(.can-hover) .r34-settings-btn:active svg {
+  transform: rotate(45deg);
+}
+

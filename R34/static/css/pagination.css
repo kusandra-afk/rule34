@@ -1,0 +1,75 @@
+/* Лоадер пагинации */
+.pagination-loader {
+  width: 40px;
+  height: 40px;
+  margin: 20px auto;
+}
+/* Pagination */
+.r34-pagination {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 8px;
+    padding: 30px 10px 80px;
+    flex-wrap: wrap;
+}
+
+.r34-pagination-btn {
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    color: #fff;
+    padding: 8px 14px;
+    border-radius: 8px;
+    font-size: 0.9rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color var(--dur) var(--ease-in-out), border-color var(--dur) var(--ease-in-out), transform var(--dur) var(--ease-in-out), box-shadow var(--dur) var(--ease-in-out);
+    min-width: 40px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+}
+
+body.can-hover .r34-pagination-btn:hover, body:not(.can-hover) .r34-pagination-btn:active {
+    background: rgba(255, 255, 255, 0.12);
+    border-color: rgba(255, 255, 255, 0.3);
+    transform: translateY(-2px);
+}
+
+.r34-pagination-btn.active {
+    background: var(--accent);
+    color: var(--btn-primary-color, #fff);
+    border-color: var(--accent);
+    box-shadow: 0 4px 15px var(--accent-glow);
+}
+
+.r34-pagination-dots {
+    color: rgba(255, 255, 255, 0.4);
+    font-weight: bold;
+    padding: 0 4px;
+}
+
+@media (max-width: 600px) {
+    .r34-pagination-btn {
+        padding: 8px 12px;
+        font-size: 0.9rem;
+        min-width: 44px;
+        min-height: 44px;
+    }
+}
+
+.experimental-badge {
+  display: inline-block;
+  font-size: 0.68rem;
+  padding: 2px 7px;
+  margin-left: 4px;
+  background: rgba(var(--accent-rgb), 0.18);
+  border: 1px solid rgba(var(--accent-rgb), 0.4);
+  border-radius: 4px;
+  color: var(--accent);
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  vertical-align: middle;
+}
+

@@ -1,0 +1,158 @@
+/* ═══ Бейджи и логотипы ═══ */
+.game-badge-gradient-primary {
+  background: linear-gradient(135deg, rgba(var(--accent-rgb, 167, 139, 250), 0.2), rgba(var(--accent-rgb, 99, 102, 241), 0.15));
+  border-color: rgba(var(--accent-rgb, 167, 139, 250), 0.4);
+  color: var(--accent, #d8b4fe);
+}
+
+
+
+
+
+.game-logo-icon {
+  width: 36px;
+  height: 36px;
+  background: linear-gradient(135deg, #8b5cf6 0%, #d946ef 100%);
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--btn-primary-color, #fff);
+  font-weight: 900;
+  font-size: 1.1rem;
+  box-shadow: 0 0 18px var(--accent-glow, rgba(167, 139, 250, 0.45));
+}
+
+.game-logo-icon-puzzle {
+  background: linear-gradient(135deg, var(--accent, #fbbf24), var(--accent-alt, #10b981));
+}
+
+/* ═══ Типографика меню ═══ */
+.game-menu-title {
+  font-size: 2.3rem;
+  font-weight: 900;
+  color: var(--adaptive-text-main, #fff);
+  line-height: 1.18;
+  letter-spacing: -0.02em;
+  margin: 0;
+  text-shadow: 0 4px 20px rgba(0, 0, 0, 0.6);
+}
+
+@media (max-width: 640px) {
+  .game-menu-title {
+    font-size: 1.65rem;
+  }
+}
+
+.game-menu-desc {
+  font-size: 1rem;
+  color: rgba(226, 232, 240, 0.8);
+  max-width: 600px;
+  line-height: 1.55;
+  margin: 0;
+}
+
+/* ═══ Карточки режимов меню ═══ */
+.game-modes-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 24px;
+  width: 100%;
+  margin-top: 8px;
+}
+
+@media (max-width: 480px) {
+  .game-modes-grid {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+}
+
+.game-mode-card {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 20px;
+  padding: 22px 18px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 16px;
+  cursor: pointer;
+  transform: translateZ(0);
+  will-change: transform, border-color, box-shadow, background-color;
+  backface-visibility: hidden;
+  transition: transform var(--dur) var(--ease), border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease), background-color var(--dur) var(--ease);
+  position: relative;
+  overflow: hidden;
+}
+
+body.can-hover .game-mode-card:hover, body:not(.can-hover) .game-mode-card:active {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(var(--accent-rgb, 167, 139, 250), 0.5);
+  transform: translateY(-4px) translateZ(0);
+  box-shadow: 0 14px 35px rgba(0, 0, 0, 0.4), 0 0 20px var(--accent-glow, rgba(167, 139, 250, 0.2));
+}
+
+.game-mode-card.primary-mode {
+  background: linear-gradient(180deg, rgba(var(--accent-rgb, 139, 92, 246), 0.15) 0%, rgba(var(--accent-rgb, 99, 102, 241), 0.08) 100%);
+  border-color: rgba(var(--accent-rgb, 167, 139, 250), 0.3);
+}
+
+body.can-hover .game-mode-card.primary-mode:hover, body:not(.can-hover) .game-mode-card.primary-mode:active {
+  border-color: var(--accent, #a78bfa);
+  box-shadow: 0 16px 40px var(--accent-glow, rgba(139, 92, 246, 0.3));
+}
+
+.game-mode-card.multiplayer {
+  background: linear-gradient(180deg, rgba(var(--accent-rgb, 245, 158, 11), 0.15) 0%, rgba(var(--accent-rgb, 236, 72, 153), 0.08) 100%);
+  border-color: rgba(var(--accent-rgb, 245, 158, 11), 0.3);
+}
+
+body.can-hover .game-mode-card.multiplayer:hover, body:not(.can-hover) .game-mode-card.multiplayer:active {
+  border-color: var(--accent, #f59e0b);
+  box-shadow: 0 16px 40px var(--accent-glow, rgba(245, 158, 11, 0.3));
+}
+
+.game-mode-icon-circle {
+  width: 52px;
+  height: 52px;
+  border-radius: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--btn-primary-color, #fff);
+  background: linear-gradient(135deg, var(--accent, #8b5cf6), var(--accent-alt, #6366f1));
+  box-shadow: 0 8px 20px var(--accent-glow, rgba(139, 92, 246, 0.4));
+}
+
+.game-mode-card.multiplayer .game-mode-icon-circle {
+  background: linear-gradient(135deg, var(--accent-alt, #f59e0b), var(--accent, #ec4899));
+  box-shadow: 0 8px 20px var(--accent-glow, rgba(245, 158, 11, 0.4));
+}
+
+.game-mode-title {
+  font-size: 1.25rem;
+  font-weight: 800;
+  color: var(--adaptive-text-main, #fff);
+  margin: 0;
+}
+
+.game-mode-subtitle {
+  font-size: 0.85rem;
+  color: rgba(255, 255, 255, 0.65);
+  line-height: 1.4;
+  margin: 0;
+}
+
+.game-mode-stat {
+  margin-top: auto;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--accent, #c4b5fd);
+  background: rgba(var(--accent-rgb, 167, 139, 250), 0.15);
+  padding: 4px 12px;
+  border-radius: 9999px;
+  border: 1px solid rgba(var(--accent-rgb, 167, 139, 250), 0.25);
+}
+

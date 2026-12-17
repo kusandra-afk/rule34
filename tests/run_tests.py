@@ -1569,6 +1569,686 @@ def check_assets(r):
                             'Higher/Lower style остался в общем lobby.css')
     r.check('CSS-домены игр разделены', problems)
 
+    puzzle_library = next((path for path in CSS_FILES
+                           if path.name == 'puzzleLibrary.css'), None)
+    ui = next((path for path in CSS_FILES if path.name == 'ui.css'), None)
+    problems = []
+    if puzzle_library is None:
+        problems.append('нет R34/static/css/features/puzzleLibrary.css')
+    else:
+        text = css_no_comments(read(puzzle_library))
+        for prefix in ('puzzle-lib-', 'puzzle-stats-', 'puzzle-lightbox-',
+                       'puzzle-loading-', 'puzzle-completed-'):
+            if prefix not in text:
+                problems.append(f'{where(puzzle_library, 1)} — нет стилей {prefix}')
+    if ui:
+        text = css_no_comments(read(ui))
+        for match in re.finditer(
+                r'\.(?:puzzle-lib|puzzle-stats|puzzle-lightbox|'
+                r'puzzle-loading|puzzle-completed)-[\w-]*', text):
+            problems.append(f'{where(ui, line_of(text, match.start()))} — '
+                            'стили библиотеки пазлов должны жить в feature-модуле')
+    r.check('CSS ownership: puzzle library feature', problems)
+
+    game_choice = next((path for path in CSS_FILES
+                        if path.name == 'gameChoice.css'), None)
+    problems = []
+    if game_choice is None:
+        problems.append('нет R34/static/css/features/gameChoice.css')
+    else:
+        text = css_no_comments(read(game_choice))
+        for required in ('.game-choice-modal-overlay', '.game-choice-btn',
+                         '@keyframes r34-game-choice-slideUp'):
+            if required not in text:
+                problems.append(f'{where(game_choice, 1)} — нет {required}')
+    if ui:
+        text = css_no_comments(read(ui))
+        for match in re.finditer(r'\.game-choice-[\w-]*', text):
+            problems.append(f'{where(ui, line_of(text, match.start()))} — '
+                            'стили выбора игры должны жить в feature-модуле')
+    r.check('CSS ownership: game choice feature', problems)
+
+    puzzle_css_files = {
+        'puzzleSetup.css': ('.game-card.pz-modal-shell', '.pz-modes', '.pz-nickbar'),
+        'puzzleLobby.css': ('.pz-lobby', '.pz-player-count'),
+        'puzzleOnline.css': ('.pz-ready-btn.is-ready', '.pz-rejoin', '.pz-sync-title'),
+        'puzzle.css': ('.pz-modal-header', '@media (max-width: 720px)'),
+        'puzzleResults.css': ('.pz-over-title', '.pz-over-list'),
+        'puzzleHud.css': ('.puzzle-loader-spinner', '.puzzle-tray',
+                          '.puzzle-hud-id-badge',
+                          '@keyframes puzzle-progress-shine'),
+    }
+    problems = []
+    for filename, required in puzzle_css_files.items():
+        target = next((path for path in CSS_FILES if path.name == filename), None)
+        if target is None:
+            problems.append(f'нет CSS-модуля {filename}')
+            continue
+        text = css_no_comments(read(target))
+        for selector in required:
+            if selector not in text:
+                problems.append(f'{where(target, 1)} — нет {selector}')
+    if lobby:
+        text = css_no_comments(read(lobby))
+        for match in re.finditer(r'\.(?:pz|puzzle)-[\w-]*', text):
+            problems.append(f'{where(lobby, line_of(text, match.start()))} — '
+                            'Puzzle styles must live in their feature modules')
+    if ui:
+        text = css_no_comments(read(ui))
+        for match in re.finditer(r'\.(?:pz|puzzle)-[\w-]*', text):
+            problems.append(f'{where(ui, line_of(text, match.start()))} — '
+                            'Puzzle styles must live in their feature modules')
+    r.check('CSS ownership: Puzzle lobby features', problems)
+
+    tutorial = next((path for path in CSS_FILES
+                     if path.name == 'tutorial.css'), None)
+    problems = []
+    if tutorial is None:
+        problems.append('нет R34/static/css/features/tutorial.css')
+    else:
+        text = css_no_comments(read(tutorial))
+        for required in ('.tutorial-badge-btn', '.tutorial-modal-card',
+                         '.tutorial-ack-btn'):
+            if required not in text:
+                problems.append(f'{where(tutorial, 1)} — нет {required}')
+    if ui:
+        text = css_no_comments(read(ui))
+        for match in re.finditer(r'\.tutorial-[\w-]*', text):
+            problems.append(f'{where(ui, line_of(text, match.start()))} — '
+                            'tutorial styles must live in their feature module')
+    r.check('CSS ownership: tutorial feature', problems)
+
+    settings_preview = next((path for path in CSS_FILES
+                             if path.name == 'settingsPreview.css'), None)
+    problems = []
+    if settings_preview is None:
+        problems.append('нет R34/static/css/features/settingsPreview.css')
+    else:
+        text = css_no_comments(read(settings_preview))
+        for required in ('.preview-wrapper', '.mock-browser-frame',
+                         '.mobile-preview-toggle-btn', '#appearancePreviewCol'):
+            if required not in text:
+                problems.append(f'{where(settings_preview, 1)} — нет {required}')
+    if ui:
+        text = css_no_comments(read(ui))
+        for match in re.finditer(r'\.(?:preview|mock|mobile-preview)-[\w-]*|'
+                                 r'#appearancePreviewCol', text):
+            problems.append(f'{where(ui, line_of(text, match.start()))} — '
+                            'appearance preview styles must live in their feature module')
+    r.check('CSS ownership: settings preview feature', problems)
+
+    safe_screen = next((path for path in CSS_FILES
+                        if path.name == 'safeScreen.css'), None)
+    problems = []
+    if safe_screen is None:
+        problems.append('нет R34/static/css/features/safeScreen.css')
+    else:
+        text = css_no_comments(read(safe_screen))
+        for required in ('.safe-screen-overlay', '.safe-screen-settings-wrapper',
+                         '.safe-screen-file-list', '@keyframes safeScreenToastIn'):
+            if required not in text:
+                problems.append(f'{where(safe_screen, 1)} — нет {required}')
+    if ui:
+        text = css_no_comments(read(ui))
+        for match in re.finditer(r'\.safe-screen-[\w-]*|#safeScreen\w*', text):
+            problems.append(f'{where(ui, line_of(text, match.start()))} — '
+                            'Safe Screen styles must live in their feature module')
+    r.check('CSS ownership: Safe Screen feature', problems)
+
+    modal_components = {
+        'confirmModal.css': ('.confirm-modal.open', '.confirm-modal-confirm'),
+        'instructionModal.css': ('.instr-modal-overlay', '.instr-modal-ok-btn'),
+    }
+    index_html = read(ROOT / 'R34' / 'index.html')
+    problems = []
+    for filename, required in modal_components.items():
+        component = next((path for path in CSS_FILES if path.name == filename), None)
+        if component is None:
+            problems.append(f'нет R34/static/css/components/{filename}')
+            continue
+        text = css_no_comments(read(component))
+        for selector in required:
+            if selector not in text:
+                problems.append(f'{where(component, 1)} — нет {selector}')
+        if f'static/css/components/{filename}' not in index_html:
+            problems.append(f'R34/index.html — не подключён {filename}')
+    if ui:
+        text = css_no_comments(read(ui))
+        for match in re.finditer(r'\.(?:confirm-modal|instr-modal)[\w-]*', text):
+            problems.append(f'{where(ui, line_of(text, match.start()))} — '
+                            'modal component styles must live in css/components')
+    r.check('CSS ownership: shared modal components', problems)
+
+    media_metadata = next((path for path in CSS_FILES
+                           if path.name == 'mediaMetadata.css'), None)
+    gallery = next((path for path in CSS_FILES if path.name == 'gallery.css'), None)
+    fullscreen = next((path for path in CSS_FILES if path.name == 'fullscreen.css'), None)
+    problems = []
+    if media_metadata is None:
+        problems.append('нет R34/static/css/components/mediaMetadata.css')
+    else:
+        text = css_no_comments(read(media_metadata))
+        for required in ('.media-meta', '.like-btn', '.media-id-badge',
+                         '.fullscreen-info-body .media-meta',
+                         '.r34-grid-inspector-body .media-meta',
+                         '@keyframes likePulse', '@keyframes likeGlow'):
+            if required not in text:
+                problems.append(f'{where(media_metadata, 1)} — нет {required}')
+        if 'static/css/components/mediaMetadata.css' not in index_html:
+            problems.append('R34/index.html — не подключён mediaMetadata.css')
+    for source in (gallery, fullscreen):
+        if source is None:
+            problems.append('не найден gallery.css или fullscreen.css')
+            continue
+        text = css_no_comments(read(source))
+        pattern = (r'\.(?:media-meta|media-dimensions|media-likes|like-btn|'
+                   r'like-count|media-id-badge|media-date-badge)[\w-]*')
+        for match in re.finditer(pattern, text):
+            problems.append(f'{where(source, line_of(text, match.start()))} — '
+                            'media metadata styles must live in the component module')
+    r.check('CSS ownership: shared media metadata component', problems)
+
+    fullscreen_info = next((path for path in CSS_FILES
+                            if path.name == 'fullscreenInfo.css'), None)
+    problems = []
+    if fullscreen_info is None:
+        problems.append('нет R34/static/css/components/fullscreenInfo.css')
+    else:
+        text = css_no_comments(read(fullscreen_info))
+        for required in ('.fullscreen-info-toggle-btn', '.fullscreen-info-drawer',
+                         '.fullscreen-info-body', '.fullscreen-info-backdrop',
+                         ':has(.fullscreen-info-drawer.open)'):
+            if required not in text:
+                problems.append(f'{where(fullscreen_info, 1)} — нет {required}')
+        if 'static/css/components/fullscreenInfo.css' not in index_html:
+            problems.append('R34/index.html — не подключён fullscreenInfo.css')
+    if fullscreen:
+        text = css_no_comments(read(fullscreen))
+        for match in re.finditer(r'\.fullscreen-info-[\w-]*|'
+                                 r':has\(\.fullscreen-info-drawer\.open\)', text):
+            problems.append(f'{where(fullscreen, line_of(text, match.start()))} — '
+                            'fullscreen info styles must live in its component module')
+    r.check('CSS ownership: fullscreen info component', problems)
+
+    media_details = next((path for path in CSS_FILES
+                          if path.name == 'mediaDetails.css'), None)
+    gallery = next((path for path in CSS_FILES if path.name == 'gallery.css'), None)
+    problems = []
+    if media_details is None:
+        problems.append('нет R34/static/css/components/mediaDetails.css')
+    else:
+        text = css_no_comments(read(media_details))
+        for required in ('.media-details-drawer {',
+                         '.media-details-drawer[hidden]',
+                         '.media-details-drawer-card',
+                         '.media-extra-info'):
+            if required not in text:
+                problems.append(f'{where(media_details, 1)} — нет {required}')
+        if 'static/css/components/mediaDetails.css' not in index_html:
+            problems.append('R34/index.html — не подключён mediaDetails.css')
+    if gallery:
+        text = css_no_comments(read(gallery))
+        for selector in ('.media-details-drawer {',
+                         '.media-details-drawer[hidden]',
+                         '.media-details-drawer.is-open',
+                         '.media-details-drawer-card {'):
+            if selector in text:
+                problems.append(f'{where(gallery, line_of(text, text.index(selector)))} — '
+                                'media details panel base styles must live in its component module')
+    r.check('CSS ownership: media details panel', problems)
+
+    gallery_inspector = next((path for path in CSS_FILES
+                              if path.name == 'galleryInspector.css'), None)
+    gallery = next((path for path in CSS_FILES if path.name == 'gallery.css'), None)
+    problems = []
+    if gallery_inspector is None:
+        problems.append('нет R34/static/css/features/galleryInspector.css')
+    else:
+        text = css_no_comments(read(gallery_inspector))
+        for required in ('.r34-grid-inspector-backdrop {',
+                         '.r34-grid-inspector {',
+                         '.r34-grid-inspector[hidden]',
+                         '.r34-grid-inspector.is-open',
+                         '.r34-grid-inspector-handle',
+                         '.r34-grid-inspector-header',
+                         '.r34-grid-inspector-body {'):
+            if required not in text:
+                problems.append(f'{where(gallery_inspector, 1)} — нет {required}')
+        if 'static/css/features/galleryInspector.css' not in index_html:
+            problems.append('R34/index.html — не подключён galleryInspector.css')
+    if gallery:
+        text = css_no_comments(read(gallery))
+        for selector in ('.r34-grid-inspector-backdrop {',
+                         '.r34-grid-inspector {',
+                         '.r34-grid-inspector[hidden]',
+                         '.r34-grid-inspector.is-open',
+                         '.r34-grid-inspector-header {',
+                         '.r34-grid-inspector-body {'):
+            if selector in text:
+                problems.append(f'{where(gallery, line_of(text, text.index(selector)))} — '
+                                'gallery inspector shell styles must live in its feature module')
+    r.check('CSS ownership: gallery inspector feature', problems)
+
+    controls = next((path for path in CSS_FILES if path.name == 'controls.css'), None)
+    gallery = next((path for path in CSS_FILES if path.name == 'gallery.css'), None)
+    problems = []
+    if controls is None:
+        problems.append('нет R34/static/css/controls.css')
+    else:
+        text = css_no_comments(read(controls))
+        for required in ('.sound-control-wrapper {',
+                         '.sound-volume-slider-container {',
+                         '.sound-volume-slider {',
+                         '.sound-toggle-btn {'):
+            if required not in text:
+                problems.append(f'{where(controls, 1)} — нет {required}')
+        if 'static/css/controls.css' not in index_html:
+            problems.append('R34/index.html — не подключён controls.css')
+    if gallery:
+        text = css_no_comments(read(gallery))
+        pattern = (r'(?m)^\\.sound-control-wrapper\\s*\\{|'
+                   r'^\\.sound-volume-slider-container\\s*\\{|'
+                   r'^\\.sound-volume-slider\\s*\\{|'
+                   r'^\\.sound-toggle-btn\\s*\\{')
+        for match in re.finditer(pattern, text):
+            problems.append(f'{where(gallery, line_of(text, match.start()))} — '
+                            'base card sound-control styles must live in controls.css')
+    r.check('CSS ownership: card sound controls', problems)
+
+    media_source = next((path for path in CSS_FILES
+                         if path.name == 'mediaSource.css'), None)
+    gallery = next((path for path in CSS_FILES if path.name == 'gallery.css'), None)
+    problems = []
+    if media_source is None:
+        problems.append('нет R34/static/css/components/mediaSource.css')
+    else:
+        text = css_no_comments(read(media_source))
+        for required in ('.media-source-block {', '.r34-source-header {',
+                         '.r34-source-link-btn {', '.r34-source-row {',
+                         '.r34-source-icon-btn {', '@media (max-width: 520px)'):
+            if required not in text:
+                problems.append(f'{where(media_source, 1)} — нет {required}')
+        if 'static/css/components/mediaSource.css' not in index_html:
+            problems.append('R34/index.html — не подключён mediaSource.css')
+    if gallery:
+        text = css_no_comments(read(gallery))
+        pattern = (r'(?m)^\\.media-source-block\\s*\\{|'
+                   r'^\\.r34-source-header\\s*\\{|'
+                   r'^\\.r34-source-link-btn\\s*\\{|'
+                   r'^\\.r34-source-row\\s*\\{|'
+                   r'^\\.r34-source-icon-btn\\s*\\{')
+        for match in re.finditer(pattern, text):
+            problems.append(f'{where(gallery, line_of(text, match.start()))} — '
+                            'shared media source styles must live in mediaSource.css')
+    r.check('CSS ownership: shared media source component', problems)
+
+    gallery_card = next((path for path in CSS_FILES
+                         if path.name == 'galleryCard.css'), None)
+    gallery = next((path for path in CSS_FILES if path.name == 'gallery.css'), None)
+    problems = []
+    if gallery_card is None:
+        problems.append('нет R34/static/css/features/galleryCard.css')
+    else:
+        text = css_no_comments(read(gallery_card))
+        for required in ('.media-container {', '.media-container.media-unloaded',
+                         '.media-placeholder-slot {', '.media-card-api-error {',
+                         '.media-container.is-inspected {',
+                         '.media-container.long-truncated {', '.gif-label {'):
+            if required not in text:
+                problems.append(f'{where(gallery_card, 1)} — нет {required}')
+        if 'static/css/features/galleryCard.css' not in index_html:
+            problems.append('R34/index.html — не подключён galleryCard.css')
+    if gallery:
+        text = css_no_comments(read(gallery))
+        pattern = (r'(?m)^\\.media-container\\.media-unloaded\\s*\\{|'
+                   r'^\\.media-placeholder-slot\\s*\\{|'
+                   r'^\\.media-card-api-error\\s*\\{|'
+                   r'^\\.media-container\\.is-inspected\\s*\\{|'
+                   r'^\\.media-container\\.long-truncated\\s*\\{|'
+                   r'^\\.gif-label\\s*\\{')
+        for match in re.finditer(pattern, text):
+            problems.append(f'{where(gallery, line_of(text, match.start()))} — '
+                            'gallery card shell styles must live in galleryCard.css')
+    r.check('CSS ownership: gallery card feature', problems)
+
+    toast = next((path for path in CSS_FILES if path.name == 'toast.css'), None)
+    ui = next((path for path in CSS_FILES if path.name == 'ui.css'), None)
+    problems = []
+    if toast is None:
+        problems.append('нет R34/static/css/components/toast.css')
+    else:
+        text = css_no_comments(read(toast))
+        for required in ('.r34-toast {', '.r34-toast.show', '.r34-toast-icon',
+                         '.r34-toast-success', '.r34-toast-danger',
+                         '.r34-toast-warning', '.r34-toast-info',
+                         '@media (max-width: 600px)'):
+            if required not in text:
+                problems.append(f'{where(toast, 1)} — нет {required}')
+        if 'static/css/components/toast.css' not in index_html:
+            problems.append('R34/index.html — не подключён toast.css')
+    if ui:
+        text = css_no_comments(read(ui))
+        for match in re.finditer(r'\.r34-toast(?:-[\w-]+)?(?:\.show)?', text):
+            problems.append(f'{where(ui, line_of(text, match.start()))} — '
+                            'shared toast styles must live in components/toast.css')
+    r.check('CSS ownership: shared toast component', problems)
+
+    settings_shell = next((path for path in CSS_FILES
+                           if path.name == 'settingsShell.css'), None)
+    ui = next((path for path in CSS_FILES if path.name == 'ui.css'), None)
+    problems = []
+    if settings_shell is None:
+        problems.append('нет R34/static/css/features/settingsShell.css')
+    else:
+        text = css_no_comments(read(settings_shell))
+        for required in ('.settings-header-actions', '.settings-reset-btn',
+                         '.settings-shell {', '.settings-tabs {',
+                         '.settings-tab-btn', '.settings-tab-icon',
+                         '.settings-tab-pane'):
+            if required not in text:
+                problems.append(f'{where(settings_shell, 1)} — нет {required}')
+        if 'static/css/features/settingsShell.css' not in index_html:
+            problems.append('R34/index.html — не подключён settingsShell.css')
+    if ui:
+        text = css_no_comments(read(ui))
+        for match in re.finditer(r'\.settings-(?:header-actions|reset-btn|shell|tabs|tab-btn|tab-icon|tab-pane)', text):
+            problems.append(f'{where(ui, line_of(text, match.start()))} — '
+                            'settings shell styles must live in settingsShell.css')
+    r.check('CSS ownership: settings shell feature', problems)
+
+    settings_rows = next((path for path in CSS_FILES
+                          if path.name == 'settingsRows.css'), None)
+    ui = next((path for path in CSS_FILES if path.name == 'ui.css'), None)
+    problems = []
+    if settings_rows is None:
+        problems.append('нет R34/static/css/features/settingsRows.css')
+    else:
+        text = css_no_comments(read(settings_rows))
+        for required in ('.settings-section-title', '.settings-row',
+                         '.settings-row-container', '.settings-status-msg',
+                         '.settings-label-group', '.settings-value',
+                         '.info-btn', '.info-help-box', '.settings-range',
+                         '.input-mini-num'):
+            if required not in text:
+                problems.append(f'{where(settings_rows, 1)} — нет {required}')
+        if 'static/css/features/settingsRows.css' not in index_html:
+            problems.append('R34/index.html — не подключён settingsRows.css')
+    if ui:
+        text = css_no_comments(read(ui))
+        for match in re.finditer(r'(?m)^\.settings-(?:section-title|row|row-container|status-msg|label-group|value)\s*\{'
+                                 r'|^\.info-(?:btn|help-box)\s*\{'
+                                 r'|^\.settings-range\s*\{'
+                                 r'|^\.input-mini-num\s*\{', text):
+            problems.append(f'{where(ui, line_of(text, match.start()))} — '
+                            'settings row/control styles must live in settingsRows.css')
+    r.check('CSS ownership: settings rows feature', problems)
+
+    settings_duration = next((path for path in CSS_FILES
+                              if path.name == 'settingsDuration.css'), None)
+    ui = next((path for path in CSS_FILES if path.name == 'ui.css'), None)
+    problems = []
+    if settings_duration is None:
+        problems.append('нет R34/static/css/features/settingsDuration.css')
+    else:
+        text = css_no_comments(read(settings_duration))
+        for required in ('.settings-duration-container', '.duration-label-row',
+                         '.duration-label-text', '.duration-preset-row',
+                         '.duration-preset-btn', '.duration-preset-btn.active'):
+            if required not in text:
+                problems.append(f'{where(settings_duration, 1)} — нет {required}')
+        if 'static/css/features/settingsDuration.css' not in index_html:
+            problems.append('R34/index.html — не подключён settingsDuration.css')
+    if ui:
+        text = css_no_comments(read(ui))
+        for match in re.finditer(r'(?m)^\.settings-duration-container\s*\{'
+                                 r'|^\.duration-(?:label-row|label-text|preset-row|preset-btn)', text):
+            problems.append(f'{where(ui, line_of(text, match.start()))} — '
+                            'settings duration styles must live in settingsDuration.css')
+    r.check('CSS ownership: settings duration feature', problems)
+
+    settings_optimization = next((path for path in CSS_FILES
+                                  if path.name == 'settingsOptimization.css'), None)
+    ui = next((path for path in CSS_FILES if path.name == 'ui.css'), None)
+    problems = []
+    if settings_optimization is None:
+        problems.append('нет R34/static/css/features/settingsOptimization.css')
+    else:
+        text = css_no_comments(read(settings_optimization))
+        for required in ('.settings-col-header', '.cols-opt-badge',
+                         '.settings-opt-note', '.warn-icon',
+                         '.settings-logout-group', '.settings-logout-link'):
+            if required not in text:
+                problems.append(f'{where(settings_optimization, 1)} — нет {required}')
+        if 'static/css/features/settingsOptimization.css' not in index_html:
+            problems.append('R34/index.html — не подключён settingsOptimization.css')
+    if ui:
+        text = css_no_comments(read(ui))
+        for match in re.finditer(r'(?m)^\.settings-col-header\s*\{'
+                                 r'|^\.cols-opt-badge\s*\{'
+                                 r'|^\.settings-opt-note\s*\{'
+                                 r'|^\.warn-icon\s*\{'
+                                 r'|^\.settings-logout-(?:group|link)\s*\{', text):
+            problems.append(f'{where(ui, line_of(text, match.start()))} — '
+                            'settings optimization styles must live in settingsOptimization.css')
+    r.check('CSS ownership: settings optimization feature', problems)
+
+    settings_advanced = next((path for path in CSS_FILES
+                              if path.name == 'settingsAdvanced.css'), None)
+    ui = next((path for path in CSS_FILES if path.name == 'ui.css'), None)
+    problems = []
+    if settings_advanced is None:
+        problems.append('нет R34/static/css/features/settingsAdvanced.css')
+    else:
+        text = css_no_comments(read(settings_advanced))
+        for required in ('.advanced-options-col', '.settings-option--divided',
+                         '.settings-row--wrap', '.color-picker',
+                         '.theme-color-dot', '.settings-perf-block',
+                         '.info-btn--turso', '.turso-link'):
+            if required not in text:
+                problems.append(f'{where(settings_advanced, 1)} — нет {required}')
+        if 'static/css/features/settingsAdvanced.css' not in index_html:
+            problems.append('R34/index.html — не подключён settingsAdvanced.css')
+    if ui:
+        text = css_no_comments(read(ui))
+        for match in re.finditer(r'(?m)^\.advanced-options-col|'
+                                 r'^\.settings-option--divided|'
+                                 r'^\.settings-row--wrap|'
+                                 r'^\.theme-color-dot|'
+                                 r'^\.settings-perf-block|'
+                                 r'^\.info-btn--(?:warn|turso)|'
+                                 r'^\.turso-link', text):
+            problems.append(f'{where(ui, line_of(text, match.start()))} — '
+                            'settings advanced styles must live in settingsAdvanced.css')
+    r.check('CSS ownership: settings advanced feature', problems)
+
+    settings_expert = next((path for path in CSS_FILES
+                            if path.name == 'settingsExpert.css'), None)
+    ui = next((path for path in CSS_FILES if path.name == 'ui.css'), None)
+    problems = []
+    if settings_expert is None:
+        problems.append('нет R34/static/css/features/settingsExpert.css')
+    else:
+        text = css_no_comments(read(settings_expert))
+        for required in ('.expert-pane-header', '.expert-container',
+                         '.expert-controls-bar', '.expert-presets-row',
+                         '.expert-variables-grid', '.expert-card-row',
+                         '.expert-hover-demo--scale'):
+            if required not in text:
+                problems.append(f'{where(settings_expert, 1)} — нет {required}')
+        if 'static/css/features/settingsExpert.css' not in index_html:
+            problems.append('R34/index.html — не подключён settingsExpert.css')
+    if ui:
+        text = css_no_comments(read(ui))
+        for match in re.finditer(r'(?m)^\.expert-(?:pane-header|container|controls-bar|presets-row|variables-grid|card-row)\b', text):
+            problems.append(f'{where(ui, line_of(text, match.start()))} — '
+                            'settings expert styles must live in settingsExpert.css')
+    r.check('CSS ownership: settings expert feature', problems)
+
+    favorites_toolbar = next((path for path in CSS_FILES
+                              if path.name == 'favoritesToolbar.css'), None)
+    ui = next((path for path in CSS_FILES if path.name == 'ui.css'), None)
+    problems = []
+    if favorites_toolbar is None:
+        problems.append('нет R34/static/css/features/favoritesToolbar.css')
+    else:
+        text = css_no_comments(read(favorites_toolbar))
+        for required in ('.fav-toolbar', '.fav-refresh-btn',
+                         '.fav-cols-wrapper', '.fav-cols-label',
+                         '.fav-columns-selector', '.fav-col-btn'):
+            if required not in text:
+                problems.append(f'{where(favorites_toolbar, 1)} — нет {required}')
+        if 'static/css/features/favoritesToolbar.css' not in index_html:
+            problems.append('R34/index.html — не подключён favoritesToolbar.css')
+    if ui:
+        text = css_no_comments(read(ui))
+        for match in re.finditer(r'(?m)^\.fav-(?:toolbar|refresh-btn|cols-wrapper|cols-label)|'
+                                 r'^#favColumnsGroup', text):
+            problems.append(f'{where(ui, line_of(text, match.start()))} — '
+                            'favorites toolbar styles must live in favoritesToolbar.css')
+    r.check('CSS ownership: favorites toolbar feature', problems)
+
+    pagination = next((path for path in CSS_FILES
+                       if path.name == 'pagination.css'), None)
+    settings_pc = next((path for path in CSS_FILES
+                        if path.name == 'settingsPC.css'), None)
+    ui = next((path for path in CSS_FILES if path.name == 'ui.css'), None)
+    problems = []
+    if pagination is None:
+        problems.append('нет R34/static/css/pagination.css')
+    else:
+        text = css_no_comments(read(pagination))
+        for required in ('.pagination-loader', '.r34-pagination',
+                         '.r34-pagination-btn', '.r34-pagination-dots'):
+            if required not in text:
+                problems.append(f'{where(pagination, 1)} — нет {required}')
+        if 'static/css/pagination.css' not in index_html:
+            problems.append('R34/index.html — не подключён pagination.css')
+    if settings_pc is None:
+        problems.append('нет R34/static/css/features/settingsPC.css')
+    else:
+        text = css_no_comments(read(settings_pc))
+        for required in ('.pc-only-badge', '.settings-option.pc-only-disabled',
+                         'html.r34-apk'):
+            if required not in text:
+                problems.append(f'{where(settings_pc, 1)} — нет {required}')
+        if 'static/css/features/settingsPC.css' not in index_html:
+            problems.append('R34/index.html — не подключён settingsPC.css')
+    if ui:
+        text = css_no_comments(read(ui))
+        for match in re.finditer(r'(?m)^\.r34-pagination|'
+                                 r'^\.pagination-loader|'
+                                 r'^\.pc-only-badge|'
+                                 r'^\.settings-option\.pc-only-disabled|'
+                                 r'^html\.r34-apk', text):
+            problems.append(f'{where(ui, line_of(text, match.start()))} — '
+                            'pagination/PC-only styles must leave ui.css')
+    r.check('CSS ownership: pagination and PC settings', problems)
+
+    settings_modal = next((path for path in CSS_FILES
+                           if path.name == 'settingsModal.css'), None)
+    search = next((path for path in CSS_FILES if path.name == 'search.css'), None)
+    problems = []
+    if settings_modal is None:
+        problems.append('нет R34/static/css/features/settingsModal.css')
+    else:
+        text = css_no_comments(read(settings_modal))
+        for required in ('html.modal-open', '.settings-modal-body',
+                         '.settings-modal-card', '.settings-option'):
+            if required not in text:
+                problems.append(f'{where(settings_modal, 1)} — нет {required}')
+        if 'static/css/features/settingsModal.css' not in index_html:
+            problems.append('R34/index.html — не подключён settingsModal.css')
+    r.check('CSS ownership: settings modal from search', problems)
+
+    search_effects = next((path for path in CSS_FILES
+                           if path.name == 'searchEffects.css'), None)
+    problems = []
+    if search_effects is None:
+        problems.append('нет R34/static/css/features/searchEffects.css')
+    else:
+        text = css_no_comments(read(search_effects))
+        for required in ('@property --r34-ring',
+                         '.r34-search-row:focus-within::after',
+                         '.r34-search-row:focus-within .r34-search-arrow-btn'):
+            if required not in text:
+                problems.append(f'{where(search_effects, 1)} — нет {required}')
+        if 'static/css/features/searchEffects.css' not in index_html:
+            problems.append('R34/index.html — не подключён searchEffects.css')
+    r.check('CSS ownership: search effects feature', problems)
+
+    search_suggestions = next((path for path in CSS_FILES
+                               if path.name == 'searchSuggestions.css'), None)
+    problems = []
+    if search_suggestions is None:
+        problems.append('нет R34/static/css/features/searchSuggestions.css')
+    else:
+        text = css_no_comments(read(search_suggestions))
+        for required in ('.suggestions-container', '.suggestion-item',
+                         '.suggestion-item span'):
+            if required not in text:
+                problems.append(f'{where(search_suggestions, 1)} — нет {required}')
+        if 'static/css/features/searchSuggestions.css' not in index_html:
+            problems.append('R34/index.html — не подключён searchSuggestions.css')
+    r.check('CSS ownership: search suggestions feature', problems)
+
+    lobby_menu = next((path for path in CSS_FILES
+                       if path.name == 'lobbyMenu.css'), None)
+    problems = []
+    if lobby_menu is None:
+        problems.append('нет R34/static/css/features/lobbyMenu.css')
+    else:
+        text = css_no_comments(read(lobby_menu))
+        for required in ('.game-badge-gradient-primary', '.game-logo-icon',
+                         '.game-menu-title', '.game-modes-grid',
+                         '.game-mode-card'):
+            if required not in text:
+                problems.append(f'{where(lobby_menu, 1)} — нет {required}')
+        if 'static/css/features/lobbyMenu.css' not in index_html:
+            problems.append('R34/index.html — не подключён lobbyMenu.css')
+    r.check('CSS ownership: lobby menu feature', problems)
+
+    lobby_controls = next((path for path in CSS_FILES
+                           if path.name == 'lobbyControls.css'), None)
+    problems = []
+    if lobby_controls is None:
+        problems.append('нет R34/static/css/features/lobbyControls.css')
+    else:
+        text = css_no_comments(read(lobby_controls))
+        for required in ('.game-custom-dropdown', '.game-custom-dropdown-trigger',
+                         '.game-custom-dropdown-panel', '.game-select'):
+            if required not in text:
+                problems.append(f'{where(lobby_controls, 1)} — нет {required}')
+        if 'static/css/features/lobbyControls.css' not in index_html:
+            problems.append('R34/index.html — не подключён lobbyControls.css')
+    r.check('CSS ownership: lobby controls feature', problems)
+
+    settings_search = next((path for path in CSS_FILES
+                            if path.name == 'settingsSearch.css'), None)
+    ui = next((path for path in CSS_FILES if path.name == 'ui.css'), None)
+    problems = []
+    if settings_search is None:
+        problems.append('нет R34/static/css/features/settingsSearch.css')
+    else:
+        text = css_no_comments(read(settings_search))
+        for required in ('.settings-title-group', '.settings-search-bar',
+                         '.settings-search-input', '.settings-search-clear',
+                         '.settings-search-empty', '.settings-search-pane-title',
+                         '.settings-modal .search-hidden',
+                         '.settings-shell.is-searching'):
+            if required not in text:
+                problems.append(f'{where(settings_search, 1)} — нет {required}')
+        if 'static/css/features/settingsSearch.css' not in index_html:
+            problems.append('R34/index.html — не подключён settingsSearch.css')
+    if ui:
+        text = css_no_comments(read(ui))
+        for match in re.finditer(r'\.settings-title-group|'
+                                 r'\.settings-search-[\w-]*|'
+                                 r'\.settings-modal\s+\.search-hidden|'
+                                 r'\.settings-shell\.is-searching', text):
+            problems.append(f'{where(ui, line_of(text, match.start()))} — '
+                            'settings search styles must live in settingsSearch.css')
+    r.check('CSS ownership: settings search feature', problems)
+
 
 # ---------------------------------------------------------------------------
 # JS
@@ -1941,6 +2621,26 @@ def check_js(r):
                     )
 
     r.check(f'{imports} импортов разрешаются', problems)
+
+    online_ui = R34 / 'static' / 'js' / 'puzzle' / 'onlineUI.js'
+    online_ui_text = read(online_ui)
+    unsafe_player_name = re.compile(
+        r'\$\{\s*(?!escapeHtml\()\s*(?:p\.name|winnerName)\b[^}]*\}')
+    problems = []
+    for match in unsafe_player_name.finditer(online_ui_text):
+        problems.append(f'{where(online_ui, line_of(online_ui_text, match.start()))} — '
+                        'удалённое имя игрока попадает в HTML без escapeHtml')
+    if not re.search(
+            r"import\s+\{\s*escapeHtml\s*\}\s+from\s+['\"]\.\./utils\.js['\"]",
+            online_ui_text):
+        problems.append(f'{rel(online_ui)} — escapeHtml не импортирован')
+    unsafe_fixture = '`<span>${p.name}</span>`'
+    safe_fixture = '`<span>${escapeHtml(p.name)}</span>`'
+    if not unsafe_player_name.search(unsafe_fixture):
+        problems.append('ловец XSS ника пропускает небезопасную фикстуру')
+    if unsafe_player_name.search(safe_fixture):
+        problems.append('ловец XSS ника отклоняет безопасную фикстуру')
+    r.check('online puzzle remote player names are HTML-escaped', problems)
 
     problems = []
     for relative, required in REQUIRED_FEATURE_BINDINGS.items():

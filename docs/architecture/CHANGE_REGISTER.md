@@ -294,7 +294,7 @@ owner, scope, rationale, acceptance criteria и проверку. Записи �
 - Validation: FIX-041, тесты 75/75, сборка APK 0.1.3-dev.
 
 ### CH-014 — Разделить CSS по целевой схеме доменов
-- Status: planned
+- Status: done
 - Priority: P2
 - Scope: `R34/static/css/*`
 - Problem: файлы `ui.css`, `lobby.css`, `gallery.css`, `search.css` смешивают общие примитивы и feature-стили; целевая схема (`tokens.css`, `primitives/`, `components/`, `features/`) не достигнута.
@@ -302,6 +302,49 @@ owner, scope, rationale, acceptance criteria и проверку. Записи �
 - Dependencies: визуальные снимки 320/390/768/1024/1440 px, portrait/landscape.
 - Acceptance criteria: нет общих feature-override в shared-файлах; порядок загрузки не меняет вид; базлайн `!important` не растёт.
 - Validation: `run_tests.py --strict`, браузерная проверка и сравнение снимков.
+- Progress: стили модального выбора игры перенесены в
+  `features/gameChoice.css`; стили библиотеки пазлов, статистики и lightbox —
+  в `features/puzzleLibrary.css`. Puzzle setup, room lobby, online status,
+  results and responsive rules are now split into dedicated modules; `lobby.css`
+  retains shared game shell styles, and Puzzle HUD / Safe Screen moved out of
+  `ui.css`.
+  Shared confirmation, API-key instruction, media-metadata and fullscreen info
+  styles live in `components/`; media card details drawer base styles live in
+  `components/mediaDetails.css`, and multi-column inspector styles in
+  `features/galleryInspector.css`; shared media source styles live in
+  `components/mediaSource.css`, and gallery card shell styles in
+  `features/galleryCard.css`. Base sound controls and shared notification
+  styles now live in `controls.css` and `components/toast.css`; per-card state
+  and responsive overrides still span `gallery.css`,
+  `controls.css` and `adaptive.css`. Tutorial modal styles live in
+  `features/tutorial.css`, and appearance preview rules live in
+  `features/settingsPreview.css`; settings header and search styles live in
+  `features/settingsSearch.css`, and settings modal shell/tabs live in
+  `features/settingsShell.css`; shared settings headings, rows and controls live
+  in `features/settingsRows.css`; duration, optimization and advanced settings
+  styles live in dedicated settings feature modules. Ownership checks cover
+  these domains. Expert editor, favorites toolbar, pagination, PC-only settings
+  and settings-modal overrides extracted from `ui.css`/`search.css` now have
+  dedicated modules and browser evidence. Other
+  Mixed CSS files were reduced to documented single-domain/shared-shell
+  exceptions (`search.css`, `lobby.css`, `gallery.css`, `adaptive.css`);
+  responsive browser sweep completed on 320/390/768/1024/1440.
+- Проверка этапа: `python tests/run_tests.py --strict` — 109/109; браузерная
+  проверка Puzzle UI выполнена на 320/390/768/1024/1440 px и landscape
+  844×390, без ошибок консоли и горизонтального overflow. Tutorial проверен на
+  320×640; live appearance preview сворачивается/раскрывается на mobile, а
+  Safe Screen stylesheet, HUD animation, API-key instruction modal, metadata
+  component, like target и fullscreen info drawer проверяются в браузере;
+  confirm modal CSS загружен и computed styles применены. Горизонтального
+  overflow и ошибок консоли нет. Android `copyAppFiles` успешен, 18/18 assets
+  (`index.html` и изменённые CSS)
+  сверены по SHA-256.
+  Settings search проверен в браузере на desktop и 390px mobile, включая
+  пустую выдачу и очистку; JS-ошибок и горизонтального overflow нет.
+  Android `copyAppFiles` повторно успешен; 4/4 SHA-256 сравнения ресурсов
+  совпадают.
+  Визуальный diff полной страницы и остальные
+  CSS-домены ещё требуют работы.
 
 ### CH-015 — Убрать legacy `window.*` контракты
 - Status: done

@@ -1,0 +1,176 @@
+/* ═══ Избранное: toolbar и column selector ═══ */
+
+/* ══════════════════════════════════════════════
+   Панель управления Избранным (Favorites Toolbar)
+   ══════════════════════════════════════════════ */
+.fav-toolbar {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+  justify-content: center;
+  margin-bottom: 30px;
+  align-items: center;
+}
+
+.fav-refresh-btn {
+  padding: 10px 20px;
+  background: var(--glass-bg, rgba(255, 255, 255, 0.05));
+  color: #fff;
+  border: 1px solid var(--glass-border, rgba(255, 255, 255, 0.1));
+  border-radius: var(--radius-sm, 10px);
+  font-weight: 600;
+  font-size: 0.9rem;
+  cursor: pointer;
+  transition: background-color var(--dur) var(--ease), border-color var(--dur) var(--ease), transform var(--dur) var(--ease), opacity var(--dur) var(--ease);
+  white-space: nowrap;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+body.can-hover .fav-refresh-btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(255, 255, 255, 0.2);
+  transform: translateY(-1px);
+}
+
+/* Состояние «идёт обновление»: кнопка заблокирована и крутит спиннер, иначе
+   при быстром ответе сервера нажатие выглядит как не сработавшее. */
+.fav-refresh-btn.is-loading {
+  cursor: progress;
+  opacity: 0.75;
+}
+
+body.can-hover .fav-refresh-btn.is-loading:hover {
+  background: var(--glass-bg, rgba(255, 255, 255, 0.05));
+  border-color: var(--glass-border, rgba(255, 255, 255, 0.1));
+  transform: none;
+}
+
+.fav-refresh-spinner {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.25);
+  border-top-color: var(--accent, #ff3b6b);
+  animation: favRefreshSpin 0.7s linear infinite;
+}
+
+@keyframes favRefreshSpin {
+  to { transform: rotate(360deg); }
+}
+
+.fav-cols-wrapper {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--glass-bg, rgba(255, 255, 255, 0.05));
+  border: 1px solid var(--glass-border, rgba(255, 255, 255, 0.1));
+  padding: 5px 10px 5px 14px;
+  border-radius: var(--radius-sm, 10px);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.fav-cols-label {
+  font-size: 0.88rem;
+  color: rgba(255, 255, 255, 0.75);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+#favColumnsGroup.columns-selector,
+.fav-columns-selector {
+  width: auto !important;
+  min-width: 180px;
+  display: inline-flex !important;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 4px;
+  background: rgba(0, 0, 0, 0.3);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 8px;
+}
+
+#favColumnsGroup .fav-col-btn {
+  flex: 1 1 0;
+  min-width: 32px !important;
+  height: 32px !important;
+  padding: 0 6px !important;
+  border: none !important;
+  border-radius: 6px !important;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.75);
+  font-size: 0.85rem !important;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color var(--dur) var(--ease), color var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
+}
+
+body.can-hover #favColumnsGroup .fav-col-btn:hover,
+body:not(.can-hover) #favColumnsGroup .fav-col-btn:active {
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+}
+
+#favColumnsGroup .fav-col-btn.active {
+  background: linear-gradient(135deg, var(--accent) 0%, var(--accent-alt) 100%) !important;
+  color: #fff !important;
+  box-shadow: 0 2px 8px var(--accent-glow);
+}
+
+/* На телефоне тесная таблетка на 180px даёт кнопкам всего ~30px — вместо
+   этого растягиваем панель колонок на всю ширину строки, тогда каждая из
+   5 кнопок получает свою равную долю ширины и становится удобной под палец.
+   Правило здесь (а не в adaptive.css) специально: ui.css подключается
+   последним, поэтому только тут медиа-запрос гарантированно побеждает
+   базовые правила выше с той же специфичностью и !important. */
+@media (max-width: 600px) {
+  .fav-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .fav-refresh-btn {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .fav-cols-wrapper {
+    width: 100%;
+  }
+
+  .fav-cols-label {
+    flex-shrink: 0;
+  }
+
+  /* Именно flex-grow, а не width:100% — селектор живёт рядом с лейблом
+     "Колонки:" внутри flex-строки, и width:100% на flex-элементе с соседом
+     заставляет браузер сжимать его обратно, чтобы не переполнить строку
+     (из-за этого кнопки внутри становились ещё уже, а не шире). */
+  #favColumnsGroup.columns-selector,
+  .fav-columns-selector {
+    width: auto !important;
+    flex: 1 1 auto !important;
+    min-width: 0;
+  }
+
+  /* min-width — жёсткий пол: даже если контейнер почему-то не дорастёт
+     до полной ширины, кнопка не сможет ужаться тоньше этого значения
+     (flex-shrink не может пересилить явный min-width). */
+  #favColumnsGroup .fav-col-btn {
+    flex: 1 1 44px !important;
+    min-width: 44px !important;
+    height: 46px !important;
+    font-size: 0.95rem !important;
+    padding: 0 6px !important;
+  }
+}
+
