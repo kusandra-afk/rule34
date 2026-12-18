@@ -6,7 +6,7 @@ import { saveTursoConfigToServer } from '../init/initServerSync.js';
 import { colorPresets, bgPresets, fontPresets } from '../theme/themePresets.js';
 import { debouncedSaveSetting, setAccent, syncScrollbarStyles, clearExpertOverrides } from '../theme/themeManager.js?v=2.0.1';
 import { showToast } from '../utils/toast.js';
-import { showConfirmModal } from '../modals/confirmModal.js';
+import { showConfirmModal } from '../modals/confirmModal.js?v=1.0.1';
 import { getExpertStylesEditor } from '../features/expertStylesEditor.js';
 
 export function initAppearanceSettings({
@@ -18,12 +18,17 @@ export function initAppearanceSettings({
     updateColumnsSelectorUI,
     applyPcOnlyDisabledState,
     updateLikesGroupVisibility,
+    updateDurationContainerUI,
+    handleDurationChange,
     mountLivePreview,
     stopDemoScrollImpl,
     updateTabColors
 }) {
     let currentSort = getCurrentSort();
     let collapsePreviewFullscreen = () => {};
+    const durationPresetBtns = document.querySelectorAll('.duration-preset-btn');
+    const settingsOnlyGifsCheckbox = document.getElementById('settingsOnlyGifsCheckbox');
+    const settingsMinDurationEnabledCheckbox = document.getElementById('settingsMinDurationEnabledCheckbox');
     // 1. Акцентный цвет
     // Источник правды один — r34_theme_accent. И кружки, и пикер, и ручное
     // поле, и пресеты из режима разработчика идут через setAccent(), так что
@@ -741,6 +746,39 @@ export function initAppearanceSettings({
             applyThemeSettings();
         });
     }
+
+    // 8.1. Поведение шапки при прокрутке
+    const notifyHeaderSettings = () => {
+        window.dispatchEvent(new CustomEvent('r34:header-settings-changed'));
+    };
+    const settingsHeaderBehaviorSelect = document.getElementById('settingsHeaderBehaviorSelect');
+    if (settingsHeaderBehaviorSelect) {
+        settingsHeaderBehaviorSelect.addEventListener('change', () => {
+            localStorage.setItem('r34_header_behavior', settingsHeaderBehaviorSelect.value || 'smart');
+            notifyHeaderSettings();
+        });
+    }
+    const settingsHeaderRevealSelect = document.getElementById('settingsHeaderRevealSelect');
+    if (settingsHeaderRevealSelect) {
+        settingsHeaderRevealSelect.addEventListener('change', () => {
+            localStorage.setItem('r34_header_reveal_threshold', settingsHeaderRevealSelect.value || 'auto');
+            notifyHeaderSettings();
+        });
+    }
+    const settingsHeaderTouchOnlyCheckbox = document.getElementById('settingsHeaderTouchOnlyCheckbox');
+    if (settingsHeaderTouchOnlyCheckbox) {
+        settingsHeaderTouchOnlyCheckbox.addEventListener('change', () => {
+            localStorage.setItem('r34_header_touch_only', settingsHeaderTouchOnlyCheckbox.checked ? 'true' : 'false');
+            notifyHeaderSettings();
+        });
+    }
+    const settingsHeaderTwoStepCheckbox = document.getElementById('settingsHeaderTwoStepCheckbox');
+    if (settingsHeaderTwoStepCheckbox) {
+        settingsHeaderTwoStepCheckbox.addEventListener('change', () => {
+            localStorage.setItem('r34_header_two_step', settingsHeaderTwoStepCheckbox.checked ? 'true' : 'false');
+            notifyHeaderSettings();
+        });
+    }
         
     // 9. Turso sync settings
     const settingsTursoSyncCheckbox = document.getElementById('settingsTursoSyncCheckbox');
@@ -941,10 +979,30 @@ export function initAppearanceSettings({
         if (settingsMinDurationEnabledCheckbox) {
     settingsMinDurationEnabledCheckbox.addEventListener('change', () => {
         const enabled = settingsMinDurationEnabledCheckbox.checked;
+        // «Только GIF» и фильтр длительности взаимоисключающие.
+        const gifWasEnabled = !!settingsOnlyGifsCheckbox && settingsOnlyGifsCheckbox.checked;
         localStorage.setItem('r34_min_duration_enabled', enabled ? 'true' : 'false');
+        if (enabled && gifWasEnabled) {
+            settingsOnlyGifsCheckbox.checked = false;
+            localStorage.setItem('r34_only_gifs', 'false');
+        }
         updateDurationContainerUI(enabled);
+        if (enabled && gifWasEnabled) {
+            // Лента была загружена с тегом gif — перезагружаем её без него.
+            scrollToTopForFloatingSearch();
+            if (appRefs.gallery && typeof appRefs.gallery.updateCountDisplay === 'function') {
+                appRefs.gallery.updateCountDisplay();
+            }
+            if (appRefs.galleryController && appRefs.tagSearch) {
+                appRefs.galleryController.resetAndLoad(appRefs.tagSearch.getTagsQuery());
+            }
+            return;
+        }
         if (appRefs.gallery && typeof appRefs.gallery.applyDurationFilter === 'function') {
             appRefs.gallery.applyDurationFilter();
+        }
+        if (appRefs.gallery && typeof appRefs.gallery.updateCountDisplay === 'function') {
+            appRefs.gallery.updateCountDisplay();
         }
     });
         }
@@ -1019,8 +1077,23 @@ export function initAppearanceSettings({
         // Только GIF
         if (settingsOnlyGifsCheckbox) {
     settingsOnlyGifsCheckbox.addEventListener('change', () => {
-        localStorage.setItem('r34_only_gifs', settingsOnlyGifsCheckbox.checked ? 'true' : 'false');
+        const enabled = settingsOnlyGifsCheckbox.checked;
+        // «Только GIF» и фильтр длительности взаимоисключающие.
+        if (enabled) {
+            if (settingsMinDurationEnabledCheckbox && settingsMinDurationEnabledCheckbox.checked) {
+                settingsMinDurationEnabledCheckbox.checked = false;
+            }
+            localStorage.setItem('r34_min_duration_enabled', 'false');
+            updateDurationContainerUI(false);
+        }
+        localStorage.setItem('r34_only_gifs', enabled ? 'true' : 'false');
         scrollToTopForFloatingSearch();
+        if (appRefs.gallery && typeof appRefs.gallery.applyDurationFilter === 'function') {
+            appRefs.gallery.applyDurationFilter();
+        }
+        if (appRefs.gallery && typeof appRefs.gallery.updateCountDisplay === 'function') {
+            appRefs.gallery.updateCountDisplay();
+        }
         if (appRefs.galleryController && appRefs.tagSearch) {
             appRefs.galleryController.resetAndLoad(appRefs.tagSearch.getTagsQuery());
         }
@@ -1228,7 +1301,11 @@ export function initAppearanceSettings({
             'r34_tag_size': '11',
             'r34_tags_only_on_hover': 'false',
             'r34_card_tags_display': 'true',
-            'r34_header_style': 'glass'
+            'r34_header_style': 'glass',
+            'r34_header_behavior': 'smart',
+            'r34_header_reveal_threshold': 'auto',
+            'r34_header_touch_only': 'true',
+            'r34_header_two_step': 'false'
         };
 
         Object.keys(appearanceDefaults).forEach(key => localStorage.setItem(key, appearanceDefaults[key]));
@@ -1254,6 +1331,8 @@ export function initAppearanceSettings({
             { id: 'settingsBgSelect', value: 'auto' },
             { id: 'settingsBgManual', value: 'auto' },
             { id: 'settingsHeaderStyleSelect', value: 'glass' },
+            { id: 'settingsHeaderBehaviorSelect', value: 'smart' },
+            { id: 'settingsHeaderRevealSelect', value: 'auto' },
             { id: 'settingsRadiusInput', value: '20' },
             { id: 'settingsRadiusManual', value: '20' },
             { id: 'settingsGapInput', value: '24' },
@@ -1319,6 +1398,16 @@ export function initAppearanceSettings({
         if (tagsOnHoverCheckbox) {
             tagsOnHoverCheckbox.checked = false;
         }
+
+        const headerTouchOnlyCheckbox = document.getElementById('settingsHeaderTouchOnlyCheckbox');
+        if (headerTouchOnlyCheckbox) {
+            headerTouchOnlyCheckbox.checked = true;
+        }
+        const headerTwoStepCheckbox = document.getElementById('settingsHeaderTwoStepCheckbox');
+        if (headerTwoStepCheckbox) {
+            headerTwoStepCheckbox.checked = false;
+        }
+        notifyHeaderSettings();
 
         showToast('Оформление сброшено к значениям по умолчанию', 'success');
     });

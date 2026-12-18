@@ -8,10 +8,10 @@ import { initTutorialModal } from './tutorialModal.js?v=1.0.1';
 import { openManagedModal, closeManagedModal } from './modalManager.js';
 import { fontPresets } from '../theme/themePresets.js';
 import { rememberScroll, rememberScrollAt, restoreScroll } from '../scrollState.js?v=2.5.6';
-import { getLanguage, applyLanguage } from '../i18n/i18n.js?v=1.0.8';
+import { getLanguage, applyLanguage } from '../i18n/i18n.js?v=1.0.9';
 import { initSettingsTabs } from '../settings/settingsTabs.js?v=2.0.0';
 import { initSystemSettings } from '../settings/systemSettings.js?v=1.0.1';
-import { initAppearanceSettings } from '../settings/appearanceSettings.js?v=2.0.1';
+import { initAppearanceSettings } from '../settings/appearanceSettings.js?v=2.0.5';
 import { initDemoScroll } from '../settings/demoScroll.js';
 
 export function initSettingsModal(options = {}) {
@@ -165,6 +165,9 @@ export function initSettingsModal(options = {}) {
         
         if (appRefs.gallery && typeof appRefs.gallery.applyDurationFilter === 'function') {
             appRefs.gallery.applyDurationFilter();
+        }
+        if (appRefs.gallery && typeof appRefs.gallery.updateCountDisplay === 'function') {
+            appRefs.gallery.updateCountDisplay();
         }
     }
 
@@ -638,6 +641,24 @@ export function initSettingsModal(options = {}) {
                 if (settingsHeaderStyleSelect) {
                     settingsHeaderStyleSelect.value = localStorage.getItem('r34_header_style') || 'glass';
                 }
+
+                // Header scroll behavior load
+                const settingsHeaderBehaviorSelect = document.getElementById('settingsHeaderBehaviorSelect');
+                if (settingsHeaderBehaviorSelect) {
+                    settingsHeaderBehaviorSelect.value = localStorage.getItem('r34_header_behavior') || 'smart';
+                }
+                const settingsHeaderRevealSelect = document.getElementById('settingsHeaderRevealSelect');
+                if (settingsHeaderRevealSelect) {
+                    settingsHeaderRevealSelect.value = localStorage.getItem('r34_header_reveal_threshold') || 'auto';
+                }
+                const settingsHeaderTouchOnlyCheckbox = document.getElementById('settingsHeaderTouchOnlyCheckbox');
+                if (settingsHeaderTouchOnlyCheckbox) {
+                    settingsHeaderTouchOnlyCheckbox.checked = localStorage.getItem('r34_header_touch_only') !== 'false';
+                }
+                const settingsHeaderTwoStepCheckbox = document.getElementById('settingsHeaderTwoStepCheckbox');
+                if (settingsHeaderTwoStepCheckbox) {
+                    settingsHeaderTwoStepCheckbox.checked = localStorage.getItem('r34_header_two_step') === 'true';
+                }
     
                 const triggerFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
 
@@ -715,6 +736,8 @@ export function initSettingsModal(options = {}) {
             updateColumnsSelectorUI,
             applyPcOnlyDisabledState,
             updateLikesGroupVisibility,
+            updateDurationContainerUI,
+            handleDurationChange,
             mountLivePreview,
             stopDemoScrollImpl: demoScroll.stopDemoScroll,
             updateTabColors

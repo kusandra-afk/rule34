@@ -19,6 +19,7 @@ const FOCUSABLE_SELECTOR = [
 const EXTERNAL_MODAL_SELECTOR = [
     '#settings-modal.open',
     '#tutorial-modal.open',
+    '#whats-new-modal.open',
     '#confirm-modal.open',
     '#game-choice-modal:not([data-closing="1"])',
     '.instr-modal-overlay:not([data-closing="1"])',

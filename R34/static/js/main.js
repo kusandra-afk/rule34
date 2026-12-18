@@ -4,15 +4,15 @@ import { colorPresets, bgPresets, hoverPresets, fontPresets, getContrastYIQ, get
 import { initServerSync } from './init/initServerSync.js';
 import { initSafeScreen } from './init/initSafeScreen.js';
 import { initEffects } from './effects/ripple.js';
-import { initI18n } from './i18n/i18n.js?v=1.0.8';
+import { initI18n } from './i18n/i18n.js?v=1.0.9';
 import { initBackgroundPause } from './backgroundPause.js';
 import { openGameChoiceModal, startPuzzleGame } from './features/gameLaunchers.js';
 import { initMobileNavigation } from './features/mobileNavigation.js';
 import { initInteractionEnhancements } from './features/interactionEnhancements.js';
 import { initRangeGradients } from './features/rangeGradients.js';
 import { ensureExpertStylesEditor, getExpertStylesEditor } from './features/expertStylesEditor.js';
-import { initSettingsRuntime } from './features/settingsRuntime.js';
-import { initGalleryRuntime } from './features/galleryRuntime.js?v=1.0.5';
+import { initSettingsRuntime } from './features/settingsRuntime.js?v=1.0.6';
+import { initGalleryRuntime } from './features/galleryRuntime.js?v=1.0.8';
 
 appRefs.debouncedApplyThemeSettings = debouncedApplyThemeSettings;
 appRefs.applyAdaptiveText = applyAdaptiveText;
@@ -29,6 +29,12 @@ appRefs.fontPresets = fontPresets;
 // и, если это английский, переводим страницу до отрисовки контента.
 initI18n();
 localStorage.removeItem('r34_viewed_posts');
+// «Только GIF» и фильтр длительности взаимоисключающие: если обе галочки
+// остались включёнными с прошлой версии, отключаем фильтр длительности.
+if (localStorage.getItem('r34_only_gifs') === 'true'
+    && localStorage.getItem('r34_min_duration_enabled') === 'true') {
+    localStorage.setItem('r34_min_duration_enabled', 'false');
+}
 
 // Галерея под полноэкранными окнами (игра, лобби, настройки, библиотека)
 // перестаёт догружать страницы и крутить видео — см. backgroundPause.js.

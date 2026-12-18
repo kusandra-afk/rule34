@@ -22,7 +22,7 @@ import { appRefs } from '../state/refs.js';
  * место тоже запоминается.
  */
 
-import { t as i18n } from '../i18n/i18n.js?v=1.0.8';
+import { t as i18n } from '../i18n/i18n.js?v=1.0.9';
 import { copyText } from '../clipboard.js';
 
 const ENABLED_KEY = 'r34_dev_mode';
@@ -139,7 +139,8 @@ export class DevPanel {
         return Boolean(
             document.body.classList.contains('modal-open') ||
             document.querySelector(
-                '#settings-modal.open, #tutorial-modal.open, #confirm-modal.open, ' +
+                '#settings-modal.open, #tutorial-modal.open, #whats-new-modal.open, ' +
+                '#confirm-modal.open, ' +
                 '#game-choice-modal:not([data-closing="1"]), .instr-modal-overlay:not([data-closing="1"]), ' +
                 '.puzzle-overlay, .puzzle-lib-modal-overlay.open, .puzzle-stats-modal-overlay.open, ' +
                 '.guess-overlay, .preview-fullscreen-active'

@@ -40,6 +40,7 @@
 - [Структура проекта](#-структура-проекта)
 - [Проверки](#-проверки)
 - [Решение проблем](#-решение-проблем)
+- [Сборка APK](#-сборка-apk)
 - [Обновление](#-обновление)
 - [Кто это написал](#-кто-это-написал)
 - [Участие](#-участие)
@@ -407,6 +408,57 @@ python tests/run_tests.py --lang en   # вывод по-английски
 Язык вывода по умолчанию берётся из настроек приложения (`R34/.secrets/language.json`),
 `--lang ru|en` переопределяет его. Подробнее — в [tests/README.md](tests/README.md)
 (английский: [tests/README.en.md](tests/README.en.md)).
+
+---
+
+## 📦 Сборка APK
+
+Android-приложение — оболочка на Chaquopy и WebView. Python-сервер и веб-клиент копируются внутрь APK при сборке.
+
+Что нужно:
+
+- JDK 17;
+- Android SDK с platform 35 и build-tools 35 (Android Studio или Android command-line tools);
+- полный Python 3.12 с `venv` и `pip` в `PATH` (embeddable-пакет Python не подходит: в нём нет виртуального окружения, и Chaquopy не находит свои пакеты);
+- переменная `ANDROID_HOME` или файл `android/local.properties` со строкой `sdk.dir=...`.
+
+Сборка из папки проекта:
+
+```bash
+cd android
+./gradlew :app:assembleRelease --console=plain
+```
+
+На Windows:
+
+```bat
+cd android
+gradlew.bat :app:assembleRelease --console=plain
+```
+
+Перед сборкой задача `copyAppFiles` сама копирует `server.py`, `handlers/`, `services/` и `R34/` в `android/app/src/main/assets/project`. Папка `R34/.secrets/` в APK не попадает. Первая сборка скачивает зависимости Gradle и Python-пакеты Chaquopy — нужен интернет.
+
+Готовые файлы:
+
+- `android/app/build/outputs/apk/release/app-release.apk` — release-сборка;
+- `android/app/build/outputs/apk/debug/app-debug.apk` — dev-сборка (`./gradlew :app:assembleDebug`). Если задан ключ release, она подписывается тем же ключом и ставится поверх release.
+
+Версия задаётся в `android/app/build.gradle`: `versionName` — SemVer (например, `0.2.1`), `versionCode` — целое число, которое растёт с каждым релизом (иначе Android не установит APK как обновление).
+
+Для подписи создайте `android/keystore.properties` (он в `.gitignore`):
+
+```properties
+storeFile=keystore/rule34.jks
+storePassword=...
+keyAlias=r34
+keyPassword=...
+```
+
+`storeFile` указывается относительно папки `android/`. Проверить готовую подпись:
+
+```bash
+apksigner verify --print-certs android/app/build/outputs/apk/release/app-release.apk
+```
 
 ---
 

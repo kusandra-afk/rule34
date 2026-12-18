@@ -1,5 +1,5 @@
 import { appRefs } from '../state/refs.js';
-import { DevPanel } from '../components/devPanel.js?v=1.8.3';
+import { DevPanel } from '../components/devPanel.js?v=1.8.4';
 
 export function initDevPanel() {
     const ensureDevPanel = () => {

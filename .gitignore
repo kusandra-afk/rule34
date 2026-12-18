@@ -38,3 +38,6 @@ Thumbs.db
 .audit/
 .cloud-attachments/
 .freebuff/
+docs/architecture/*
+!docs/architecture/CHANGE_REGISTER.md
+!docs/architecture/COMPLETED_FIXES.md

@@ -16,7 +16,7 @@ import { appRefs } from '../state/refs.js';
  * сервер уже знает выбор и не спрашивает язык.
  */
 
-import { EN } from './locales/en.js?v=1.0.7';
+import { EN } from './locales/en.js?v=1.0.9';
 
 const STORAGE_KEY = 'r34_language';
 const SUPPORTED = ['ru', 'en'];

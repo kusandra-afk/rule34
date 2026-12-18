@@ -1,6 +1,6 @@
 import { throttle } from '../utils.js';
 import { icon } from '../icons.js';
-import { VideoPlayer } from '../components/videoPlayer.js?v=2.6.40';
+import { VideoPlayer } from '../components/videoPlayer.js?v=2.6.41';
 
 export function loadMedia(gallery, container, post, index) {
         if (!post) return;

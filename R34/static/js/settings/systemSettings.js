@@ -1,6 +1,6 @@
 import { setRangeGradient } from '../utils.js';
 import { icon } from '../icons.js';
-import { showConfirmModal } from '../modals/confirmModal.js';
+import { showConfirmModal } from '../modals/confirmModal.js?v=1.0.1';
 import { showToast } from '../utils/toast.js';
 import { initBackupSettings } from './backupSettings.js';
 

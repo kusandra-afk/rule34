@@ -5,8 +5,8 @@
  * controls; the main i18n observer continues to translate dynamically added UI.
  */
 
-import { getLanguage, setLanguage, applyLanguage } from '../i18n/i18n.js?v=1.0.8';
-import { EN } from '../i18n/locales/en.js?v=1.0.4';
+import { getLanguage, setLanguage, applyLanguage } from '../i18n/i18n.js?v=1.0.9';
+import { EN } from '../i18n/locales/en.js?v=1.0.9';
 import { saveSettingsToServer } from '../init/initServerSync.js';
 
 const EXTRA_EN = [

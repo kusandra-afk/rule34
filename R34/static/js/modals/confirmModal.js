@@ -15,11 +15,34 @@ export function showConfirmModal(title, message, options = {}) {
         const messageEl = document.getElementById('confirm-modal-message');
         const cancelBtn = document.getElementById('confirm-modal-cancel');
         const confirmBtn = document.getElementById('confirm-modal-confirm');
+        const detailsToggle = document.getElementById('confirm-modal-details-toggle');
+        const detailsEl = document.getElementById('confirm-modal-details');
 
         if (titleEl) titleEl.textContent = title;
         if (messageEl) messageEl.textContent = message;
         if (cancelBtn) cancelBtn.style.display = options.hideCancel ? 'none' : '';
         if (confirmBtn) confirmBtn.textContent = options.confirmLabel || 'Подтвердить';
+
+        // Необязательный раскрывающийся блок с подробностями (например,
+        // описанием патча из релиза на GitHub).
+        const detailsText = typeof options.details === 'string' ? options.details.trim() : '';
+        const hasDetails = detailsText.length > 0;
+        if (detailsToggle) {
+            detailsToggle.hidden = !hasDetails;
+            detailsToggle.textContent = options.detailsLabel || 'Подробнее';
+            detailsToggle.setAttribute('aria-expanded', 'false');
+        }
+        if (detailsEl) {
+            detailsEl.hidden = true;
+            detailsEl.textContent = hasDetails ? detailsText : '';
+        }
+
+        const onToggleDetails = () => {
+            if (!detailsEl || !detailsToggle) return;
+            const open = detailsEl.hidden;
+            detailsEl.hidden = !open;
+            detailsToggle.setAttribute('aria-expanded', String(open));
+        };
 
         modal.classList.add('open');
 
@@ -30,6 +53,7 @@ export function showConfirmModal(title, message, options = {}) {
             modal.classList.remove('open');
             if (cancelBtn) cancelBtn.removeEventListener('click', onCancel);
             if (confirmBtn) confirmBtn.removeEventListener('click', onConfirm);
+            if (detailsToggle) detailsToggle.removeEventListener('click', onToggleDetails);
             modal.removeEventListener('click', onBackdropClick);
             closeManagedModal(modal);
             resolve(result);
@@ -43,6 +67,7 @@ export function showConfirmModal(title, message, options = {}) {
 
         if (cancelBtn) cancelBtn.addEventListener('click', onCancel);
         if (confirmBtn) confirmBtn.addEventListener('click', onConfirm);
+        if (detailsToggle && hasDetails) detailsToggle.addEventListener('click', onToggleDetails);
         modal.addEventListener('click', onBackdropClick);
 
         openManagedModal({
@@ -53,5 +78,3 @@ export function showConfirmModal(title, message, options = {}) {
         });
     });
 }
-
-

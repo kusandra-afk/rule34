@@ -166,6 +166,21 @@ body:not(.can-hover) .media-slide .photo-controls-bar.fullscreen.auto-slide-off 
     box-shadow: 0 0 14px rgba(var(--accent-rgb), 0.45);
 }
 
+/* Тонкая полоса прогресса видео, когда пульт в полноэкранном режиме скрыт.
+   Повторяет поведение одноколоночного режима: пульт уезжает вниз, полоска
+   плавно появляется у нижнего края; при показе пульта — так же плавно скрывается. */
+.media-slide:has(.gallery-video-controls-wrapper:not(.hide-controls)) .card-ambient-progress {
+    opacity: 0;
+    transform: translateY(4px);
+    transition: opacity 0.24s var(--ease), transform 0.24s var(--ease);
+}
+
+.media-slide:has(.gallery-video-controls-wrapper.hide-controls) .card-ambient-progress {
+    opacity: 1;
+    transform: translateY(0);
+    transition: opacity 0.24s var(--ease), transform 0.24s var(--ease);
+}
+
 /* Auto-hide контролов с плавным fade */
 
 /* Play/Pause bottom buttons style */

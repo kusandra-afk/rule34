@@ -40,6 +40,7 @@ your keys and data never leave your machine.
 - [Project structure](#-project-structure)
 - [Checks](#-checks)
 - [Troubleshooting](#-troubleshooting)
+- [Building the APK](#-building-the-apk)
 - [Updating](#-updating)
 - [Who wrote this](#-who-wrote-this)
 - [Contributing](#-contributing)
@@ -311,6 +312,57 @@ python tests/run_tests.py --lang en   # English output
 The output language defaults to the one chosen in the app (`R34/.secrets/language.json`);
 `--lang ru|en` overrides it. Details in [tests/README.md](tests/README.md)
 (English: [tests/README.en.md](tests/README.en.md)).
+
+---
+
+## 📦 Building the APK
+
+The Android app is a Chaquopy + WebView shell. The Python server and web client are copied into the APK during the build.
+
+Requirements:
+
+- JDK 17;
+- Android SDK with platform 35 and build-tools 35 (Android Studio or Android command-line tools);
+- a full Python 3.12 with `venv` and `pip` in `PATH` (the embeddable Python package does not work: it has no virtual environment support, so Chaquopy cannot find its packages);
+- the `ANDROID_HOME` environment variable, or `android/local.properties` with `sdk.dir=...`.
+
+Build from the project folder:
+
+```bash
+cd android
+./gradlew :app:assembleRelease --console=plain
+```
+
+On Windows:
+
+```bat
+cd android
+gradlew.bat :app:assembleRelease --console=plain
+```
+
+Before the build, the `copyAppFiles` task copies `server.py`, `handlers/`, `services/` and `R34/` into `android/app/src/main/assets/project`. The `R34/.secrets/` folder is not included in the APK. The first build downloads Gradle dependencies and Chaquopy Python packages, so it needs internet access.
+
+Output files:
+
+- `android/app/build/outputs/apk/release/app-release.apk` — release build;
+- `android/app/build/outputs/apk/debug/app-debug.apk` — dev build (`./gradlew :app:assembleDebug`). If a release key is configured, it is signed with the same key and can be installed over the release build.
+
+The version is set in `android/app/build.gradle`: `versionName` uses SemVer (for example, `0.2.1`), and `versionCode` is an integer that must grow with every release (otherwise Android will not install the APK as an update).
+
+For signing, create `android/keystore.properties` (it is in `.gitignore`):
+
+```properties
+storeFile=keystore/rule34.jks
+storePassword=...
+keyAlias=r34
+keyPassword=...
+```
+
+`storeFile` is relative to the `android/` folder. To verify the signature:
+
+```bash
+apksigner verify --print-certs android/app/build/outputs/apk/release/app-release.apk
+```
 
 ---
 

@@ -8,7 +8,7 @@
 import { BaseOnlineEngine } from '../multiplayer.js';
 import { GuessGame, prettifyTag, postImageUrl } from './guessGame.js';
 import { GuessOnlineUI } from './guessOnlineUI.js';
-import { showConfirmModal } from '../modals/confirmModal.js';
+import { showConfirmModal } from '../modals/confirmModal.js?v=1.0.1';
 
 export class GuessOnlineManager extends BaseOnlineEngine {
     constructor() {

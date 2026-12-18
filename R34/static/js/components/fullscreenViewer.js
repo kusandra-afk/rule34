@@ -1,6 +1,6 @@
 import { appRefs } from '../state/refs.js';
 import { PhotoViewer } from './photoViewer.js';
-import { VideoPlayer } from './videoPlayer.js?v=2.6.40';
+import { VideoPlayer } from './videoPlayer.js?v=2.6.41';
 import { downloadMedia } from '../mediaDownload.js';
 
 export class FullscreenViewer {

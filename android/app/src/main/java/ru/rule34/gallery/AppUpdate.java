@@ -22,6 +22,7 @@ final class AppUpdate {
 
     private static final String REPO = "kusandra-afk/rule34";
     private static final String API = "https://api.github.com/repos/" + REPO + "/releases/latest";
+    private static final String TAGS_API = "https://api.github.com/repos/" + REPO + "/releases/tags/";
 
     interface Progress {
         void onProgress(int percent);
@@ -45,7 +46,44 @@ final class AppUpdate {
 
     /** Последний опубликованный релиз (черновики и пре-релизы не берутся). */
     static Info latest() throws Exception {
-        HttpURLConnection connection = (HttpURLConnection) new URL(API).openConnection();
+        return fetchRelease(API);
+    }
+
+    /**
+     * Релиз установленной версии: нужно описание именно этой версии для
+     * окна «Что нового». Тег на GitHub — «v0.1.3»; у dev-сборки суффикс
+     * после дефиса отбрасывается.
+     */
+    static Info forVersion(String versionName) throws Exception {
+        String clean = versionName == null ? "" : versionName.trim();
+        if (clean.startsWith("v") || clean.startsWith("V")) {
+            clean = clean.substring(1);
+        }
+        int dash = clean.indexOf('-');
+        if (dash >= 0) {
+            clean = clean.substring(0, dash);
+        }
+        if (clean.isEmpty()) {
+            throw new IOException("неизвестная версия");
+        }
+        try {
+            return fetchRelease(TAGS_API + "v" + clean);
+        } catch (IOException withV) {
+            try {
+                return fetchRelease(TAGS_API + clean);
+            } catch (IOException withoutV) {
+                Info latest = latest();
+                if (latest != null && latest.version != null
+                        && compare(latest.version, parse(clean)) == 0) {
+                    return latest;
+                }
+                throw withoutV;
+            }
+        }
+    }
+
+    private static Info fetchRelease(String apiUrl) throws Exception {
+        HttpURLConnection connection = (HttpURLConnection) new URL(apiUrl).openConnection();
         connection.setRequestProperty("Accept", "application/vnd.github+json");
         connection.setRequestProperty("User-Agent", "R34Gallery-Android");
         connection.setConnectTimeout(15000);

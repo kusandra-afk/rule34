@@ -2,9 +2,9 @@ import { icon } from '../icons.js';
 import { fetchPuzzleCompleted } from '../api.js';
 import { PuzzleStorage } from './puzzleStorage.js?v=2.5.14';
 import { makeCustomDropdown } from '../components/customDropdown.js';
-import { localeTag, t } from '../i18n/i18n.js?v=1.0.8';
+import { localeTag, t } from '../i18n/i18n.js?v=1.0.9';
 import { showToast } from '../utils/toast.js';
-import { showConfirmModal } from '../modals/confirmModal.js';
+import { showConfirmModal } from '../modals/confirmModal.js?v=1.0.1';
 
 const CSS = {
     escape: (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({

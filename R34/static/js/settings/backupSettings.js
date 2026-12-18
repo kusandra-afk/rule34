@@ -7,7 +7,7 @@
  */
 import { appRefs } from '../state/refs.js';
 import { showToast } from '../utils/toast.js';
-import { showConfirmModal } from '../modals/confirmModal.js';
+import { showConfirmModal } from '../modals/confirmModal.js?v=1.0.1';
 import { getSavedExcludedTags, saveSavedExcludedTags } from '../init/initServerSync.js';
 import {
     applyThemeSettings,

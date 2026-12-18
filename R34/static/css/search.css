@@ -891,3 +891,32 @@ body.can-hover .r34-tag-mode-btn.mode-exclude:hover, body:not(.can-hover) .r34-t
   box-shadow: 0 4px 12px rgba(255, 82, 82, 0.25);
 }
 
+/* ── Поведение шапки: компактная строка и двухступенчатое раскрытие ── */
+.r34-search-filters-btn {
+  display: none;
+}
+
+.search-container.is-peek .r34-search-filters-btn,
+.search-container.is-compact .r34-search-filters-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.search-container.is-peek #activeTags,
+.search-container.is-compact:not(.is-compact-open) #activeTags {
+  display: none;
+}
+
+.search-container.is-peek .r34-search-block,
+.search-container.is-compact:not(.is-compact-open) .r34-search-block {
+  padding-top: 12px;
+  padding-bottom: 12px;
+  gap: 0;
+  margin-bottom: 12px;
+}
+
+.search-container.is-compact .r34-mini-bar {
+  display: none;
+}
+

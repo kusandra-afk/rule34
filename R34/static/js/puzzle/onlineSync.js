@@ -2,7 +2,7 @@
 // Online Sync Manager - Handles Puzzle Multiplayer Packets
 // ============================================================
 
-import { showConfirmModal } from '../modals/confirmModal.js';
+import { showConfirmModal } from '../modals/confirmModal.js?v=1.0.1';
 
 export class OnlineSync {
     static handleHostReceivedMessage(onlineMgr, clientPlayerId, packet) {

@@ -4,7 +4,8 @@
  * Работает только в APK: оболочка подключает window.R34AppUpdate.
  * В браузере блока нет — там версию приложения проверять не у чего.
  */
-import { showConfirmModal } from '../modals/confirmModal.js';
+import { showConfirmModal } from '../modals/confirmModal.js?v=1.0.1';
+import { initWhatsNewModal } from '../modals/whatsNewModal.js?v=1.0.0';
 
 export function initAppUpdate() {
     const section = document.getElementById('settingsAppUpdateSection');
@@ -21,6 +22,22 @@ export function initAppUpdate() {
     row.classList.remove('r34-hidden');
     // Метка для CSS: ниже скрыты настройки, которые нужны только на ПК.
     document.documentElement.classList.add('r34-apk');
+
+    // «Что нового» — только в APK и только после обновления версии.
+    // Оболочка сама отличает обновление от первой установки, берёт
+    // описание релиза с GitHub и присылает его в window.r34WhatsNew.
+    const whatsNew = initWhatsNewModal();
+    window.r34WhatsNew = (data) => {
+        if (!data || !data.ok || !data.notes) return;
+        whatsNew.showWhatsNew(data.notes, data.version || version);
+    };
+    try {
+        if (typeof bridge.checkWhatsNew === 'function') {
+            bridge.checkWhatsNew();
+        }
+    } catch (error) {
+        // Нет метода в старой оболочке — окно не показываем.
+    }
 
     if (versionEl) {
         let version = '';
@@ -63,7 +80,9 @@ export function initAppUpdate() {
             + (sizeMb ? ' (' + sizeMb + ')' : '')
             + '. Приложение скачает файл и откроет установщик. Настройки и вход сохранятся.';
         const agreed = await showConfirmModal('Доступно обновление', message, {
-            confirmLabel: 'Скачать и установить'
+            confirmLabel: 'Скачать и установить',
+            details: data.notes || '',
+            detailsLabel: 'Подробнее об обновлении'
         });
         if (!agreed) {
             setStatus('Обновление отменено', 'var(--text-secondary)');

@@ -5,7 +5,7 @@ import { rememberScrollAt, restoreScroll } from '../scrollState.js?v=2.5.6';
  * Puzzle Game Launcher & Menu Component
  */
 
-import { PuzzleGame } from './puzzleGame.js?v=2.5.20';
+import { PuzzleGame } from './puzzleGame.js?v=2.5.21';
 import { PuzzleOnlineManager } from './puzzleOnline.js?v=2.6.0';
 import { loadResume, clearResume } from '../puzzle/resume.js';
 import { icon } from '../icons.js';

@@ -552,6 +552,29 @@ body.can-hover .scroll-to-top-btn:hover svg, body:not(.can-hover) .scroll-to-top
   transform: translateY(-2px);
 }
 
+/* На телефоне кнопка «Наверх» должна быть выше нижней навигации.
+   adaptive.css загружается раньше этого файла, поэтому дублируем смещение
+   здесь — иначе базовое bottom: 24px перекрывает мобильное правило. */
+@media (max-width: 600px), (hover: none) and (pointer: coarse) and (max-height: 500px) {
+  .scroll-to-top-btn {
+    right: 16px;
+    bottom: calc(56px + env(safe-area-inset-bottom, 0px) + 16px);
+    width: 44px;
+    height: 44px;
+  }
+
+  .scroll-to-top-btn svg {
+    width: 20px;
+    height: 20px;
+  }
+}
+
+@media (hover: none) and (pointer: coarse) and (max-height: 500px) {
+  .scroll-to-top-btn {
+    bottom: calc(56px + env(safe-area-inset-bottom, 0px) + 12px);
+  }
+}
+
 /* ---------- Долгое нажатие на тег ----------
    Класс вешается на `.tag` (см. tagSearch.js). Специфичность
    `.tag.long-pressed-feedback` (2 класса) выше, чем у `.tag` и его hover —
@@ -732,5 +755,13 @@ body:not(.can-hover) .settings-modal-body::-webkit-scrollbar-thumb:active,
 body.can-hover .modal-tag-preview-grid::-webkit-scrollbar-thumb:hover,
 body:not(.can-hover) .modal-tag-preview-grid::-webkit-scrollbar-thumb:active {
   background: var(--accent);
+}
+
+/* .settings-option и .settings-section-title задают display: flex и
+   перебивают .r34-hidden из ui.css (тот файл загружается раньше).
+   Точечное правило с большей специфичностью возвращает скрытие без
+   усиления через important — см. AUDIT_RULES, правило 6. */
+.settings-modal .r34-hidden {
+  display: none;
 }
 

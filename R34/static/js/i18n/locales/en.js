@@ -7,7 +7,7 @@
 
 import { EXTRA } from './en-recovered.js?v=1.0.4';
 import { UI } from './en-ui.js?v=1.0.5';
-import { DYNAMIC } from './en-dynamic.js?v=1.0.4';
+import { DYNAMIC } from './en-dynamic.js?v=1.0.5';
 
 const PART1 = [
     ["${c * r} деталей (${c}x${r})", "${c * r} pieces (${c}x${r})"],
@@ -68,6 +68,8 @@ const PART1 = [
     ["- Сплошной цвет:", "- Solid color:"],
     ["-10 сек", "-10 sec"],
     ["1 результат", "1 result"],
+    ["неточно", "approx."],
+    ["Фильтр применяется на клиенте: часть постов скрыта, поэтому число может быть неточным.", "The filter is applied on the client: some posts are hidden, so the count may be approximate."],
     ["10с", "10s"], ["15с", "15s"], ["2с", "2s"], ["30с", "30s"],
     ["1м", "1m"], ["2м", "2m"], ["5м", "5m"],
     ["1м (60с)", "1m (60s)"], ["2м (120с)", "2m (120s)"], ["5м (300с)", "5m (300s)"],
@@ -196,6 +198,7 @@ const PART1 = [
     ["Версия приложения", "App version"], ["Текущая версия", "Current version"],
     ["Проверить обновления", "Check for updates"],
     ["Установлена последняя версия", "You have the latest version"],
+    ["Подробнее об обновлении", "More about the update"],
     ["Свернуть", "Collapse"], ["Светлая тема", "Light theme"],
     ["Свой логотип (Заголовок)", "Custom logo (title)"], ["Свой фон (CSS)", "Custom background (CSS)"],
     ["Сетка & Карточки", "Grid & cards"], ["Синхронизация через Turso", "Turso sync"],
@@ -203,6 +206,16 @@ const PART1 = [
     ["Сплошной темный", "Solid dark"], ["Стандарт (Розовый)", "Default (Pink)"],
     ["Стандартное поведение", "Default behavior"], ["Стилизация и эффекты карточек", "Card styling and effects"],
     ["Стиль шапки поиска", "Search header style"], ["Стоп скролл", "Stop scrolling"],
+    ["Шапка при прокрутке", "Header on scroll"],
+    ["Умная (скрывается вниз, раскрывается вверх)", "Smart (hides down, reveals up)"],
+    ["Только по нажатию", "Tap only"], ["Всегда компактная", "Always compact"],
+    ["Всегда открыта", "Always open"],
+    ["Порог раскрытия при скролле вверх", "Reveal threshold on scroll up"],
+    ["Авто (24px ПК / 60px телефон)", "Auto (24px desktop / 60px phone)"],
+    ["Чувствительный (16px)", "Sensitive (16px)"], ["Средний (60px)", "Medium (60px)"],
+    ["Осторожный (120px)", "Cautious (120px)"],
+    ["Раскрывать только пальцем (без инерции)", "Reveal by finger only (no inertia)"],
+    ["Двухступенчатое раскрытие", "Two-step reveal"], ["Показать фильтры", "Show filters"],
     ["Тесты/Лог", "Tests/Log"], ["Только GIF", "GIF only"], ["Точно удалить?", "Really delete?"], ["Удалить", "Delete"],
     ["Укажите URL и Token", "Enter the URL and token"], ["Успешный ответ от Turso!", "Turso responded successfully!"],
     ["Фильтр мин. длительности видео", "Minimum video duration filter"],

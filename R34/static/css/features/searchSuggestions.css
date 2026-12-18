@@ -108,6 +108,24 @@ body.can-hover .suggestion-item:hover span, body:not(.can-hover) .suggestion-ite
   animation: fadeIn 0.8s var(--dur-slow) var(--ease) backwards;
 }
 
+/* Пометка «неточно» рядом со счётчиком при клиентских фильтрах */
+.r34-count-approx {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 1px 8px;
+  border: 1px solid rgba(var(--accent-rgb), 0.4);
+  border-radius: 999px;
+  background: rgba(var(--accent-rgb), 0.14);
+  color: var(--accent);
+  -webkit-text-fill-color: currentColor;
+  font-size: 0.68em;
+  font-weight: 600;
+  letter-spacing: 0.2px;
+  vertical-align: middle;
+  filter: none;
+  white-space: nowrap;
+}
+
 /* ---------- Кнопка настроек в строке поиска ---------- */
 .r34-settings-btn {
   flex-shrink: 0;

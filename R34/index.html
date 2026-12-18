@@ -8,20 +8,20 @@
 <meta property="og:title" content="Rule34 Gallery">
 <meta property="og:description" content="Rule34 Gallery web application with search, favorites, games, and offline/online modes.">
 <link rel="stylesheet" href="static/css/base.css?v=3.0.26">
-<link rel="stylesheet" href="static/css/search.css?v=3.0.31">
+<link rel="stylesheet" href="static/css/search.css?v=3.0.32">
 <link rel="stylesheet" href="static/css/features/searchEffects.css?v=1.0.0">
-<link rel="stylesheet" href="static/css/features/searchSuggestions.css?v=1.0.0">
+<link rel="stylesheet" href="static/css/features/searchSuggestions.css?v=1.0.1">
 <link rel="stylesheet" href="static/css/gallery.css?v=3.0.53">
 <link rel="stylesheet" href="static/css/features/galleryCard.css?v=1.0.0">
 <link rel="stylesheet" href="static/css/components/mediaSource.css?v=1.0.0">
 <link rel="stylesheet" href="static/css/features/galleryInspector.css?v=1.0.0">
 <link rel="stylesheet" href="static/css/components/mediaDetails.css?v=1.0.0">
-<link rel="stylesheet" href="static/css/fullscreen.css?v=3.1.3">
+<link rel="stylesheet" href="static/css/fullscreen.css?v=3.1.4">
 <link rel="stylesheet" href="static/css/components/fullscreenInfo.css?v=1.0.0">
 <link rel="stylesheet" href="static/css/components/mediaMetadata.css?v=1.0.0">
 <link rel="stylesheet" href="static/css/controls.css?v=3.0.15">
 <link rel="stylesheet" href="static/css/adaptive.css?v=3.0.37">
-<link rel="stylesheet" href="static/css/ui.css?v=3.0.52">
+<link rel="stylesheet" href="static/css/ui.css?v=3.0.54">
 <link rel="stylesheet" href="static/css/features/settingsShell.css?v=1.0.0">
 <link rel="stylesheet" href="static/css/features/settingsSearch.css?v=1.0.0">
 <link rel="stylesheet" href="static/css/features/settingsRows.css?v=1.0.0">
@@ -32,9 +32,9 @@
 <link rel="stylesheet" href="static/css/features/favoritesToolbar.css?v=1.0.0">
 <link rel="stylesheet" href="static/css/pagination.css?v=1.0.0">
 <link rel="stylesheet" href="static/css/features/settingsPC.css?v=1.0.0">
-<link rel="stylesheet" href="static/css/features/settingsModal.css?v=1.0.0">
+<link rel="stylesheet" href="static/css/features/settingsModal.css?v=1.0.2">
 <link rel="stylesheet" href="static/css/components/toast.css?v=1.0.0">
-<link rel="stylesheet" href="static/css/components/confirmModal.css?v=1.0.0">
+<link rel="stylesheet" href="static/css/components/confirmModal.css?v=1.0.1">
 <link rel="stylesheet" href="static/css/components/instructionModal.css?v=1.0.0">
 <link rel="stylesheet" href="static/css/features/settingsPreview.css?v=1.0.0">
 <link rel="stylesheet" href="static/css/features/safeScreen.css?v=1.0.0">
@@ -90,6 +90,9 @@
         <input id="tagInput" class="r34-search-input" placeholder="Поиск по тегам..." type="text" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="suggestions" aria-label="Поиск по тегам">
         <button id="arrowButton" class="r34-search-arrow-btn" type="button" title="Поиск" aria-label="Поиск">
           <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8" stroke="#fff" stroke-width="2" fill="none"/><line x1="17" y1="17" x2="22" y2="22" stroke="#fff" stroke-width="2"/></svg>
+        </button>
+        <button id="searchFiltersBtn" class="r34-search-arrow-btn r34-search-filters-btn" type="button" title="Показать фильтры" aria-label="Показать фильтры">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
         </button>
         <div class="suggestions-container" id="suggestions" role="listbox" aria-label="Подсказки тегов"></div>
       </div>
@@ -248,6 +251,7 @@
             </div>
             <div class="info-help-box r34-hidden" id="info-only-gifs">
               Показывать только анимации в формате GIF. Лента перезагружается автоматически сразу после переключения.<br><br>
+              Фильтр работает на стороне клиента: неподходящие посты отсекаются уже после ответа Rule34, поэтому общее количество результатов не уменьшается. Когда фильтр включён, рядом со счётчиком показывается пометка «неточно».<br><br>
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
               <strong>ОБРАТИТЕ ВНИМАНИЕ:</strong> Работает так же, как фильтрация длительности видео: отсекает всё, кроме GIF, поэтому при редких GIF может вызвать rate limit.
             </div>
@@ -282,6 +286,7 @@
 
             <div class="info-help-box r34-hidden" id="info-duration">
               Фильтрует видеофайлы, оставляя только те, чья длительность не меньше указанного числа секунд. Применяется сразу к загруженной ленте и ко всем новым результатам.<br><br>
+              Фильтр работает на стороне клиента: неподходящие посты скрываются уже в галерее, поэтому общее количество результатов не уменьшается. Когда фильтр включён, рядом со счётчиком показывается пометка «неточно».<br><br>
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
               <strong>ОБРАТИТЕ ВНИМАНИЕ:</strong> Длительность определяется после чтения метаданных видео в браузере, поэтому неподходящие ролики могут кратковременно мелькать перед скрытием. В полноэкранном режиме короткие видео пропускаются автоматически.
             </div>
@@ -313,12 +318,20 @@
           </div>
 
           <!-- Защита от длинных изображений -->
-          <div class="settings-option settings-option-row">
-            <label class="settings-label" for="settingsLongImageCheckbox" title="Сворачивать слишком длинные изображения (манга) и добавлять кнопку развернуть">Защита от длинных изображений</label>
-            <label class="r34-toggle-switch">
-              <input type="checkbox" id="settingsLongImageCheckbox" checked>
-              <span class="r34-slider"></span>
-            </label>
+          <div class="settings-option">
+            <div class="settings-row">
+              <div class="settings-label-group">
+                <label class="settings-label" for="settingsLongImageCheckbox" title="Сворачивать слишком длинные изображения (манга) и добавлять кнопку развернуть">Защита от длинных изображений</label>
+                <button class="info-btn" data-info="long-image-protection" title="Инструкция">!</button>
+              </div>
+              <label class="r34-toggle-switch">
+                <input type="checkbox" id="settingsLongImageCheckbox" checked>
+                <span class="r34-slider"></span>
+              </label>
+            </div>
+            <div class="info-help-box r34-hidden" id="info-long-image-protection">
+              Сворачивает очень длинные вертикальные изображения (например, мангу) в карточках галереи. Если высота картинки больше ширины более чем в 2.8 раза, карточка ограничивается высотой 400px, снизу появляется затемнение и кнопка «Развернуть». Нажатие разворачивает изображение целиком; состояние запоминается для этого поста. Если выключить, длинные изображения сразу показываются полностью и занимают много места в ленте. На видео настройка не влияет. В многоколоночном режиме свёрнутые длинные карточки также ограничены 400px.
+            </div>
           </div>
 
           <div class="settings-section-title settings-section-title-spaced">
@@ -788,6 +801,85 @@
                   <option value="transparent">Полностью прозрачный (Transparent)</option>
                   <option value="accent">В цвет акцента (Accent Color)</option>
                 </select>
+              </div>
+
+              <!-- Поведение шапки при прокрутке -->
+              <div class="settings-option settings-option--divided-top">
+                <div class="settings-row">
+                  <div class="settings-label-group">
+                    <label class="settings-label" for="settingsHeaderBehaviorSelect">Шапка при прокрутке</label>
+                    <button class="info-btn" data-info="header-behavior" title="Инструкция">!</button>
+                  </div>
+                </div>
+                <div class="info-help-box r34-hidden" id="info-header-behavior">
+                  Определяет, как поисковая панель ведёт себя при прокрутке ленты. Работает одинаково в браузере и в приложении.<br><br>
+                  <b>Умная</b> — панель прячется при прокрутке вниз и возвращается при прокрутке вверх. В свёрнутом виде остаётся узкая полоска с лупой и активными тегами. Порог раскрытия и защита от инерции настраиваются ниже.<br>
+                  <b>Только по нажатию</b> — панель не раскрывается сама при прокрутке вверх. Внизу остаётся полоска, а полный блок открывается тапом по ней. Удобно, если случайное движение пальца не должно разворачивать поиск.<br>
+                  <b>Всегда компактная</b> — сверху всегда закреплена одна строка поиска без списка активных тегов. Полный блок с тегами открывается и сворачивается кнопкой с воронкой (фильтры) справа от поля ввода. Панель не прячется при прокрутке.<br>
+                  <b>Всегда открыта</b> — полная панель поиска видна всё время и не уезжает при прокрутке вниз.<br><br>
+                  <b>Порог раскрытия при скролле вверх</b> — сколько пикселей нужно проскроллить вверх, чтобы панель вернулась. «Авто» использует 24px на компьютере и 60px на телефоне. Чем больше значение, тем реже панель будет раскрываться случайно.<br>
+                  <b>Раскрывать только пальцем (без инерции)</b> — на телефоне панель раскрывается, только пока палец ведёт по экрану вверх. Инерционный докрут после свайпа её не открывает.<br>
+                  <b>Двухступенчатое раскрытие</b> — сначала показывается только компактная строка поиска, а полный блок с активными тегами открывается кнопкой фильтров. Уменьшает резкий скачок шапки на телефоне.
+                </div>
+                <select id="settingsHeaderBehaviorSelect" class="r34-select settings-select-spaced">
+                  <option value="smart">Умная (скрывается вниз, раскрывается вверх)</option>
+                  <option value="tap">Только по нажатию</option>
+                  <option value="compact">Всегда компактная</option>
+                  <option value="always">Всегда открыта</option>
+                </select>
+              </div>
+
+              <!-- Порог раскрытия при скролле вверх -->
+              <div class="settings-option settings-option--divided-top">
+                <div class="settings-row">
+                  <div class="settings-label-group">
+                    <label class="settings-label" for="settingsHeaderRevealSelect">Порог раскрытия при скролле вверх</label>
+                    <button class="info-btn" data-info="header-reveal" title="Инструкция">!</button>
+                  </div>
+                </div>
+                <div class="info-help-box r34-hidden" id="info-header-reveal">
+                  Сколько пикселей нужно проскроллить вверх, чтобы панель поиска вернулась. «Авто» — 24px на компьютере и 60px на телефоне. «Чувствительный» раскрывает панель почти сразу, «Средний» требует заметного движения, «Осторожный» — самого большого. Настройка действует в режиме «Умная».
+                </div>
+                <select id="settingsHeaderRevealSelect" class="r34-select settings-select-spaced">
+                  <option value="auto">Авто (24px ПК / 60px телефон)</option>
+                  <option value="small">Чувствительный (16px)</option>
+                  <option value="medium">Средний (60px)</option>
+                  <option value="large">Осторожный (120px)</option>
+                </select>
+              </div>
+
+              <!-- Раскрывать только пальцем, без инерции -->
+              <div class="settings-option settings-option--divided-top">
+                <div class="settings-row">
+                  <div class="settings-label-group">
+                    <label class="settings-label" for="settingsHeaderTouchOnlyCheckbox">Раскрывать только пальцем (без инерции)</label>
+                    <button class="info-btn" data-info="header-touch-only" title="Инструкция">!</button>
+                  </div>
+                  <label class="r34-toggle-switch">
+                    <input type="checkbox" id="settingsHeaderTouchOnlyCheckbox">
+                    <span class="r34-slider"></span>
+                  </label>
+                </div>
+                <div class="info-help-box r34-hidden" id="info-header-touch-only">
+                  На телефоне панель раскрывается только пока палец ведёт по экрану вверх. Инерционный докрут после отпускания пальца её не открывает — это убирает случайные раскрытия при чтении ленты. На компьютере настройка ни на что не влияет. Действует в режиме «Умная».
+                </div>
+              </div>
+
+              <!-- Двухступенчатое раскрытие -->
+              <div class="settings-option settings-option--divided-top">
+                <div class="settings-row">
+                  <div class="settings-label-group">
+                    <label class="settings-label" for="settingsHeaderTwoStepCheckbox">Двухступенчатое раскрытие</label>
+                    <button class="info-btn" data-info="header-two-step" title="Инструкция">!</button>
+                  </div>
+                  <label class="r34-toggle-switch">
+                    <input type="checkbox" id="settingsHeaderTwoStepCheckbox">
+                    <span class="r34-slider"></span>
+                  </label>
+                </div>
+                <div class="info-help-box r34-hidden" id="info-header-two-step">
+                  Сначала показывается только компактная строка поиска, а полный блок с активными тегами открывается кнопкой с воронкой (фильтры). Так шапка не занимает сразу весь экран. Действует в режимах «Умная» и «Только по нажатию».
+                </div>
               </div>
 
               <!-- Шрифт интерфейса -->
@@ -1672,6 +1764,25 @@
   </div>
 </div>
 
+<!-- ═══ Модальное окно «Что нового» (только APK, после обновления) ═══ -->
+<div id="whats-new-modal" class="settings-modal" role="dialog" aria-modal="true" aria-labelledby="whatsNewModalTitle">
+  <div class="settings-modal-card tutorial-modal-card">
+    <div class="settings-modal-header">
+      <div class="tutorial-header-title">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9z"/></svg>
+        <h2 id="whatsNewModalTitle">Что нового</h2>
+      </div>
+      <button id="whatsNewCloseBtn" type="button" class="settings-close-btn" title="Закрыть" aria-label="Закрыть">&times;</button>
+    </div>
+
+    <div id="whatsNewContent" class="settings-modal-body tutorial-modal-body"></div>
+
+    <div class="tutorial-modal-footer">
+      <button id="whatsNewGotItBtn" type="button" class="r34-btn-primary tutorial-ack-btn">Понятно</button>
+    </div>
+  </div>
+</div>
+
 <!-- ═══ Кастомное модальное окно подтверждения ═══ -->
 <div id="confirm-modal" class="confirm-modal" role="alertdialog" aria-modal="true" aria-labelledby="confirm-modal-title" aria-describedby="confirm-modal-message">
   <div class="confirm-modal-card">
@@ -1680,6 +1791,8 @@
       <h3 class="confirm-modal-title" id="confirm-modal-title">Подтверждение</h3>
       <p class="confirm-modal-message" id="confirm-modal-message">Вы уверены, что хотите выполнить это действие?</p>
     </div>
+    <button type="button" class="confirm-modal-details-toggle" id="confirm-modal-details-toggle" aria-expanded="false" hidden>Подробнее об обновлении</button>
+    <div class="confirm-modal-details" id="confirm-modal-details" hidden></div>
     <div class="confirm-modal-actions">
       <button type="button" class="r34-btn-secondary confirm-modal-cancel" id="confirm-modal-cancel">Отмена</button>
       <button type="button" class="r34-btn-danger confirm-modal-confirm" id="confirm-modal-confirm">Подтвердить</button>
@@ -1689,7 +1802,7 @@
 
 <p id="error" class="error"></p>
 
-<script type="module" src="static/js/main.js?v=2.9.16"></script>
+<script type="module" src="static/js/main.js?v=2.9.20"></script>
 
 <!-- Мобильная нижняя навигация -->
 <nav class="mobile-bottom-nav" aria-label="Мобильная навигация">

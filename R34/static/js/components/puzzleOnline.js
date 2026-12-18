@@ -8,7 +8,7 @@ import { OnlineSync } from '../puzzle/onlineSync.js';
 import { OnlineUI } from '../puzzle/onlineUI.js?v=2.6.0';
 import { rememberScroll } from '../scrollState.js?v=2.5.6';
 import { saveRoomSession, loadRoomSession, clearRoomSession } from '../puzzle/session.js';
-import { showConfirmModal } from '../modals/confirmModal.js';
+import { showConfirmModal } from '../modals/confirmModal.js?v=1.0.1';
 
 export class PuzzleOnlineManager extends BaseOnlineEngine {
     constructor(puzzleGame) {

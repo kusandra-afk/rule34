@@ -1,14 +1,14 @@
 import { appRefs } from '../state/refs.js';
 import { TagSearch } from '../components/tagSearch.js?v=2.4.10';
-import { Gallery } from '../components/gallery.js?v=2.8.3';
+import { Gallery } from '../components/gallery.js?v=2.8.6';
 import { ExcludedTagsSync } from '../modals/excludedTagsSync.js';
 import { GalleryController } from '../controllers/galleryController.js?v=2.5.18';
 import { ModeController } from '../controllers/modeController.js?v=2.5.6';
 import { applyThemeSettings } from '../theme/themeManager.js?v=2.0.1';
-import { initI18n } from '../i18n/i18n.js?v=1.0.8';
+import { initI18n } from '../i18n/i18n.js?v=1.0.9';
 import { getSavedExcludedTags, saveSavedExcludedTags, loadSettingsFromServer, saveSettingsToServer, loadTursoConfigFromServer, loadExcludedTagsFromServer } from '../init/initServerSync.js';
 import { tursoSync } from '../tursoSync.js';
-import { initCompactHeader } from './compactHeader.js';
+import { initCompactHeader } from './compactHeader.js?v=1.0.1';
 import { initDevPanel } from './devPanel.js';
 import { initGameTrigger } from './gameTrigger.js';
 import { openGameChoiceModal, startPuzzleGame } from './gameLaunchers.js';

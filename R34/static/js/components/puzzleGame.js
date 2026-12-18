@@ -2,7 +2,7 @@ import { appRefs } from '../state/refs.js';
 // CHECKPOINT: PuzzleGame component fixed and verified
 import { proxyUrl } from '../api.js';
 import { icon } from '../icons.js';
-import { PuzzleUI } from '../puzzle/puzzleUI.js?v=2.5.19';
+import { PuzzleUI } from '../puzzle/puzzleUI.js?v=2.5.20';
 import { PuzzleStorage } from '../puzzle/puzzleStorage.js?v=2.5.14';
 import { playSound, stopPuzzleSounds } from '../puzzle/puzzleAudio.js?v=2.5.3';
 import { copyText } from '../clipboard.js';
@@ -10,7 +10,7 @@ import { spawnConfetti } from '../puzzle/puzzleConfetti.js';
 import { drawJigsawEdge } from '../puzzle/puzzleGeometry.js';
 import { rememberScroll, restoreScroll } from '../scrollState.js?v=2.5.6';
 import { clearResume } from '../puzzle/resume.js';
-import { showConfirmModal } from '../modals/confirmModal.js';
+import { showConfirmModal } from '../modals/confirmModal.js?v=1.0.1';
 import { injectPuzzleStyles } from '../puzzle/puzzleStyles.js';
 import { calculatePuzzleGrid, clampAspect, isGifPost, isGifUrl, resolvePostImageUrl } from '../puzzle/puzzleGrid.js';
 import { clampBoardPercent, clampDragPointToBoard, clampTilePositionToBoard, clearDragHighlight, compactTray, getPosFromCoords, getTileEdgeInfo, getTrayGrid, handleAutoScroll, stopAutoScroll, swapTiles, updateDragTargetHighlight, updateOverlaps, updateOverlapsNow, updatePosToTileMap, updateTileElementPosition } from '../puzzle/puzzleDragLayout.js';

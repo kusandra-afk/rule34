@@ -7,7 +7,7 @@ import { setRangeGradient } from '../utils.js';
 import { copyText } from '../clipboard.js';
 import { recalculateAllAdaptiveText } from '../theme/adaptiveText.js';
 import { applyThemeSettings, setAccent, setBackground, syncScrollbarStyles } from '../theme/themeManager.js?v=2.0.1';
-import { showConfirmModal } from '../modals/confirmModal.js';
+import { showConfirmModal } from '../modals/confirmModal.js?v=1.0.1';
 
 // Акцентная тройка управляется из одного места (settingsAccent / r34_theme_accent),
 // а --accent-alt и --accent-glow выводятся из основного цвета. Поэтому пресеты

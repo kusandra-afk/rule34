@@ -4,7 +4,7 @@
 import { showToast } from '../utils/toast.js';
 import { prettifyTag } from './guessGame.js';
 import { icon } from '../icons.js';
-import { localeTag } from '../i18n/i18n.js?v=1.0.8';
+import { localeTag } from '../i18n/i18n.js?v=1.0.9';
 // GuessOnlineManager НЕ импортируется здесь намеренно — guessOnline.js сам
 // импортирует GuessOnlineUI (чтобы дёргать рендер из хостовой логики раунда),
 // а статический import в обе стороны — циклическая зависимость модулей.

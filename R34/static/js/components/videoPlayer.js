@@ -147,19 +147,21 @@ export class VideoPlayer {
         this.errorOverlay.className = 'video-error-overlay';
         this.errorOverlay.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg><div class="video-error-title">Воспроизведение невозможно</div><div class="video-error-hint">Файл повреждён на стороне rule34.xxx</div>';
 
+        // Тонкая полоска прогресса внизу: в карточке и в полноэкранном
+        // режиме, когда пульт управления скрыт.
+        this.ambientProgress = document.createElement('div');
+        this.ambientProgress.className = 'card-ambient-progress';
+        this.ambientProgress.setAttribute('aria-hidden', 'true');
+
+        this.ambientBuffered = document.createElement('div');
+        this.ambientBuffered.className = 'card-ambient-progress-buffered';
+        this.ambientFill = document.createElement('div');
+        this.ambientFill.className = 'card-ambient-progress-fill';
+
+        this.ambientProgress.appendChild(this.ambientBuffered);
+        this.ambientProgress.appendChild(this.ambientFill);
+
         if (!this.fullscreenMode) {
-            this.ambientProgress = document.createElement('div');
-            this.ambientProgress.className = 'card-ambient-progress';
-            this.ambientProgress.setAttribute('aria-hidden', 'true');
-
-            this.ambientBuffered = document.createElement('div');
-            this.ambientBuffered.className = 'card-ambient-progress-buffered';
-            this.ambientFill = document.createElement('div');
-            this.ambientFill.className = 'card-ambient-progress-fill';
-
-            this.ambientProgress.appendChild(this.ambientBuffered);
-            this.ambientProgress.appendChild(this.ambientFill);
-
             this.durationPill = document.createElement('div');
             this.durationPill.className = 'card-video-duration-pill';
             this.durationPill.setAttribute('aria-hidden', 'true');

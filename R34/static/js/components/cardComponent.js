@@ -1,6 +1,6 @@
 import { appRefs } from '../state/refs.js';
 import { escapeHtml } from '../utils.js';
-import { localeTag } from '../i18n/i18n.js?v=1.0.8';
+import { localeTag } from '../i18n/i18n.js?v=1.0.9';
 import { downloadMedia } from '../mediaDownload.js';
 
 export class CardComponent {

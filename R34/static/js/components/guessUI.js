@@ -3,7 +3,7 @@
  */
 import { GuessGame, prettifyTag, postImageUrl, normalizeTag, MAX_ARTS_PER_ENTRY } from './guessGame.js';
 import { icon } from '../icons.js';
-import { localeTag } from '../i18n/i18n.js?v=1.0.8';
+import { localeTag } from '../i18n/i18n.js?v=1.0.9';
 import { openGameChoiceModal, startPuzzleGame } from '../features/gameLaunchers.js';
 
 const TYPE_META = {

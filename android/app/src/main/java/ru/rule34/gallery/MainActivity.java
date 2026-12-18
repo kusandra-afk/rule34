@@ -40,7 +40,7 @@ public class MainActivity extends Activity {
 
     private static final String TAG = "Rule34";
     // Меняйте при обновлении файлов проекта: тогда они копируются заново.
-    private static final String ASSET_VERSION = "6";
+    private static final String ASSET_VERSION = "10";
 
     private WebView webView;
     private FrameLayout content;
@@ -57,6 +57,7 @@ public class MainActivity extends Activity {
     private FullscreenController fullscreen;
     private MediaDownloads mediaDownloads;
     private UpdateManager updateManager;
+    private WhatsNew whatsNew;
     private BackupBridge backupBridge;
 
     @Override
@@ -112,7 +113,8 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         fullscreen = new FullscreenController(this, fullscreenContainer, this::pullContentInsets);
-        updateManager = new UpdateManager(this, ui, this::js);
+        whatsNew = new WhatsNew(this);
+        updateManager = new UpdateManager(this, ui, this::js, whatsNew);
         backupBridge = new BackupBridge(this, ui, this::js);
         mediaDownloads = new MediaDownloads(this, () -> baseUrl);
         assetSync = new AssetSync(this, ASSET_VERSION);

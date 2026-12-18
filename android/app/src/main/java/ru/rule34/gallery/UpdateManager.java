@@ -32,13 +32,48 @@ public class UpdateManager {
     private final Activity activity;
     private final Handler ui;
     private final JsChannel channel;
+    private final WhatsNew whatsNew;
     private int updatePercent = -1;
     private File pendingApk;
 
-    public UpdateManager(Activity activity, Handler ui, JsChannel channel) {
+    public UpdateManager(Activity activity, Handler ui, JsChannel channel, WhatsNew whatsNew) {
         this.activity = activity;
         this.ui = ui;
         this.channel = channel;
+        this.whatsNew = whatsNew;
+    }
+
+    /**
+     * Прислать в страницу описание релиза для окна «Что нового».
+     * Работает только после обновления APK; первую установку пропускает.
+     */
+    public void checkWhatsNew() {
+        if (whatsNew == null) {
+            return;
+        }
+        new Thread(() -> {
+            if (!whatsNew.showAfterUpdate()) {
+                return;
+            }
+            String version = appVersion();
+            try {
+                AppUpdate.Info info = AppUpdate.forVersion(version);
+                String notes = info == null || info.notes == null ? "" : info.notes.trim();
+                if (notes.isEmpty()) {
+                    return;
+                }
+                JSONObject out = new JSONObject();
+                out.put("ok", true);
+                out.put("version", version);
+                out.put("notes", notes);
+                whatsNew.markShown();
+                channel.js("window.r34WhatsNew && window.r34WhatsNew(" + out + ");");
+            } catch (Exception error) {
+                // Нет сети или релиза — не помечаем показанным, попробуем
+                // при следующем запуске.
+                Log.e(TAG, "whats-new fetch failed", error);
+            }
+        }, "whats-new").start();
     }
 
     public String appVersion() {
@@ -243,6 +278,11 @@ public class UpdateManager {
         @JavascriptInterface
         public String getVersion() {
             return updates.appVersion();
+        }
+
+        @JavascriptInterface
+        public void checkWhatsNew() {
+            updates.checkWhatsNew();
         }
 
         @JavascriptInterface

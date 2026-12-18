@@ -1,9 +1,9 @@
 import { appRefs } from '../state/refs.js';
 import { formatCount } from '../utils.js';
-import { localeTag } from '../i18n/i18n.js?v=1.0.8';
+import { localeTag } from '../i18n/i18n.js?v=1.0.9';
 import { icon } from '../icons.js';
-import { CardComponent } from './cardComponent.js?v=2.7.4';
-import { FullscreenViewer } from './fullscreenViewer.js?v=2.9.0';
+import { CardComponent } from './cardComponent.js?v=2.7.5';
+import { FullscreenViewer } from './fullscreenViewer.js?v=2.9.1';
 import { FavoritesManager } from './favoritesManager.js';
 import { applyColumnsStyle, getDisplayedColumns, setColumns } from '../gallery/galleryLayout.js';
 import { GalleryVideoState } from '../gallery/galleryVideoState.js';
@@ -148,7 +148,20 @@ export class Gallery {
         const value = appRefs.isCountExpanded
             ? countToDisplay.toLocaleString(localeTag())
             : formatCount(countToDisplay);
-        this.r34ResultsCount.innerHTML = `<span class="r34-count-value">${value}</span> <span class="r34-count-suffix">${suffix}</span>`;
+        // Фильтры GIF и длительности отсекают посты на клиенте, поэтому
+        // общее число результатов Rule34 уже не совпадает с лентой.
+        const approximate = !this.isFavoritesActive && this.hasClientSideFilter();
+        const approxHtml = approximate
+            ? ' <span class="r34-count-approx" title="Фильтр применяется на клиенте: часть постов скрыта, поэтому число может быть неточным.">неточно</span>'
+            : '';
+        this.r34ResultsCount.innerHTML = `<span class="r34-count-value">${value}</span> <span class="r34-count-suffix">${suffix}</span>${approxHtml}`;
+    }
+
+    hasClientSideFilter() {
+        if (localStorage.getItem('r34_only_gifs') === 'true') return true;
+        if (localStorage.getItem('r34_min_duration_enabled') !== 'true') return false;
+        const minDuration = parseInt(localStorage.getItem('r34_min_duration'), 10) || 30;
+        return minDuration > 0;
     }
 
     refreshCurrentView() {

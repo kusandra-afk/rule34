@@ -17,8 +17,28 @@ if (searchContainer && searchBlock) {
     const miniTags = document.getElementById('searchMiniTags');
     const miniWrap = document.getElementById('searchMiniBarWrap');
     const miniActions = document.getElementById('miniActions');
-    const SCROLL_DELTA = 8;    // порог, чтобы не дёргать на микроскролле
+    const filtersBtn = document.getElementById('searchFiltersBtn');
+    const HIDE_DELTA = 8;      // порог, чтобы не дёргать на микроскролле
     const HIDE_AFTER = 120;    // ниже этого от верха не прячем вовсе
+
+    const isTouchDevice = () => (
+        (typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches)
+        || (navigator.maxTouchPoints || 0) > 0
+    );
+
+    // Настройки поведения шапки (вкладка «Оформление»).
+    const readSettings = () => {
+        const behavior = localStorage.getItem('r34_header_behavior') || 'smart';
+        const thresholdKey = localStorage.getItem('r34_header_reveal_threshold') || 'auto';
+        const touchOnly = localStorage.getItem('r34_header_touch_only') !== 'false';
+        const twoStep = localStorage.getItem('r34_header_two_step') === 'true';
+        const thresholds = { small: 16, medium: 60, large: 120 };
+        let revealThreshold = thresholds[thresholdKey];
+        if (!revealThreshold) revealThreshold = isTouchDevice() ? 60 : 24;
+        return { behavior, revealThreshold, touchOnly, twoStep };
+    };
+
+    let settings = readSettings();
 
     // ── Быстрый доступ к режимам в свёрнутой шапке (ПК) ─────────────
     // Табы «Галерея / Избранное / Настройки» уезжают вместе с шапкой,
@@ -80,6 +100,9 @@ if (searchContainer && searchBlock) {
     let lastScrollY = window.scrollY;
     let ticking = false;
     let hidden = false;
+    let peek = false;
+    let compactOpen = false;
+    let touchActive = false;
     let accumulatedScrollDelta = 0;
 
     const readActiveTagsText = () => {
@@ -151,6 +174,10 @@ if (searchContainer && searchBlock) {
         if (hidden === next) return;
         hidden = next;
         searchContainer.classList.toggle('is-scrolled-away', next);
+        if (next) {
+            peek = false;
+            searchContainer.classList.remove('is-peek');
+        }
         if (miniWrap) {
             miniWrap.classList.toggle('is-visible', next);
         }
@@ -164,11 +191,31 @@ if (searchContainer && searchBlock) {
         }
     };
 
+    const setPeek = (next) => {
+        if (next) setHidden(false);
+        peek = next;
+        searchContainer.classList.toggle('is-peek', next);
+    };
+
     const revealBlock = () => {
         setHidden(false);
+        setPeek(false);
         lastScrollY = window.scrollY;
         accumulatedScrollDelta = 0;
         updateFloatingState();
+    };
+
+    // Двухступенчатое раскрытие: сначала компактная строка поиска,
+    // полный блок с тегами — по кнопке «Показать фильтры».
+    const revealStep = () => {
+        if (settings.twoStep) {
+            setPeek(true);
+            lastScrollY = window.scrollY;
+            accumulatedScrollDelta = 0;
+            updateFloatingState();
+        } else {
+            revealBlock();
+        }
     };
 
     // Пока пользователь работает с самой панелью, «умная шапка» не должна
@@ -195,6 +242,14 @@ if (searchContainer && searchBlock) {
             const y = window.scrollY;
             const delta = y - lastScrollY;
 
+            // В режимах «всегда компактная» и «всегда открыта» шапка
+            // не прячется по скроллу — только следим за прилипанием.
+            if (settings.behavior === 'compact' || settings.behavior === 'always') {
+                lastScrollY = y;
+                updateFloatingState();
+                return;
+            }
+
             // Панель только что трогали: прокрутка ниже — не жест
             // пользователя, а подстройка после смены высоты панели.
             // Просто выравниваем отсчёт, чтобы следующий настоящий скролл
@@ -208,7 +263,7 @@ if (searchContainer && searchBlock) {
 
             // В самом верху страницы панель всегда видна
             if (y <= HIDE_AFTER) {
-                if (hidden) setHidden(false);
+                if (hidden || peek) revealBlock();
                 accumulatedScrollDelta = 0;
                 lastScrollY = y;
                 updateFloatingState();
@@ -232,14 +287,19 @@ if (searchContainer && searchBlock) {
                 }
             }
 
-            if (accumulatedScrollDelta > SCROLL_DELTA && !hidden && !inputFocused) {
+            if (accumulatedScrollDelta > HIDE_DELTA && !hidden && !inputFocused) {
                 // Скролл вниз — прячем
                 setHidden(true);
                 accumulatedScrollDelta = 0;
-            } else if (accumulatedScrollDelta < -SCROLL_DELTA && hidden) {
-                // Скролл вверх — показываем
-                setHidden(false);
-                accumulatedScrollDelta = 0;
+            } else if (accumulatedScrollDelta < -settings.revealThreshold && hidden) {
+                // Скролл вверх — показываем. В режиме «только по нажатию»
+                // авто-раскрытия нет; на телефоне при «только пальцем»
+                // игнорируем инерционный докрут после отпускания пальца.
+                const inertiaBlocked = settings.touchOnly && isTouchDevice() && !touchActive;
+                if (settings.behavior === 'smart' && !inertiaBlocked) {
+                    revealStep();
+                    accumulatedScrollDelta = 0;
+                }
             }
 
             lastScrollY = y;
@@ -247,9 +307,55 @@ if (searchContainer && searchBlock) {
         });
     };
 
+    // Применяем выбранный режим шапки (в т.ч. после смены в настройках).
+    const applyMode = () => {
+        const behavior = settings.behavior;
+        searchContainer.classList.toggle('is-compact', behavior === 'compact');
+        if (behavior !== 'compact') {
+            compactOpen = false;
+            searchContainer.classList.remove('is-compact-open');
+        } else {
+            searchContainer.classList.toggle('is-compact-open', compactOpen);
+        }
+
+        if (behavior === 'compact' || behavior === 'always') {
+            setHidden(false);
+            setPeek(false);
+        } else {
+            revealBlock();
+        }
+
+        lastScrollY = window.scrollY;
+        accumulatedScrollDelta = 0;
+        updateFloatingState();
+    };
+
+    const refreshFloating = () => {
+        if (searchContainer.classList.contains('is-floating')) {
+            searchContainer.classList.remove('is-floating');
+            searchContainer.style.removeProperty('min-height');
+        }
+        updateFloatingState();
+    };
+
     window.addEventListener('scroll', onScroll, { passive: true });
     window.addEventListener('resize', refreshStickyMetrics, { passive: true });
-    updateFloatingState();
+
+    // Отслеживаем палец: на телефоне раскрытие по инерции отключается.
+    window.addEventListener('touchstart', () => { touchActive = true; }, { passive: true });
+    window.addEventListener('touchend', () => {
+        touchActive = false;
+        accumulatedScrollDelta = 0;
+    }, { passive: true });
+    window.addEventListener('touchcancel', () => {
+        touchActive = false;
+        accumulatedScrollDelta = 0;
+    }, { passive: true });
+
+    window.addEventListener('r34:header-settings-changed', () => {
+        settings = readSettings();
+        applyMode();
+    });
 
     // Любое взаимодействие с панелью (клик по тегу, по полю, по шапке
     // группы, фокус в поле) держит её раскрытой — см. holdPanelOpen.
@@ -259,14 +365,30 @@ if (searchContainer && searchBlock) {
         searchContainer.addEventListener('focusin', holdPanelOpen);
     }
 
-    // Клик по полоске — просто раскрыть панель, фокус пользователь поставит сам
+    // Клик по полоске — раскрыть панель (или компактную строку при
+    // двухступенчатом раскрытии). Фокус пользователь поставит сам.
     if (miniBar) {
         miniBar.addEventListener('click', () => {
-            revealBlock();
+            revealStep();
             // tagInput.focus() намеренно не вызываем: на телефоне это сразу
             // открывает клавиатуру и сдвигает экран, хотя пользователь мог
             // хотеть просто посмотреть, что в поиске. Тап по самому полю —
             // его дело.
+        });
+    }
+
+    // Кнопка фильтров: в компактном режиме разворачивает/сворачивает
+    // полный блок, в двухступенчатом — раскрывает теги и фильтры.
+    if (filtersBtn) {
+        filtersBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (settings.behavior === 'compact') {
+                compactOpen = !compactOpen;
+                searchContainer.classList.toggle('is-compact-open', compactOpen);
+                refreshFloating();
+            } else {
+                revealBlock();
+            }
         });
     }
 
@@ -300,5 +422,7 @@ if (searchContainer && searchBlock) {
             });
         }
     }
+
+    applyMode();
 }
 }

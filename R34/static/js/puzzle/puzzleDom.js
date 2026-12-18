@@ -2,7 +2,7 @@ import { fetchPostById } from '../api.js';
 import { icon } from '../icons.js';
 import { copyText } from '../clipboard.js';
 import { playSound } from './puzzleAudio.js?v=2.5.3';
-import { showConfirmModal } from '../modals/confirmModal.js';
+import { showConfirmModal } from '../modals/confirmModal.js?v=1.0.1';
 
 export function createPuzzleUI(game) {
         const overlay = document.createElement('div');
