@@ -1,4 +1,4 @@
-import { appRefs } from '../state/refs.js';
+import { isPuzzleGameActive, isForceLoadPosts } from '../state/puzzleState.js';
 /**
  * Gallery Controller - Handles post loading, API communication, filtering and pagination
  */
@@ -26,8 +26,6 @@ export class GalleryController {
         this.debounceTimeout = null;
         this._scrollResumeTimeout = null;
         this._pendingQuery = null;
-
-        appRefs.reachedEnd = false;
     }
 
     init() {
@@ -53,7 +51,6 @@ export class GalleryController {
     resetAndLoad(tagsQuery) {
         this.page = 0;
         this.reachedEnd = false;
-        appRefs.reachedEnd = false;
         this.lastTagsQuery = tagsQuery;
         this.isInitialLoad = true;
         if (this.gallery) this.gallery.realCount = undefined;
@@ -63,7 +60,7 @@ export class GalleryController {
     async loadPosts(tagsQuery = '', append = false) {
 
         // Block loading when puzzle is active (unless forced)
-        if (appRefs.puzzleGameActive && !appRefs._forceLoadPosts) {
+        if (isPuzzleGameActive() && !isForceLoadPosts()) {
             return;
         }
 
@@ -101,7 +98,6 @@ export class GalleryController {
         if (!append) {
             if (this.resultsDiv) this.resultsDiv.scrollTop = 0;
             this.reachedEnd = false;
-            appRefs.reachedEnd = false;
         }
 
         this._clearError();
@@ -290,7 +286,6 @@ export class GalleryController {
                     }
                 }
             }
-            appRefs.reachedEnd = this.reachedEnd;
             loadSucceeded = true;
 
             // Auto-load if viewport is insufficiently filled
@@ -453,9 +448,9 @@ export class GalleryController {
     // снимал, и после первого rate-limit пустой блок с рамкой оставался
     // видимым на странице навсегда. Теперь видимостью управляет только класс.
     _clearError() {
-        if (appRefs._rateLimitInterval) {
-            clearInterval(appRefs._rateLimitInterval);
-            appRefs._rateLimitInterval = null;
+        if (this._rateLimitInterval) {
+            clearInterval(this._rateLimitInterval);
+            this._rateLimitInterval = null;
         }
         if (!this.errorEl) return;
         this.errorEl.textContent = '';
@@ -535,8 +530,8 @@ export class GalleryController {
                 else this.immediateLoadPosts(this.tagSearch?.getTagsQuery() || '', append);
             };
 
-            if (appRefs._rateLimitInterval) clearInterval(appRefs._rateLimitInterval);
-            appRefs._rateLimitInterval = setInterval(() => {
+            if (this._rateLimitInterval) clearInterval(this._rateLimitInterval);
+            this._rateLimitInterval = setInterval(() => {
                 secondsLeft--;
                 const timerEl = document.getElementById('rate-limit-timer');
                 if (timerEl) timerEl.textContent = secondsLeft;

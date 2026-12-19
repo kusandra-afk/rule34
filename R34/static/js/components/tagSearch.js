@@ -1,16 +1,17 @@
-import { appRefs } from '../state/refs.js';
 import { fetchTagCount, fetchAutocomplete } from '../api.js';
 import { formatCount } from '../utils.js';
 import { icon } from '../icons.js';
 
 export class TagSearch {
-    constructor({ tagInput, arrowButton, tagModeToggle, activeTagsContainer, suggestionsContainer, r34ResultsCount }) {
+    constructor({ tagInput, arrowButton, tagModeToggle, activeTagsContainer, suggestionsContainer, r34ResultsCount, addExcludedTag = null, removeExcludedTag = null }) {
         this.tagInput = tagInput;
         this.arrowButton = arrowButton;
         this.tagModeToggle = tagModeToggle;
         this.activeTagsContainer = activeTagsContainer;
         this.suggestionsContainer = suggestionsContainer;
         this.r34ResultsCount = r34ResultsCount;
+        this.addExcludedTag = typeof addExcludedTag === 'function' ? addExcludedTag : null;
+        this.removeExcludedTag = typeof removeExcludedTag === 'function' ? removeExcludedTag : null;
         
         this.activeTags = this._loadPersistedTags();
         this.tagMode = localStorage.getItem('r34_tag_mode') === 'exclude' ? 'exclude' : 'include';
@@ -191,8 +192,8 @@ export class TagSearch {
         this._fetchAndStoreTagCount(tag);
         
         // Если тег добавлен в исключенные, синхронизируем с сервером
-        if (!isActive && appRefs.addExcludedTag) {
-            appRefs.addExcludedTag(tag);
+        if (!isActive && this.addExcludedTag) {
+            this.addExcludedTag(tag);
         }
     }
 
@@ -452,8 +453,8 @@ export class TagSearch {
         const handleExclude = (obj) => {
             if (!obj || obj.active === false) return;
             obj.active = false;
-            if (appRefs.addExcludedTag) {
-                appRefs.addExcludedTag(obj.value);
+            if (this.addExcludedTag) {
+                this.addExcludedTag(obj.value);
             }
             this._persistTags();
             this.updateActiveTagsDisplay();
@@ -462,8 +463,8 @@ export class TagSearch {
         const handleInclude = (obj) => {
             if (!obj || obj.active === true) return;
             obj.active = true;
-            if (appRefs.removeExcludedTag) {
-                appRefs.removeExcludedTag(obj.value);
+            if (this.removeExcludedTag) {
+                this.removeExcludedTag(obj.value);
             }
             this._persistTags();
             this.updateActiveTagsDisplay();
@@ -472,8 +473,8 @@ export class TagSearch {
         const handleRemove = (obj) => {
             const currentIdx = this.activeTags.indexOf(obj);
             if (currentIdx === -1) return;
-            if (!obj.active && appRefs.removeExcludedTag) {
-                appRefs.removeExcludedTag(obj.value);
+            if (!obj.active && this.removeExcludedTag) {
+                this.removeExcludedTag(obj.value);
             }
             this.activeTags.splice(currentIdx, 1);
             this._persistTags();

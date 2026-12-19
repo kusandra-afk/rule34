@@ -248,21 +248,26 @@ expert style editor for detailed tweaks.
 - `index.html` — SPA shell (gallery, search, settings, games).
 - `login.html` — API key login.
 - `.secrets/` — keys and local data (do not publish).
-- `static/css/` — shared `base.css`, `search.css`, `gallery.css`, `fullscreen.css`, `controls.css`, `adaptive.css`, `ui.css`, `pagination.css`, `downloadButton.css`, `lobby.css`, `guess.css`, `devpanel.css`.
-  - `components/` — shared confirm/fullscreen/media/toast modules.
+- `static/css/` — shared `base.css`, `primitives.css`, `search.css`, `gallery.css`, `fullscreen.css`, `controls.css`, `adaptive.css`, `ui.css`, `pagination.css`, `downloadButton.css`, `lobby.css`, `guess.css`, `devpanel.css`.
+  - `components/` — shared forms/confirm/fullscreen/media/toast modules.
   - `features/` — settings shell/search/rows/duration/optimization/advanced/expert/PC modules, search effects/suggestions/modal, favorites toolbar, lobby menu/controls, gallery/puzzle/safe-screen modules.
-  - `responsive/` — responsive puzzle styles.
+  - `responsive/` — mobile-screen overrides (`adaptiveScreens.css`) and responsive puzzle styles (`puzzle.css`).
 - `static/js/`
   - root: `main.js`, `api.js`, `icons.js`, `utils.js`, `storage.js`, `scrollState.js`, `backgroundPause.js`, `clipboard.js`, `mediaDownload.js`, `multiplayer.js`, `tursoSync.js`, `login.js`.
   - `config/constants.js`; `effects/ripple.js`; `vendor/peerjs.min.js`.
   - `components/` — `gallery.js`, `cardComponent.js`, `tagSearch.js`, `videoPlayer.js`, `photoViewer.js`, `fullscreenViewer.js`, `favoritesManager.js`, `customDropdown.js`, `devPanel.js`, `expertStylesEditor.js`, `safeScreen.js`, `puzzleGame.js`, `puzzleLauncher.js`, `puzzleOnline.js`, `guessGame.js`, `guessUI.js`, `guessOnline.js`, `guessOnlineUI.js`.
+  - `components/expert/` — `expertVariableDefinitions.js`, `expertVariableUtils.js`, `expertEditorRenderer.js` (Expert Styles Editor data, helpers, rendering).
+  - `components/fullscreen/` — `fullscreenMedia.js`, `fullscreenVideoSlide.js`, `fullscreenImageSlide.js`, `fullscreenInfoPanel.js`, `fullscreenSlides.js`, `fullscreenGestures.js` (fullscreen slide assembly, video/photo slides, info panel, loading/end slides, gestures).
   - `controllers/` — `galleryController.js`, `modeController.js`.
   - `features/` — `galleryRuntime.js`, `gameLaunchers.js`, `gameTrigger.js`, `compactHeader.js`, `devPanel.js`, `expertStylesEditor.js`, `interactionEnhancements.js`, `mobileNavigation.js`, `rangeGradients.js`, `settingsRuntime.js`.
-  - `gallery/` — `galleryInspector.js`, `galleryLayout.js`, `galleryMediaLoader.js`, `galleryVideoState.js`, `galleryVirtualization.js`.
+  - `gallery/` — `galleryInspector.js`, `galleryLayout.js`, `galleryMediaLoader.js`, `galleryRender.js`, `galleryVideoState.js`, `galleryVirtualization.js`.
   - `init/` — `initSafeScreen.js`, `initServerSync.js`.
   - `modals/` — `modalManager.js`, `settingsModal.js`, `tutorialModal.js`, `gameChoiceModal.js`, `confirmModal.js`, `excludedTagsSync.js`.
-  - `puzzle/` — `puzzleDom.js`, `puzzleGrid.js`, `puzzleGeometry.js`, `puzzleUI.js`, `puzzleStyles.js`, `puzzleAudio.js`, `puzzleConfetti.js`, `puzzleDragLayout.js`, `puzzleSessionState.js`, `puzzleStorage.js`, `resume.js`, `session.js`, `onlineSync.js`, `onlineUI.js`.
-  - `settings/` — `settingsTabs.js`, `apiSettings.js`, `appUpdate.js`, `appearanceSettings.js`, `demoScroll.js`, `languageSettings.js`, `systemSettings.js`.
+  - `puzzle/` — `puzzleDom.js`, `puzzleGrid.js`, `puzzleGeometry.js`, `puzzleUI.js`, `puzzleStyles.js`, `puzzleAudio.js`, `puzzleConfetti.js`, `puzzleDragLayout.js`, `puzzleSessionState.js`, `puzzleStorage.js`, `puzzleLoader.js`, `puzzleBoardSize.js`, `puzzleJigsaw.js`, `puzzleInit.js`, `puzzleBoardRender.js`, `puzzleBoardActions.js`, `puzzleCoop.js`, `puzzleWin.js`, `puzzleLibraryModal.js`, `puzzleStatsModal.js`, `puzzleFullImage.js`, `puzzleModalUtils.js`, `resume.js`, `session.js`, `onlineSync.js`, `onlineUI.js`.
+  - `state/` — `puzzleState.js` (active puzzle game, active flag, force-load flag and puzzle post loader) and `safeScreenState.js` (Safe Screen instance and active flag). The shared `appRefs` object is removed.
+  - Guess game gets the gallery through `getGallery`; i18n is read from `i18n.js` exports.
+  - `settings/` — `settingsTabs.js`, `apiSettings.js`, `appUpdate.js`, `appearanceSettings.js`, `backupSettings.js`, `demoScroll.js`, `languageSettings.js`, `systemSettings.js`.
+  - `settings/appearance/` — `appearanceAccent.js`, `appearanceLayoutControls.js`, `appearanceThemeControls.js`, `appearanceGalleryControls.js`, `appearanceBehaviorControls.js`, `appearanceTurso.js`, `appearancePreview.js`, `appearanceReset.js`.
   - `theme/` — `themeManager.js`, `themePresets.js`, `adaptiveText.js`.
   - `i18n/` — `i18n.js`, `locales/`.
   - `utils/toast.js`.

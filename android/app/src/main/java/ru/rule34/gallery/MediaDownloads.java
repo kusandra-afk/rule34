@@ -126,21 +126,35 @@ public class MediaDownloads {
         if (!safeLocalPath(url) || !safeName(name)) {
             return -1;
         }
-        // Android 9 и ниже без разрешения на запись DownloadManager не сможет
-        // положить файл в общую папку — тогда страница скачает обычной ссылкой.
-        if (Build.VERSION.SDK_INT < 29
-                && activity.checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE)
-                != PackageManager.PERMISSION_GRANTED) {
-            activity.requestPermissions(
-                    new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE},
-                    REQUEST_WRITE_STORAGE);
+        String base = baseUrl.get();
+        if (base == null) {
             return -1;
         }
-        if (Build.VERSION.SDK_INT >= 33
+        // Метод вызывается из JS-моста на фоновом потоке: requestPermissions
+        // обязан идти из главного потока, иначе Android роняет приложение.
+        boolean needWrite = Build.VERSION.SDK_INT < 29
+                && activity.checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                != PackageManager.PERMISSION_GRANTED;
+        if (needWrite || (Build.VERSION.SDK_INT >= 33
                 && activity.checkSelfPermission("android.permission.POST_NOTIFICATIONS")
-                != PackageManager.PERMISSION_GRANTED) {
-            activity.requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},
-                    REQUEST_NOTIFICATIONS);
+                != PackageManager.PERMISSION_GRANTED)) {
+            activity.runOnUiThread(() -> {
+                if (needWrite) {
+                    activity.requestPermissions(
+                            new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE},
+                            REQUEST_WRITE_STORAGE);
+                }
+                if (Build.VERSION.SDK_INT >= 33
+                        && activity.checkSelfPermission("android.permission.POST_NOTIFICATIONS")
+                        != PackageManager.PERMISSION_GRANTED) {
+                    activity.requestPermissions(
+                            new String[]{"android.permission.POST_NOTIFICATIONS"},
+                            REQUEST_NOTIFICATIONS);
+                }
+            });
+            if (needWrite) {
+                return -1;
+            }
         }
         try {
             String lower = name.toLowerCase();
@@ -153,7 +167,7 @@ public class MediaDownloads {
                 dir = Environment.DIRECTORY_MOVIES;
             }
             DownloadManager.Request request =
-                    new DownloadManager.Request(Uri.parse(baseUrl.get() + url));
+                    new DownloadManager.Request(Uri.parse(base + url));
             request.setNotificationVisibility(
                     DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
             request.setDestinationInExternalPublicDir(dir, name);

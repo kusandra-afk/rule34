@@ -34,6 +34,7 @@ public class UpdateManager {
     private final JsChannel channel;
     private final WhatsNew whatsNew;
     private int updatePercent = -1;
+    private volatile boolean downloading;
     private File pendingApk;
 
     public UpdateManager(Activity activity, Handler ui, JsChannel channel, WhatsNew whatsNew) {
@@ -166,6 +167,13 @@ public class UpdateManager {
             sendUpdateStatus("error", -1, "Ссылка обновления не разрешена.");
             return;
         }
+        synchronized (this) {
+            if (downloading) {
+                return;
+            }
+            downloading = true;
+        }
+        updatePercent = -1;
         sendUpdateStatus("downloading", 0);
         new Thread(() -> {
             try {
@@ -191,6 +199,8 @@ public class UpdateManager {
                 Log.e(TAG, "update download failed", error);
                 updatePercent = -1;
                 sendUpdateStatus("error", -1, "Ошибка загрузки: " + error.getMessage());
+            } finally {
+                downloading = false;
             }
         }, "update-download").start();
     }

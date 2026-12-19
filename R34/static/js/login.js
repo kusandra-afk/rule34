@@ -18,11 +18,14 @@ document.addEventListener('DOMContentLoaded', () => {
             submitBtn.style.opacity = '0.6';
         }
 
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 30000);
         try {
             const resp = await fetch('/api_key_login_ajax', {
                 method: 'POST',
                 headers: {'Content-Type': 'application/json'},
-                body: JSON.stringify({ user_id, api_key })
+                body: JSON.stringify({ user_id, api_key }),
+                signal: controller.signal
             });
             const data = await resp.json();
             if (data.ok) {
@@ -32,8 +35,11 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         } catch (err) {
             console.error('Login request error:', err);
-            errorDiv.textContent = 'Ошибка сети или сервера. Попробуйте еще раз.';
+            errorDiv.textContent = err && err.name === 'AbortError'
+                ? 'Сервер долго не отвечает. Проверьте сеть и попробуйте еще раз.'
+                : 'Ошибка сети или сервера. Попробуйте еще раз.';
         } finally {
+            clearTimeout(timeoutId);
             if (submitBtn) {
                 submitBtn.disabled = false;
                 submitBtn.style.opacity = '1';

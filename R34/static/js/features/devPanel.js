@@ -1,18 +1,22 @@
-import { appRefs } from '../state/refs.js';
-import { DevPanel } from '../components/devPanel.js?v=1.8.4';
+import { DevPanel } from '../components/devPanel.js?v=1.8.6';
 
-export function initDevPanel() {
-    const ensureDevPanel = () => {
-        if (!appRefs.devPanel) {
-            appRefs.devPanel = new DevPanel();
-            appRefs.devPanel.mount();
-        }
-        return appRefs.devPanel;
-    };
+let devPanelInstance = null;
 
-    appRefs.ensureDevPanel = ensureDevPanel;
+export function ensureDevPanel(options = {}) {
+    if (!devPanelInstance) {
+        devPanelInstance = new DevPanel(options);
+        devPanelInstance.mount();
+    }
+    return devPanelInstance;
+}
+
+export function getDevPanel() {
+    return devPanelInstance;
+}
+
+export function initDevPanel(options = {}) {
     if (localStorage.getItem('r34_dev_mode') === 'true') {
-        ensureDevPanel();
+        ensureDevPanel(options);
         return;
     }
 
@@ -23,7 +27,7 @@ export function initDevPanel() {
         if (tag === 'input' || tag === 'textarea' || event.target?.isContentEditable) return;
         event.preventDefault();
         document.removeEventListener('keydown', lazyDevHotkey);
-        ensureDevPanel().toggle();
+        ensureDevPanel(options).toggle();
     };
     document.addEventListener('keydown', lazyDevHotkey);
 }

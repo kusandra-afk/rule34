@@ -1,11 +1,10 @@
-import { appRefs } from '../state/refs.js';
 // ============================================================
 // Puzzle Online Manager (Modularized with BaseOnlineEngine)
 // ============================================================
 
 import { BaseOnlineEngine } from '../multiplayer.js';
 import { OnlineSync } from '../puzzle/onlineSync.js';
-import { OnlineUI } from '../puzzle/onlineUI.js?v=2.6.0';
+import { OnlineUI } from '../puzzle/onlineUI.js?v=2.6.3';
 import { rememberScroll } from '../scrollState.js?v=2.5.6';
 import { saveRoomSession, loadRoomSession, clearRoomSession } from '../puzzle/session.js';
 import { showConfirmModal } from '../modals/confirmModal.js?v=1.0.1';
@@ -132,6 +131,10 @@ export class PuzzleOnlineManager extends BaseOnlineEngine {
     }
 
     // --- ROOM CREATION & JOINING ---
+    get gallery() {
+        return this.game ? this.game.gallery : null;
+    }
+
     async createRoom(options = {}) {
         if (this._creatingRoom) return;
         this._creatingRoom = true;
@@ -142,10 +145,10 @@ export class PuzzleOnlineManager extends BaseOnlineEngine {
             let initialPost = this.game ? this.game.post : null;
 
             if (!initialPost) {
-                if (appRefs.gallery) {
-                    const isFavActive = appRefs.gallery.isFavoritesActive;
-                    const posts = Array.isArray(isFavActive ? appRefs.gallery.favoritesPosts : appRefs.gallery.currentPosts)
-                        ? (isFavActive ? appRefs.gallery.favoritesPosts : appRefs.gallery.currentPosts)
+                if (this.gallery) {
+                    const isFavActive = this.gallery.isFavoritesActive;
+                    const posts = Array.isArray(isFavActive ? this.gallery.favoritesPosts : this.gallery.currentPosts)
+                        ? (isFavActive ? this.gallery.favoritesPosts : this.gallery.currentPosts)
                         : [];
                     const isVideo = p => p.file_url && (p.file_url.endsWith('.webm') || p.file_url.endsWith('.mp4'));
                     const allowLong = localStorage.getItem('r34_puzzle_allow_long_images') === 'true';
@@ -341,8 +344,8 @@ export class PuzzleOnlineManager extends BaseOnlineEngine {
                 if (resultsDiv && resultsDiv.style.display !== 'none') rememberScroll('page');
                 if (resultsDiv) resultsDiv.style.display = 'none';
                 document.body.style.overflow = 'hidden';
-                if (appRefs.gallery && appRefs.gallery.observer) {
-                    appRefs.gallery.observer.disconnect();
+                if (this.gallery && this.gallery.observer) {
+                    this.gallery.observer.disconnect();
                 }
                 this.game.createUI();
             } else {
@@ -479,9 +482,9 @@ export class PuzzleOnlineManager extends BaseOnlineEngine {
         if (!this.isHost || !this.roomData) return;
 
         let nextPost = null;
-        if (appRefs.gallery) {
-            const isFav = appRefs.gallery.isFavoritesActive;
-            const posts = (isFav ? appRefs.gallery.favoritesPosts : appRefs.gallery.currentPosts) || [];
+        if (this.gallery) {
+            const isFav = this.gallery.isFavoritesActive;
+            const posts = (isFav ? this.gallery.favoritesPosts : this.gallery.currentPosts) || [];
             const isVideo = p => p && p.file_url && (p.file_url.endsWith('.webm') || p.file_url.endsWith('.mp4'));
             const allowLong = localStorage.getItem('r34_puzzle_allow_long_images') === 'true';
             const isTooTall = p => !allowLong && p && p.width && p.height && (p.height / p.width > 2.8);

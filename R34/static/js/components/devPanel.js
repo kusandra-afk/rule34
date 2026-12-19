@@ -1,4 +1,3 @@
-import { appRefs } from '../state/refs.js';
 /**
  * Служебная панель (DEV) — метрики ленты и сети прямо в странице.
  *
@@ -22,7 +21,7 @@ import { appRefs } from '../state/refs.js';
  * место тоже запоминается.
  */
 
-import { t as i18n } from '../i18n/i18n.js?v=1.0.9';
+import { t as i18n, getLanguage } from '../i18n/i18n.js?v=1.0.10';
 import { copyText } from '../clipboard.js';
 
 const ENABLED_KEY = 'r34_dev_mode';
@@ -71,7 +70,8 @@ const isVideoPost = (post) => {
 };
 
 export class DevPanel {
-    constructor() {
+    constructor(options = {}) {
+        this.getGallery = typeof options.getGallery === 'function' ? options.getGallery : () => null;
         this.el = null;
         this.nodes = {};
         this.enabled = readFlag(ENABLED_KEY, false);
@@ -673,7 +673,7 @@ export class DevPanel {
 
     _updateHeader() {
         if (!this.nodes.subtitle) return;
-        const lang = (appRefs.r34i18n && appRefs.r34i18n.getLanguage && appRefs.r34i18n.getLanguage()) || '—';
+        const lang = getLanguage() || '—';
         this.nodes.subtitle.textContent = `${window.innerWidth}×${window.innerHeight} · ${lang}`;
     }
 
@@ -690,7 +690,7 @@ export class DevPanel {
     }
 
     _updateGallery() {
-        const g = appRefs.gallery;
+        const g = this.getGallery();
         if (!this.nodes.mode) return;
         if (!g) {
             this.nodes.mode.textContent = '—';
@@ -904,7 +904,7 @@ export class DevPanel {
      */
     _selfTestChecks(netBefore) {
         const cards = () => {
-            const gallery = appRefs.gallery;
+            const gallery = this.getGallery();
             return gallery && gallery.resultsDiv
                 ? Array.from(gallery.resultsDiv.querySelectorAll('.media-container'))
                 : [];
@@ -912,15 +912,15 @@ export class DevPanel {
 
         return [
             ['Галерея инициализирована', () => {
-                const gallery = appRefs.gallery;
-                if (!gallery) return { ok: false, detail: 'appRefs.gallery = undefined' };
+                const gallery = this.getGallery();
+                if (!gallery) return { ok: false, detail: 'gallery = undefined' };
                 const ok = typeof gallery.renderGallery === 'function'
                     && typeof gallery.createCard === 'function';
                 return { ok, detail: ok ? gallery.constructor.name : 'renderGallery() = undefined' };
             }],
 
             ['Лента в DOM', () => {
-                const gallery = appRefs.gallery;
+                const gallery = this.getGallery();
                 const box = gallery && gallery.resultsDiv;
                 if (!box) return { ok: false, detail: '#results = null' };
                 const rect = box.getBoundingClientRect();
@@ -960,7 +960,7 @@ export class DevPanel {
                 const videos = cards().flatMap((card) => Array.from(card.querySelectorAll('video')));
                 if (videos.length === 0) {
                     // Видеопостов на странице нет — проверять действительно нечего.
-                    const posts = (appRefs.gallery && appRefs.gallery.currentPosts) || [];
+                    const posts = (this.getGallery() && this.getGallery().currentPosts) || [];
                     const videoPosts = posts.filter((post) => isVideoPost(post)).length;
                     if (videoPosts === 0) return { ok: true, detail: '0/0' };
                     // Посты есть, но карточки ещё не раскрыты наблюдателем.
@@ -1027,11 +1027,10 @@ export class DevPanel {
             }],
 
             ['Переводы i18n', () => {
-                const api = appRefs.r34i18n;
-                if (!api || typeof api.t !== 'function') {
-                    return { ok: false, detail: 'appRefs.r34i18n.t = undefined' };
+                if (typeof i18n !== 'function') {
+                    return { ok: false, detail: 'i18n.t = undefined' };
                 }
-                const lang = typeof api.getLanguage === 'function' ? api.getLanguage() : null;
+                const lang = typeof getLanguage === 'function' ? getLanguage() : null;
                 return { ok: true, detail: String(lang || '—') };
             }],
 
@@ -1042,8 +1041,8 @@ export class DevPanel {
             }],
 
             ['Наблюдатель предзагрузки', () => {
-                const gallery = appRefs.gallery;
-                if (!gallery) return { ok: false, detail: 'appRefs.gallery = undefined' };
+                const gallery = this.getGallery();
+                if (!gallery) return { ok: false, detail: 'gallery = undefined' };
                 const mode = gallery.preloadMode || '—';
                 const margin = typeof gallery.getObserverRootMargin === 'function'
                     ? gallery.getObserverRootMargin() : '';
@@ -1148,7 +1147,7 @@ export class DevPanel {
      * карточки пустые, проверять картинки и видео нечем.
      */
     async _runDeepTest(button) {
-        const gallery = appRefs.gallery;
+        const gallery = this.getGallery();
         const container = gallery && gallery.resultsDiv;
         const label = button ? button.textContent : '';
         if (button) {
@@ -1283,12 +1282,12 @@ export class DevPanel {
     }
 
     _buildReport() {
-        const g = appRefs.gallery || {};
+        const g = this.getGallery() || {};
         return {
             time: new Date().toISOString(),
             page: window.location.pathname,
             viewport: `${window.innerWidth}x${window.innerHeight}`,
-            language: (appRefs.r34i18n && appRefs.r34i18n.getLanguage && appRefs.r34i18n.getLanguage()) || '—',
+            language: getLanguage() || '—',
             fps: this._fps,
             memoryMb: performance.memory ? fmtMb(performance.memory.usedJSHeapSize) : null,
             domNodes: document.getElementsByTagName('*').length,

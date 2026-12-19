@@ -316,24 +316,26 @@ Rule34-WIP-main/
 
 | Путь | Роль |
 |---|---|
-| `base.css` | Токены, reset и общие primitives. |
-| `search.css` | Core-layout поиска, header/search/tags. |
+| `base.css` | Токены, reset, типографика, табы приложения и базовые keyframes. |
+| `primitives.css` | Общие кнопки, переключатели, loader/error, утилиты, эффекты и анимации. |
+| `search.css` | Панель поиска, компактная полоска, счётчик, активные теги и теги-чипсы. |
 | `gallery.css` | Core-сетка галереи, карточки и избранное. |
 | `fullscreen.css` | Shell и controls полноэкранного viewer. |
 | `controls.css` | Медиа-контролы, громкость и card-controls. |
-| `adaptive.css` | Общие responsive/low-power переопределения. |
+| `adaptive.css` | Базовые responsive-переопределения: планшеты, fullscreen, основная мобильная раскладка. |
 | `ui.css` | Небольшой остаток shared UI primitives после CH-014. |
 | `pagination.css` | Пагинация и кнопки страниц. |
 | `lobby.css` | Shared shell игровых лобби. |
 | `guess.css` | Единый feature-домен игры «Больше / Меньше». |
 | `devpanel.css` | Стили служебной developer-панели. |
 | `downloadButton.css` | Кольцо прогресса и состояния скачивания. |
-| `components/` | Shared UI-компоненты: confirm/instruction/fullscreen/media metadata/details/source/toast. |
+| `components/` | Shared UI-компоненты: forms/confirm/instruction/fullscreen/media metadata/details/source/toast. |
 | `features/settings*.css` | Shell, tabs, search, rows, duration, optimization, advanced, expert и PC-settings. |
 | `features/settingsModal.css` | Modal/scroll overrides settings, вынесенные из search.css. |
 | `features/settingsPreview.css` | Live preview оформления и mobile toolbar. |
 | `features/searchEffects.css` | Энергетические effects фокуса поиска и тегов. |
 | `features/searchSuggestions.css` | Выпадающие suggestions и keyboard-active states. |
+| `features/searchBar.css` | Строка поиска, кнопка режима тегов (+ / -), исключение и поведение компактной шапки. |
 | `features/lobbyMenu.css` | Меню и карточки игровых режимов. |
 | `features/lobbyControls.css` | Dropdown/toggle/checkbox controls lobby. |
 | `features/favoritesToolbar.css` | Toolbar избранного и selector колонок. |
@@ -342,21 +344,26 @@ Rule34-WIP-main/
 | `features/safeScreen.css` | Overlay, settings и file list Safe Screen. |
 | `features/tutorial.css` | Tutorial badge и modal. |
 | `features/puzzle*.css` | Отдельные Puzzle feature-модули: setup/library/lobby/online/results/HUD. |
+| `responsive/adaptiveScreens.css` | Мобильная навигация, мультиколоночный режим, малые/большие экраны и low-power производительность (вынесено из adaptive.css). |
 | `responsive/puzzle.css` | Responsive Puzzle breakpoints/orientation. |
 
 ### Frontend: JavaScript-домены
 
 | Папка / файл | Роль |
 |---|---|
-| Корневые модули `utils.js`, `storage.js`, `scrollState.js`, `backgroundPause.js`, `clipboard.js`, `mediaDownload.js`, `multiplayer.js`, `tursoSync.js`, `login.js` | Общие utilities верхнего уровня: storage и state, пауза фона, clipboard/download, multiplayer, синхронизация и login. |
-| `components/` | Карточки, gallery/search/media, favorites, Safe Screen, puzzle/guess и dev-инструменты. |
-| `controllers/` | Оркестрация gallery/mode/controller runtime. |
-| `features/` | Feature runtime: gallery, game launchers, compact header, mobile nav, settings и enhancements. |
-| `gallery/` | Layout, inspector, media loading, video state и virtualization галереи. |
-| `init/` | Startup bootstrap Safe Screen и server sync. |
-| `modals/` | Modal manager и settings/tutorial/game-choice/confirm dialogs. |
-| `puzzle/` | DOM/grid/geometry/UI Puzzle, storage/session/audio/confetti и online sync. |
-| `settings/` | Settings tabs и интеграции API/appearance/app update/language/system. |
+| Корневые модули `utils.js`, `storage.js`, `scrollState.js`, `backgroundPause.js`, `clipboard.js`, `mediaDownload.js`, `multiplayer.js`, `tursoSync.js`, `login.js` | Общие utilities верхнего уровня: storage и state, пауза фона (с явным resume-handler), clipboard/download, multiplayer, синхронизация и login. |
+| `components/` | Карточки, gallery/search/media, favorites, Safe Screen (получает галерею через `bindGallery`), puzzle/guess и dev-инструменты. `videoPlayer.js` хранит активные плееры в локальном реестре модуля. `guessGame.js` получает галерею через `getGallery`. |
+| `components/expert/` | Expert Styles Editor: `expertVariableDefinitions.js` (переменные и пресеты), `expertVariableUtils.js` (разбор значений и справка), `expertEditorRenderer.js` (рендер редактора). |
+| `components/fullscreen/` | Fullscreen viewer: `fullscreenMedia.js` (сборка и вход слайда), `fullscreenVideoSlide.js` (видео-слайд), `fullscreenImageSlide.js` (фото и слайдшоу), `fullscreenInfoPanel.js` (панель информации), `fullscreenSlides.js` (экраны загрузки/конца и loader), `fullscreenGestures.js` (жесты, клавиатура и колесо). |
+| `controllers/` | `galleryController.js` (загрузка и пагинация ленты) и `modeController.js` (режимы «Галерея»/«Избранное»; получает `gallery`, `tagSearch` и `galleryController` параметрами). |
+| `features/` | Feature runtime: `galleryRuntime.js`, `settingsRuntime.js`, `gameLaunchers.js` (`setGameServices` передаёт галерею и поиск тегов в ленивые игры), `gameTrigger.js`, `compactHeader.js`, `devPanel.js` (`getDevPanel`/`ensureDevPanel`, панель получает галерею колбэком), `expertStylesEditor.js`, `interactionEnhancements.js`, `mobileNavigation.js`, `rangeGradients.js`. |
+| `gallery/` | Layout, inspector, media loading, render/feed, video state и virtualization галереи. |
+| `init/` | Startup bootstrap: `initSafeScreen.js` создаёт и возвращает Safe Screen, `initServerSync.js` запускает серверную синхронизацию. |
+| `modals/` | `modalManager.js`, `settingsModal.js`, `tutorialModal.js`, `gameChoiceModal.js`, `confirmModal.js`, `excludedTagsSync.js`. |
+| `puzzle/` | DOM/grid/geometry/UI Puzzle, загрузка (`puzzleLoader.js`), размер поля (`puzzleBoardSize.js`), швы (`puzzleJigsaw.js`), инициализация (`puzzleInit.js`), рендер (`puzzleBoardRender.js`), действия поля (`puzzleBoardActions.js`), кооп (`puzzleCoop.js`), победа (`puzzleWin.js`), модалки (`puzzleLibraryModal.js`, `puzzleStatsModal.js`, `puzzleFullImage.js`, `puzzleModalUtils.js`), storage/session/audio/confetti и online sync. Online UI берёт галерею из `onlineMgr.game.gallery`. |
+| `state/` | Явные API состояния: `puzzleState.js` (активный пазл, флаг активности, force-load и загрузчик постов для пазла) и `safeScreenState.js` (экземпляр и активность Safe Screen). Общего `appRefs` больше нет. |
+| `settings/` | Settings tabs и интеграции API/appearance/app update/language/system. `settingsTabs.js` берёт перевод из `i18n.js`; `backupSettings.js` получает `tagSearch` и `galleryController` явными колбэками. |
+| `settings/appearance/` | Модули оформления: `appearanceAccent.js`, `appearanceLayoutControls.js`, `appearanceThemeControls.js`, `appearanceGalleryControls.js`, `appearanceBehaviorControls.js`, `appearanceTurso.js`, `appearancePreview.js`, `appearanceReset.js`. |
 | `theme/` | Theme presets, manager и adaptive text. |
 | `i18n/` | Локализация и словари RU/EN. |
 | `effects/ripple.js` | Ripple-эффект интерактивных элементов. |

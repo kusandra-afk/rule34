@@ -1,29 +1,18 @@
-import { appRefs } from './state/refs.js';
 import { applyThemeSettings, debouncedApplyThemeSettings, applyAdaptiveText } from './theme/themeManager.js?v=2.0.1';
 import { colorPresets, bgPresets, hoverPresets, fontPresets, getContrastYIQ, getBgLuminance, getAccentGlow, getAccentAlt } from './theme/themePresets.js';
 import { initServerSync } from './init/initServerSync.js';
 import { initSafeScreen } from './init/initSafeScreen.js';
 import { initEffects } from './effects/ripple.js';
-import { initI18n } from './i18n/i18n.js?v=1.0.9';
-import { initBackgroundPause } from './backgroundPause.js';
+import { initI18n } from './i18n/i18n.js?v=1.0.10';
+import { initBackgroundPause } from './backgroundPause.js?v=2.5.7';
 import { openGameChoiceModal, startPuzzleGame } from './features/gameLaunchers.js';
 import { initMobileNavigation } from './features/mobileNavigation.js';
 import { initInteractionEnhancements } from './features/interactionEnhancements.js';
 import { initRangeGradients } from './features/rangeGradients.js';
-import { ensureExpertStylesEditor, getExpertStylesEditor } from './features/expertStylesEditor.js';
-import { initSettingsRuntime } from './features/settingsRuntime.js?v=1.0.6';
-import { initGalleryRuntime } from './features/galleryRuntime.js?v=1.0.8';
-
-appRefs.debouncedApplyThemeSettings = debouncedApplyThemeSettings;
-appRefs.applyAdaptiveText = applyAdaptiveText;
-appRefs.getContrastYIQ = getContrastYIQ;
-appRefs.getBgLuminance = getBgLuminance;
-appRefs.getAccentGlow = getAccentGlow;
-appRefs.getAccentAlt = getAccentAlt;
-appRefs.colorPresets = colorPresets;
-appRefs.bgPresets = bgPresets;
-appRefs.hoverPresets = hoverPresets;
-appRefs.fontPresets = fontPresets;
+import { ensureExpertStylesEditor, getExpertStylesEditor } from './features/expertStylesEditor.js?v=1.0.1';
+import { initSettingsRuntime } from './features/settingsRuntime.js?v=1.0.13';
+import { initGalleryRuntime } from './features/galleryRuntime.js?v=1.0.20';
+import { getDevPanel, ensureDevPanel } from './features/devPanel.js';
 
 // Язык интерфейса: берём сохранённый выбор (в браузере или на сервере)
 // и, если это английский, переводим страницу до отрисовки контента.
@@ -48,9 +37,10 @@ applyThemeSettings();
 
 document.addEventListener('DOMContentLoaded', () => {
     // 1. Инициализация SafeScreen
-    initSafeScreen();
+    const safeScreen = initSafeScreen();
 
-    const galleryRuntime = initGalleryRuntime();
+    const galleryRuntime = initGalleryRuntime({ safeScreen });
+    safeScreen.bindGallery(galleryRuntime.gallery);
 
     // 13. Экспертный редактор CSS переменных (ленивая загрузка при открытии расширенных настроек)
     const toggleExpertBtn = document.getElementById('toggleExpertBtn');
@@ -71,7 +61,14 @@ document.addEventListener('DOMContentLoaded', () => {
         setCurrentSort: galleryRuntime.setCurrentSort,
         applyThemeSettings: () => applyThemeSettings(),
         debouncedApplyThemeSettings: () => debouncedApplyThemeSettings(),
-        rebuildExcludedTagsInTagSearch: galleryRuntime.rebuildExcludedTags
+        rebuildExcludedTagsInTagSearch: galleryRuntime.rebuildExcludedTags,
+        galleryServices: {
+            gallery: galleryRuntime.gallery,
+            galleryController: galleryRuntime.galleryController,
+            tagSearch: galleryRuntime.tagSearch,
+            getDevPanel,
+            ensureDevPanel
+        }
     });
 
     // 18. Инициализация всех градиентов range слайдеров

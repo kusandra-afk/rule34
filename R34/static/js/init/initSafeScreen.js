@@ -1,8 +1,9 @@
-import { appRefs } from '../state/refs.js';
 import { SafeScreen } from '../components/safeScreen.js';
+import { setSafeScreen } from '../state/safeScreenState.js';
 
 export function initSafeScreen() {
-    appRefs.safeScreen = new SafeScreen();
+    const safeScreen = new SafeScreen();
+    setSafeScreen(safeScreen);
 
     const safeScreenTestBtn = document.getElementById('safeScreenTestBtn');
     const safeScreenUploadBtn = document.getElementById('safeScreenUploadBtn');
@@ -28,22 +29,22 @@ export function initSafeScreen() {
     window.addEventListener('resize', checkMobileSafeScreen);
 
     if (safeScreenHotkeyDisplay) {
-        safeScreenHotkeyDisplay.textContent = appRefs.safeScreen.formatHotkey();
+        safeScreenHotkeyDisplay.textContent = safeScreen.formatHotkey();
     }
 
     if (safeScreenChangeHotkeyBtn) {
         safeScreenChangeHotkeyBtn.onclick = () => {
-            appRefs.safeScreen.startHotkeyRecording(safeScreenChangeHotkeyBtn, safeScreenHotkeyDisplay);
+            safeScreen.startHotkeyRecording(safeScreenChangeHotkeyBtn, safeScreenHotkeyDisplay);
         };
     }
 
     if (safeScreenFileList) {
-        appRefs.safeScreen.renderFileListContainer(safeScreenFileList);
+        safeScreen.renderFileListContainer(safeScreenFileList);
     }
 
     if (safeScreenTestBtn) {
         safeScreenTestBtn.onclick = () => {
-            appRefs.safeScreen.trigger();
+            safeScreen.trigger();
         };
     }
 
@@ -58,7 +59,7 @@ export function initSafeScreen() {
                     safeScreenUploadStatus.style.color = '#ff8a00';
                     safeScreenUploadStatus.textContent = 'Загрузка...';
                 }
-                const count = await appRefs.safeScreen.uploadFiles(safeScreenFileInput);
+                const count = await safeScreen.uploadFiles(safeScreenFileInput);
                 if (safeScreenUploadStatus) {
                     safeScreenUploadStatus.style.color = '#2ecc71';
                     safeScreenUploadStatus.textContent = `Загружено: ${count}`;
@@ -68,9 +69,11 @@ export function initSafeScreen() {
                 }
                 safeScreenFileInput.value = '';
                 if (safeScreenFileList) {
-                    appRefs.safeScreen.renderFileListContainer(safeScreenFileList);
+                    safeScreen.renderFileListContainer(safeScreenFileList);
                 }
             }
         };
     }
+
+    return safeScreen;
 }

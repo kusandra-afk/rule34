@@ -27,6 +27,7 @@ public class AppServer {
 
     private static volatile int runningPort;
     private static volatile boolean serverReady;
+    private static volatile String failureMessage;
 
     /** Куда сообщать о ходе запуска; вызовы приходят из фонового потока. */
     public interface Listener {
@@ -47,19 +48,22 @@ public class AppServer {
      * Возвращает порт работающего сервера или запускает новый.
      * Повторный вызов при живом сервере второй сервер не поднимает.
      */
-    public int ensureStarted(File projectDir, String lang) throws IOException {
+    public synchronized int ensureStarted(File projectDir, String lang) throws IOException {
         if (serverReady && runningPort > 0) {
             return runningPort;
         }
         int port = fixedPort();
         final int serverPort = port;
+        failureMessage = null;
         Thread python = new Thread(() -> {
             try {
                 Python.getInstance().getModule("android_entry")
                         .callAttr("start", projectDir.getAbsolutePath(), serverPort, lang);
             } catch (Throwable error) {
                 Log.e(TAG, "server stopped", error);
-                listener.onFailed("Сервер остановился: " + error.getMessage());
+                String message = "Сервер остановился: " + error.getMessage();
+                failureMessage = message;
+                listener.onFailed(message);
             }
         }, "python-server");
         python.setDaemon(true);
@@ -68,10 +72,18 @@ public class AppServer {
         return port;
     }
 
+    /** Причина сбоя запуска, если сервер упал до готовности. */
+    public String failureMessage() {
+        return failureMessage;
+    }
+
     /** Ждёт ответа сервера до 60 секунд. */
     public boolean waitForServer(String base) {
         long deadline = System.currentTimeMillis() + 60_000;
         while (System.currentTimeMillis() < deadline) {
+            if (failureMessage != null) {
+                return false;
+            }
             try {
                 HttpURLConnection connection =
                         (HttpURLConnection) new URL(base + "/api/app-language").openConnection();

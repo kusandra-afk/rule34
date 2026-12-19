@@ -2,12 +2,13 @@
 <html lang="ru">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Вход через Rule34 API</title>
   <meta name="description" content="Rule34 Gallery web application with search, favorites, games, and offline/online modes.">
   <meta property="og:title" content="Вход через Rule34 API">
   <meta property="og:description" content="Rule34 Gallery web application with search, favorites, games, and offline/online modes.">
-  <link rel="stylesheet" href="static/css/base.css?v=3.0.26">
+  <link rel="stylesheet" href="static/css/base.css?v=3.0.27">
+  <link rel="stylesheet" href="static/css/primitives.css?v=1.0.0">
   <style>
     /* Анимированный фон для login page */
     .login-bg {
@@ -306,7 +307,7 @@
       justify-content: center;
       min-height: 100vh;
       min-height: 100dvh;
-      padding: 20px;
+      padding: max(20px, env(safe-area-inset-top, 20px)) max(20px, env(safe-area-inset-right, 20px)) max(20px, env(safe-area-inset-bottom, 20px)) max(20px, env(safe-area-inset-left, 20px));
       overflow-y: auto;
       background-color: var(--dark, #08090d);
       background-image: none;

@@ -48,20 +48,23 @@ Rule34-WIP-main/
 │       │   ├── features/      # app feature orchestration
 │       │   ├── modals/        # settings, tutorial, game picker, modal manager
 │       │   ├── puzzle/        # puzzle engine support modules
-│       │   ├── settings/      # settings-specific integrations
+│       │   ├── state/         # explicit puzzle and safe-screen state
+│       │   ├── settings/      # settings integrations; appearance/ subtree
 │       │   ├── theme/         # theme presets and runtime CSS variables
 │       │   ├── i18n/          # language application and dictionaries
 │       │   ├── init/          # startup sync and safe-screen bootstrap
 │       │   └── utils/         # small shared helpers
 │       └── css/
-│           ├── base.css       # variables, reset, global primitives
-│           ├── search.css     # search/header and associated modals
+│           ├── base.css       # variables, reset, typography, tabs, base keyframes
+│           ├── primitives.css # shared buttons, toggles, loader/error, effects
+│           ├── search.css     # search panel, tags and active tags
 │           ├── gallery.css    # gallery/cards/favorites
 │           ├── fullscreen.css # media viewer shell and controls
 │           ├── controls.css   # media controls
-│           ├── adaptive.css   # breakpoints/mobile/navigation
+│           ├── adaptive.css   # base breakpoints and main mobile layout
 │           ├── ui.css         # shared UI, settings and remaining mixed features
 │           ├── components/
+│           │   ├── forms.css # inputs, select, custom dropdown, range sliders
 │           │   ├── confirmModal.css # shared confirmation dialog
 │           │   ├── fullscreenInfo.css # fullscreen info drawer and mobile layout
 │           │   ├── instructionModal.css # API-key instruction dialog
@@ -70,6 +73,9 @@ Rule34-WIP-main/
 │           │   ├── mediaSource.css # shared media source and responsive actions
 │           │   └── toast.css # shared application notifications
 │           ├── features/
+│           │   ├── searchBar.css # search row, tag mode switch, header behavior
+│           │   ├── searchEffects.css # search focus ring and tag effects
+│           │   ├── searchSuggestions.css # search suggestions dropdown
 │           │   ├── gameChoice.css # game choice modal
 │           │   ├── puzzleSetup.css # puzzle shell and setup flow
 │           │   ├── puzzleLobby.css # room lobby UI
@@ -87,6 +93,7 @@ Rule34-WIP-main/
 │           │   ├── settingsRows.css # settings headings, rows and shared controls
 │           │   └── settingsDuration.css # duration filter and preset controls
 │           ├── responsive/
+│           │   ├── adaptiveScreens.css # mobile nav, multi-column, small/large screens, low-power
 │           │   └── puzzle.css  # puzzle breakpoints and orientation
 │           ├── lobby.css       # shared game shell and controls
 │           ├── guess.css       # Higher/Lower feature styles
@@ -117,23 +124,29 @@ Rule34-WIP-main/
 | Домен | Главные файлы | Ответственность |
 |---|---|---|
 | Bootstrap и navigation | `main.js`, `controllers/modeController.js` | Инициализация, переключение Gallery/Favorites/Games, глобальный facade |
-| App feature navigation | `features/mobileNavigation.js`, `features/gameLaunchers.js` | Mobile nav sync и lazy game launch contracts |
+| App feature navigation | `features/mobileNavigation.js`, `features/gameLaunchers.js` | Mobile nav sync и lazy game launch. `setGameServices` передаёт `gallery`/`tagSearch`/`galleryController` в `puzzleLauncher` |
 | Interaction enhancements | `features/compactHeader.js`, `features/interactionEnhancements.js` | Sticky search header, scroll-to-top и pointer capability |
 | Gallery runtime | `features/galleryRuntime.js` | Search, Gallery, controllers, excluded tags и initial load |
 | Search and tags | `components/tagSearch.js` | Активные/исключённые теги, suggestions, search state |
 | Gallery | `components/gallery.js`, `controllers/galleryController.js`, `components/cardComponent.js` | Загрузка, виртуализация, cards, favorites view |
-| Gallery subsystems | `gallery/galleryLayout.js`, `gallery/galleryVideoState.js`, `gallery/galleryVirtualization.js`, `gallery/galleryMediaLoader.js`, `gallery/galleryInspector.js` | Layout, video state, virtualization, media loading и inspector |
+| Gallery subsystems | `gallery/galleryLayout.js`, `gallery/galleryVideoState.js`, `gallery/galleryVirtualization.js`, `gallery/galleryMediaLoader.js`, `gallery/galleryInspector.js`, `gallery/galleryRender.js` | Layout, render/feed, video state, virtualization, media loading и inspector |
 | Media viewing | `fullscreenViewer.js`, `videoPlayer.js`, `photoViewer.js` | Fullscreen, video, photo, controls |
+| Fullscreen viewer subsystems | `components/fullscreen/fullscreenMedia.js`, `fullscreenVideoSlide.js`, `fullscreenImageSlide.js`, `fullscreenInfoPanel.js`, `fullscreenSlides.js`, `fullscreenGestures.js` | Сборка слайда, видео/фото, панель информации, экраны загрузки/конца и жесты |
 | Settings | `modals/settingsModal.js`, `settings/*` | UI настроек, persistence, language, updates |
-| Settings composition | `settings/settingsTabs.js`, `settings/systemSettings.js` | Tabs/search и system actions |
-| Appearance settings | `settings/appearanceSettings.js` | Theme, layout, Turso и appearance reset |
+| Settings composition | `settings/settingsTabs.js`, `settings/systemSettings.js` | Tabs/search и system actions; `settingsTabs` читает перевод из `i18n.js` |
+| Settings backup | `settings/backupSettings.js` | Import/export исключённых тегов и expert CSS; получает `tagSearch`/`galleryController` колбэками |
+| Appearance settings | `settings/appearanceSettings.js`, `settings/appearance/*` | Композиция экрана оформления: accent, layout, theme, gallery, behavior, Turso, preview и reset |
 | Theme | `theme/themeManager.js`, `theme/themePresets.js`, `theme/adaptiveText.js` | CSS variables, presets, adaptive text |
 | Localization | `i18n/i18n.js`, `i18n/locales/*` | Apply translations and dictionaries |
 | Puzzle | `components/puzzleGame.js`, `components/puzzleLauncher.js`, `puzzle/*` | Puzzle state, UI, storage, online transport |
 | Puzzle subsystems | `puzzle/puzzleStyles.js`, `puzzle/puzzleGrid.js`, `puzzle/puzzleDragLayout.js`, `puzzle/puzzleDom.js`, `puzzle/puzzleSessionState.js` | Styles, grid/image, drag/layout, DOM и session/timers |
+| Puzzle game modules | `puzzle/puzzleLoader.js`, `puzzle/puzzleBoardSize.js`, `puzzle/puzzleJigsaw.js`, `puzzle/puzzleInit.js`, `puzzle/puzzleBoardRender.js`, `puzzle/puzzleBoardActions.js`, `puzzle/puzzleCoop.js`, `puzzle/puzzleWin.js` | Загрузка, размер поля, швы, инициализация, рендер, действия поля, кооп и победа |
+| Puzzle UI modals | `puzzle/puzzleUI.js`, `puzzle/puzzleLibraryModal.js`, `puzzle/puzzleStatsModal.js`, `puzzle/puzzleFullImage.js`, `puzzle/puzzleModalUtils.js` | Фасад и модалки библиотеки, статистики и полного просмотра |
+| Puzzle state | `state/puzzleState.js` | Активный пазл, флаг активности, force-load и загрузчик постов для пазла |
+| Safe Screen state | `state/safeScreenState.js` | Экземпляр Safe Screen и проверка `isActive` для звука, тостов, модалок и настроек |
 | Higher/Lower | `components/guessGame.js`, `components/guessUI.js`, `components/guessOnline*.js` | Round data, classification, UI, online mode |
 | Modals | `modals/modalManager.js`, `gameChoiceModal.js`, `tutorialModal.js`, `confirmModal.js` | Managed modal lifecycle and focus |
-| Developer tooling | `components/devPanel.js`, `components/expertStylesEditor.js` | Diagnostics and runtime CSS editing |
+| Developer tooling | `components/devPanel.js`, `components/expertStylesEditor.js`, `components/expert/*` | Diagnostics and runtime CSS editing; `DevPanel` получает галерею через `getGallery` |
 
 ## 4. Backend-домены и API
 
@@ -216,8 +229,7 @@ MainActivity.onCreate
 | Frontend bootstrap | `main.js` | Инициализация, lazy imports, globals, DOM wiring, UI behavior |
 | Gallery | `gallery.js` | Feed, cards, fullscreen, videos, favorites, virtualisation и storage |
 | Settings | `settingsModal.js` | Разметка, бизнес-логика, persistence, settings search и UI |
-| Puzzle | `puzzleGame.js` | Engine, DOM, drag/drop, layout, persistence и remote sync |
-| Guess UI | `guessUI.js`, `guessOnlineUI.js` | UI, state, remote transport и rendering |
+| Guess UI | `guessUI.js`, `guessOnlineUI.js` | UI, state, remote transport и rendering; `GuessGame` получает галерею через `getGallery` |
 | CSS | `lobby.css` | Общие игровые оболочки и controls; Puzzle UI вынесен в feature CSS |
 | CSS | `ui.css` | Общие UI/settings; modal components, tutorial, appearance preview и feature styles вынесены в модули |
 | Backend shared layer | `core_utils.py` | Credentials, crypto, caches, network, files и sync-политика |
@@ -225,10 +237,14 @@ MainActivity.onCreate
 
 ### Текущие архитектурные риски
 
-1. **Общее состояние через модуль `appRefs`.** После CH-015 временные `window.*`
-   контракты убраны, но часть состояния всё ещё общая для модулей через
-   `R34/static/js/state/refs.js`. Оставшиеся внешние контракты —
-   [LEGACY_GLOBALS.md](./LEGACY_GLOBALS.md).
+1. **Явные зависимости вместо общего состояния.** `appRefs` удалён:
+   `state/refs.js` больше нет. Модули получают галерею, поиск тегов и
+   контроллер параметрами или колбэками. Состояние пазла живёт в
+   `state/puzzleState.js`, Safe Screen — в `state/safeScreenState.js`.
+   `galleryRuntime` создаёт сервисы один раз и передаёт их по цепочке
+   (`gallery`, `tagSearch`, `galleryController`, `gameLaunchers.setGameServices`).
+   Риск: новый модуль может снова завести общий изменяемый реестр вместо
+   параметров конструктора.
 2. **CSS-сцепление.** Глобальные селекторы и `!important` перекрывают стили
    независимо от домена. `lobby.css`, `ui.css`, `gallery.css` и `search.css`
    требуют дальнейшего разбиения.
@@ -264,18 +280,10 @@ MainActivity.onCreate
 | `R34/static/css/ui.css` | ~69 | CH-014 завершён; оставшиеся shared primitives/buttons вынесены из feature-доменов. |
 | `R34/static/css/lobby.css` | ~480 | Shared game shell/лобби; menu/controls вынесены в feature-модули. |
 | `R34/static/css/gallery.css` | ~643 | Один gallery/profile domain; card/inspector/source/details вынесены. |
-| `R34/static/css/search.css` | ~905 | Один search/tag domain; modal/effects/suggestions вынесены; approved CH-014 exception just over ~800. |
 | `R34/static/css/guess.css` | ~1610 | Отдельный feature-файл Guess; целиком относится к одному домену. |
-| `R34/static/css/base.css` | ~1520 | Токены и примитивы, используются всеми экранами. |
-| `R34/static/css/adaptive.css` | ~1460 | Адаптивные переопределения для всех экранов. |
-| `R34/static/js/components/puzzleGame.js` | ~2685 | Engine пазла после CH-005; дробление engine/DOM/сети — следующий шаг. |
-| `R34/static/js/components/fullscreenViewer.js` | ~1725 | Просмотрщик медиа; дробится вместе с media pipeline. |
-| `R34/static/js/components/expertStylesEditor.js` | ~1380 | Редактор CSS-переменных; привязан к expert-демо и динамике. |
 | `R34/static/js/components/devPanel.js` | ~1345 | Служебная панель; единый инструмент диагностики. |
-| `R34/static/js/settings/appearanceSettings.js` | ~1335 | Настройки оформления после CH-003; один экран. |
-| `R34/static/js/puzzle/puzzleUI.js` | ~1210 | UI пазла; дробится вместе с `puzzleGame.js`. |
 | `R34/static/js/puzzle/onlineUI.js` | ~1165 | UI онлайн-пазла; один домен. |
-| `R34/static/js/components/gallery.js` | ~960 | Галерея после CH-004; кандидат на следующую декомпозицию. |
+| `R34/static/js/components/gallery.js` | ~730 | Координатор галереи; render/feed вынесен в `gallery/galleryRender.js`. |
 | `R34/static/js/components/cardComponent.js` | ~840 | Карточка поста; привязана к разметке галереи. |
 | `R34/static/js/multiplayer.js` | ~825 | Транспорт мультиплеера; один домен. |
 | `R34/static/js/components/videoPlayer.js` | ~820 | Видеоплеер; один домен. |

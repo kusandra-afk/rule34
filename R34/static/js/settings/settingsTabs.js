@@ -1,6 +1,6 @@
-import { appRefs } from '../state/refs.js';
+import { t } from '../i18n/i18n.js?v=1.0.10';
 import { setRangeGradient } from '../utils.js';
-import { ensureExpertStylesEditor } from '../features/expertStylesEditor.js';
+import { ensureExpertStylesEditor } from '../features/expertStylesEditor.js?v=1.0.1';
 
 export function initSettingsTabs({
     mountLivePreview,
@@ -9,7 +9,7 @@ export function initSettingsTabs({
     updateLikesGroupVisibility
 }) {
     // --- ОБРАБОТЧИКИ ВКЛАДОК, ПОИСКА И МОБИЛЬНОГО ПРЕВЬЮ ---
-    const tr = (text) => (appRefs.r34i18n && typeof appRefs.r34i18n.t === 'function') ? appRefs.r34i18n.t(text) : text;
+    const tr = (text) => (typeof t === 'function' ? t(text) : text);
     const tabBtns = Array.from(document.querySelectorAll('.settings-tab-btn'));
     const tabPanes = Array.from(document.querySelectorAll('.settings-tab-pane'));
     const settingsShell = document.querySelector('.settings-shell');

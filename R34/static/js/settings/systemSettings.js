@@ -2,12 +2,15 @@ import { setRangeGradient } from '../utils.js';
 import { icon } from '../icons.js';
 import { showConfirmModal } from '../modals/confirmModal.js?v=1.0.1';
 import { showToast } from '../utils/toast.js';
-import { initBackupSettings } from './backupSettings.js';
+import { initBackupSettings } from './backupSettings.js?v=1.0.2';
 
 const settingsClearCacheBtn = document.getElementById('settingsClearCacheBtn');
 
-export function initSystemSettings() {
-initBackupSettings();
+export function initSystemSettings(options = {}) {
+initBackupSettings({
+    getTagSearch: options.getTagSearch,
+    getGalleryController: options.getGalleryController
+});
 // 11. Кнопка сброса настроек API (во вкладке «Система и отладка»)
 const settingsResetApiBtn = document.getElementById('settingsResetApiBtn') || document.getElementById('settingsResetBtn');
 if (settingsResetApiBtn) {

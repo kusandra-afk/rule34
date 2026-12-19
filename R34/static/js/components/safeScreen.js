@@ -1,4 +1,4 @@
-import { appRefs } from '../state/refs.js';
+import { getActivePuzzleGame, setActivePuzzleGame, setPuzzleGameActive } from '../state/puzzleState.js';
 /**
  * SafeScreen Component
  * Triggers full-screen Safe Screen display on hotkey (Shift+Esc / Ctrl+Shift+S / Alt+S)
@@ -15,9 +15,14 @@ export class SafeScreen {
         this.preloadedFiles = [];
         this._filesPromise = null;
         this._filesLoadedAt = 0;
+        this.gallery = null;
 
         this.init();
         this.preloadFiles();
+    }
+
+    bindGallery(gallery) {
+        this.gallery = gallery || null;
     }
 
     async preloadFiles(force = false) {
@@ -210,43 +215,44 @@ export class SafeScreen {
     pauseAllMedia() {
         try {
             // 1. Pause gallery playback but KEEP the fullscreen container
-            if (appRefs.gallery) {
-                this.galleryWasFullscreen = !!appRefs.gallery.fullscreenContainer;
+            if (this.gallery) {
+                this.galleryWasFullscreen = !!this.gallery.fullscreenContainer;
                 this.galleryWasAutoplay = false;
                 this.galleryWasVideoPlaying = false;
 
-                if (appRefs.gallery._photoViewer) {
-                    if (!appRefs.gallery._photoViewer.paused) {
+                if (this.gallery._photoViewer) {
+                    if (!this.gallery._photoViewer.paused) {
                         this.galleryWasAutoplay = true;
-                        appRefs.gallery._photoViewer.pause();
+                        this.gallery._photoViewer.pause();
                     }
                 }
 
-                if (appRefs.gallery.fullscreenContainer) {
-                    const video = appRefs.gallery.fullscreenContainer.querySelector('video');
+                if (this.gallery.fullscreenContainer) {
+                    const video = this.gallery.fullscreenContainer.querySelector('video');
                     if (video && !video.paused) {
                         this.galleryWasVideoPlaying = true;
                         video.pause();
                         video.muted = true;
                     }
                 }
-                appRefs.gallery._autoSlidePausedByUser = true;
+                this.gallery._autoSlidePausedByUser = true;
             }
 
             // Exit general browser fullscreen ONLY if it is not the gallery's fullscreen container.
             // Keeping gallery fullscreen active allows the Safe Screen overlay to render seamlessly inside it.
-            if (document.fullscreenElement && (!appRefs.gallery || document.fullscreenElement !== appRefs.gallery.fullscreenContainer)) {
+            if (document.fullscreenElement && (!this.gallery || document.fullscreenElement !== this.gallery.fullscreenContainer)) {
                 document.exitFullscreen().catch(() => {});
             }
 
             // 2. Pause active puzzle game timer and audio/video without hiding elements (SafeScreen overlay covers full screen)
-            if (appRefs.activePuzzleGame) {
-                if (appRefs.activePuzzleGame.overlay && document.body.contains(appRefs.activePuzzleGame.overlay)) {
-                    if (typeof appRefs.activePuzzleGame.pauseForSafeScreen === 'function') {
-                        appRefs.activePuzzleGame.pauseForSafeScreen();
+            const activeGame = getActivePuzzleGame();
+            if (activeGame) {
+                if (activeGame.overlay && document.body.contains(activeGame.overlay)) {
+                    if (typeof activeGame.pauseForSafeScreen === 'function') {
+                        activeGame.pauseForSafeScreen();
                     }
                 } else {
-                    appRefs.activePuzzleGame = null;
+                    setActivePuzzleGame(null);
                 }
             }
 
@@ -333,8 +339,8 @@ export class SafeScreen {
 
         // If gallery is in fullscreen mode, we append the overlay to the fullscreen container
         // to render on top of native fullscreen without exiting it or breaking layout/playback!
-        if (appRefs.gallery && appRefs.gallery.fullscreenContainer) {
-            appRefs.gallery.fullscreenContainer.appendChild(overlay);
+        if (this.gallery && this.gallery.fullscreenContainer) {
+            this.gallery.fullscreenContainer.appendChild(overlay);
         } else {
             document.body.appendChild(overlay);
         }
@@ -363,41 +369,42 @@ export class SafeScreen {
         }
 
         // Restore active puzzle game timer and update board size
-        if (appRefs.activePuzzleGame) {
-            if (appRefs.activePuzzleGame.overlay && document.body.contains(appRefs.activePuzzleGame.overlay)) {
-                if (typeof appRefs.activePuzzleGame.resumeFromSafeScreen === 'function') {
-                    appRefs.activePuzzleGame.resumeFromSafeScreen();
+        const activeGame = getActivePuzzleGame();
+        if (activeGame) {
+            if (activeGame.overlay && document.body.contains(activeGame.overlay)) {
+                if (typeof activeGame.resumeFromSafeScreen === 'function') {
+                    activeGame.resumeFromSafeScreen();
                 }
-                if (typeof appRefs.activePuzzleGame.updateBoardSize === 'function') {
-                    appRefs.activePuzzleGame.updateBoardSize();
+                if (typeof activeGame.updateBoardSize === 'function') {
+                    activeGame.updateBoardSize();
                 }
             } else {
-                appRefs.activePuzzleGame = null;
-                appRefs.puzzleGameActive = false;
+                setActivePuzzleGame(null);
+                setPuzzleGameActive(false);
             }
         }
 
         const activePuzzle = document.querySelector('.puzzle-overlay');
         if (!activePuzzle) {
-            appRefs.puzzleGameActive = false;
+            setPuzzleGameActive(false);
         }
 
-        if (appRefs.gallery && appRefs.gallery.observer) {
+        if (this.gallery && this.gallery.observer) {
             document.querySelectorAll('.media-container').forEach(container => {
                 try {
-                    appRefs.gallery.observer.observe(container);
+                    this.gallery.observer.observe(container);
                 } catch (e) {}
             });
         }
 
         // Restore gallery slideshow and video playback state
-        if (appRefs.gallery) {
-            if (this.galleryWasAutoplay && appRefs.gallery._photoViewer) {
-                appRefs.gallery._photoViewer.resume();
-                appRefs.gallery._autoSlidePausedByUser = false;
+        if (this.gallery) {
+            if (this.galleryWasAutoplay && this.gallery._photoViewer) {
+                this.gallery._photoViewer.resume();
+                this.gallery._autoSlidePausedByUser = false;
             }
-            if (this.galleryWasVideoPlaying && appRefs.gallery.fullscreenContainer) {
-                const video = appRefs.gallery.fullscreenContainer.querySelector('video');
+            if (this.galleryWasVideoPlaying && this.gallery.fullscreenContainer) {
+                const video = this.gallery.fullscreenContainer.querySelector('video');
                 if (video) {
                     video.muted = false;
                     video.play().catch(() => {});

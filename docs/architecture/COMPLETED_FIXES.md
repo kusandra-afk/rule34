@@ -1641,5 +1641,559 @@
 - Problem: «Только GIF» и «Фильтр мин. длительности видео» можно было включить одновременно, хотя оба отсекают ленту на клиенте и вместе дают пустую или непредсказуемую выдачу.
 - Fix: в `appearanceSettings.js` включение «Только GIF» снимает фильтр длительности и блокирует его контролы, а включение фильтра длительности снимает «Только GIF» и перезагружает ленту без тега `gif`; при старте в `main.js` устаревшая пара из localStorage нормализуется в пользу «Только GIF». Версии импортов подняты по цепочке `appearanceSettings.js → settingsModal.js → settingsRuntime.js → main.js → index.html`, `ASSET_VERSION` в Android поднят до 9.
 - Files: `R34/static/js/settings/appearanceSettings.js`, `R34/static/js/modals/settingsModal.js`, `R34/static/js/features/settingsRuntime.js`, `R34/static/js/main.js`, `R34/index.html`, `android/app/src/main/java/ru/rule34/gallery/MainActivity.java`, `android/app/src/main/assets/project/**`.
-- Validation: `python tests/run_tests.py --strict --no-pause` — 109/109; браузер: включение GIF снимает длительность и блокирует её контролы, включение длительности снимает GIF и разблокирует контролы, сохранённая пара `true/true` после перезагрузки нормализуется в GIF=true/duration=false; release APK собран.
+- Validation: `python tests/run_tests.py --strict --no-pause` — 109/109; браузер: включение GIF снимает длительность и блокирует её контролы, включение длительности снимает GIF и разблокирует контролы,   сохранённая пара `true/true` после перезагрузки нормализуется в GIF=true/duration=false; release APK собран.
 - Known limitations: проверка на реальном Android-устройстве не выполнялась.
+
+### FIX-087 — Стабилизация работы на телефонах и в APK
+- Date: 2026-12-19
+- Area: Android / frontend / backend / stability
+- Problem: на слабых телефонах WebView-рендерер при нехватке памяти роняет всё
+  приложение; на Android 15 (edge-to-edge) клавиатура перекрывает поле поиска;
+  JS-мост скачивания зовёт `requestPermissions` не из главного потока; повторный
+  тап «Скачать обновление» запускает вторую загрузку в тот же файл; при смене
+  темы/шрифта/языка системы Activity пересоздаётся и теряет состояние страницы;
+  видео и GIF продолжают играть при свёрнутом приложении; часть JSON-файлов в
+  `.secrets` и `game_data` пишется без атомарной замены; при падении Python-сервера
+  экран загрузки ждёт 60 секунд вместо показа причины; вход не ограничивает
+  ожидание ответа по времени; WebView принимал любой `127.0.0.1`-порт и хранил
+  резервную копию `.secrets` в облаке.
+- Fix: `WebViewHost` обрабатывает `onRenderProcessGone` и пересоздаёт WebView;
+  allowlist навигации ограничен точным адресом локального сервера; в манифесте
+  `allowBackup=false`, `adjustResize`, расширен `configChanges`; `MainActivity`
+  учитывает IME-инсеты на Android 15, безопасно чистит WebView и показывает
+  причину падения сервера; `MediaDownloads` переносит запрос разрешений в UI-поток;
+  `UpdateManager` блокирует параллельную загрузку; `storage_utils` пишет ключ,
+  сессию, избранные теги, Turso, настройки и игровой кэш через временный файл;
+  `backgroundPause.js` ставит медиа на паузу при уходе приложения в фон;
+  `login.html/login.js` получили `viewport-fit=cover`, safe-area отступы и таймаут
+  запроса; `ASSET_VERSION` поднят до 11.
+- Files: `android/app/src/main/AndroidManifest.xml`,
+  `android/app/src/main/java/ru/rule34/gallery/MainActivity.java`,
+  `WebViewHost.java`, `MediaDownloads.java`, `UpdateManager.java`, `AppServer.java`,
+  `handlers/storage_utils.py`, `R34/static/js/backgroundPause.js`,
+  `R34/login.html`, `R34/static/js/login.js`,
+  `docs/architecture/CHANGE_REGISTER.md`, `CHANGE_ARCHIVE.md`.
+- Validation: `node --check`, `py_compile`, `python tests/run_tests.py --strict`,
+  сборка Android-модуля.
+- Known limitations: проверка на реальном Android-устройстве не выполнялась;
+  Android 15 IME-отступы проверены только компиляцией и логикой инсетов.
+
+### FIX-088 — Разделить Appearance Settings на модули
+- Date: 2026-12-19
+- Area: frontend / settings / architecture
+- Problem: `appearanceSettings.js` содержал 1425 строк и смешивал акцент,
+  фон, размеры, карточки, шапку, фильтры ленты, Turso, предпросмотр и сброс;
+  часть DOM-элементов бралась через неявные глобальные имена.
+- Fix: логика разделена на 8 модулей в `settings/appearance/`; главный
+  `appearanceSettings.js` оставлен композицией и возвращает прежний API.
+  Явные `document.getElementById`, общее состояние сортировки через
+  `sortState`, версии кэша подняты по цепочке
+  `appearanceSettings.js → settingsModal.js → settingsRuntime.js → main.js →
+  index.html`, `ASSET_VERSION` поднят до 12.
+- Files: `R34/static/js/settings/appearanceSettings.js`,
+  `R34/static/js/settings/appearance/*.js`,
+  `R34/static/js/modals/settingsModal.js`,
+  `R34/static/js/features/settingsRuntime.js`, `R34/static/js/main.js`,
+  `R34/index.html`, `android/app/src/main/java/ru/rule34/gallery/MainActivity.java`,
+  `docs/architecture/INLINE_BASELINE.json`, `PROJECT_MAP.md`, `REFACTOR_PLAN.md`,
+  `CHANGE_REGISTER.md`.
+- Validation: `python tests/run_tests.py --strict --no-pause`, `node --check`,
+  синхронизация ассетов и сборка release APK.
+- Known limitations: поведение проверено тестами и сборкой; живой браузер и
+  реальное Android-устройство не проверялись.
+
+### FIX-089 — Разделить Expert Styles Editor и обновить дерево README
+- Date: 2026-12-19
+- Area: frontend / settings / architecture
+- Problem: `components/expertStylesEditor.js` содержал 1382 строки и смешивал
+  данные CSS-переменных, разбор значений, справку и рендер всего редактора.
+  В README не было новых модулей `settings/appearance/`.
+- Fix: данные, утилиты и рендер вынесены в `components/expert/`; главный файл
+  стал классом на 76 строк с прежним API. Дерево проекта в `README.md` и
+  `README.en.md` дополнено модулями `settings/appearance/` и
+  `components/expert/`. Версии импортов подняты по цепочкам
+  `expertStylesEditor.js → features/expertStylesEditor.js` и
+  `appearanceSettings.js → appearanceReset.js`; `ASSET_VERSION` — до 13.
+- Files: `R34/static/js/components/expertStylesEditor.js`,
+  `R34/static/js/components/expert/*.js`, `R34/static/js/features/expertStylesEditor.js`,
+  `R34/static/js/features/settingsRuntime.js`, `R34/static/js/modals/settingsModal.js`,
+  `R34/static/js/settings/settingsTabs.js`, `backupSettings.js`, `systemSettings.js`,
+  `appearanceSettings.js`, `appearance/appearanceReset.js`, `R34/static/js/main.js`,
+  `R34/index.html`, `README.md`, `README.en.md`, `PROJECT_MAP.md`, `REFACTOR_PLAN.md`,
+  `INLINE_BASELINE.json`, `MainActivity.java`.
+- Validation: `python tests/run_tests.py --strict --no-pause`, `node --check`,
+  синхронизация ассетов и сборка release APK.
+- Known limitations: живой браузер и реальное Android-устройство не проверялись.
+
+### FIX-090 — Разделить Fullscreen Viewer на модули
+- Date: 2026-12-19
+- Area: frontend / media viewer / architecture
+- Problem: `components/fullscreenViewer.js` содержал 1728 строк и смешивал
+  сборку слайдов, видео/фото, панель информации, экраны загрузки и конца ленты,
+  жесты, клавиатуру и очистку просмотра.
+- Fix: логика разделена на 6 модулей в `components/fullscreen/`: жесты
+  (`fullscreenGestures.js`), панель информации (`fullscreenInfoPanel.js`),
+  экраны загрузки/конца и loader (`fullscreenSlides.js`), сборка и анимация
+  слайда (`fullscreenMedia.js`), видео-слайд (`fullscreenVideoSlide.js`) и
+  фото-слайд (`fullscreenImageSlide.js`). Главный файл оставлен координатором
+  на 525 строк и сохранил все публичные методы для `gallery.js`. Версии кэша
+  подняты по цепочке `fullscreenViewer.js → gallery.js → galleryRuntime.js →
+  main.js → index.html`; `ASSET_VERSION` поднят до 14.
+- Files: `R34/static/js/components/fullscreenViewer.js`,
+  `R34/static/js/components/fullscreen/*.js`,
+  `R34/static/js/components/gallery.js`,
+  `R34/static/js/features/galleryRuntime.js`, `R34/static/js/main.js`,
+  `R34/index.html`, `MainActivity.java`, `README.md`, `README.en.md`,
+  `docs/architecture/INLINE_BASELINE.json`, `PROJECT_MAP.md`,
+  `REFACTOR_PLAN.md`.
+- Validation: `node --check`, `python tests/run_tests.py --strict --no-pause`,
+  синхронизация ассетов и сборка release APK. Проверка в браузере на живом
+  сервере `127.0.0.1:3011`: открытие полноэкранного просмотра поста из ленты,
+  фото/GIF-слайд, слайдшоу-панель, панель информации, закрытие панели по Esc и
+  фону, листание стрелкой и свайпом, выход свайпом вправо, видео-слайд с
+  `VideoPlayer`, очистка контейнера; вкладки «Оформление» и «CSS-редактор»
+  настроек тоже открываются без ошибок.
+- Known limitations: проверка на реальном Android-устройстве не выполнялась.
+  При закрытии панели информации в консоли остаётся предупреждение браузера
+  про `aria-hidden` у кнопки в фокусе (поведение перенесено из старого кода).
+
+### FIX-091 — Разделить Puzzle Game и Puzzle UI на модули
+- Date: 2026-12-19
+- Area: frontend / puzzle / architecture
+- Problem: `components/puzzleGame.js` содержал 2686 строк и смешивал загрузку,
+  поле, рендер, действия, кооп и победу; `puzzle/puzzleUI.js` содержал 1210 строк
+  и смешивал модалки библиотеки, статистики и полного просмотра.
+- Fix: `puzzleGame.js` разделён на координатор (703 строки) и 8 модулей в
+  `puzzle/`: `puzzleLoader.js`, `puzzleBoardSize.js`, `puzzleJigsaw.js`,
+  `puzzleInit.js`, `puzzleBoardRender.js`, `puzzleBoardActions.js`,
+  `puzzleCoop.js`, `puzzleWin.js`. `puzzleUI.js` стал фасадом (17 строк) для
+  `puzzleLibraryModal.js`, `puzzleStatsModal.js`, `puzzleFullImage.js` и
+  `puzzleModalUtils.js`. Состояние сессии, storage и online-sync не менялись.
+  Версии кэша подняты: `puzzleUI.js?v=2.6.0`, `puzzleGame.js?v=2.6.0`,
+  `puzzleLauncher.js?v=2.6.0`, `main.js?v=2.9.24`; `ASSET_VERSION` — до 15.
+- Files: `R34/static/js/components/puzzleGame.js`,
+  `R34/static/js/puzzle/puzzleLoader.js`, `puzzleBoardSize.js`, `puzzleJigsaw.js`,
+  `puzzleInit.js`, `puzzleBoardRender.js`, `puzzleBoardActions.js`,
+  `puzzleCoop.js`, `puzzleWin.js`, `puzzleUI.js`, `puzzleLibraryModal.js`,
+  `puzzleStatsModal.js`, `puzzleFullImage.js`, `puzzleModalUtils.js`,
+  `R34/static/js/components/puzzleLauncher.js`,
+  `R34/static/js/features/gameLaunchers.js`, `R34/index.html`,
+  `MainActivity.java`, `README.md`, `README.en.md`, `PROJECT_MAP.md`,
+  `REFACTOR_PLAN.md`, `INLINE_BASELINE.json`.
+- Validation: `node --check`, `python tests/run_tests.py --strict --no-pause`
+  (109/109), сборка release APK. Проверка в браузере на живом сервере
+  `127.0.0.1:3011`: пазл запускается из поста, поле 8x10 (80 деталей),
+  вступление и таймер работают, клик по детали выбирает её; библиотека пазлов
+  открывается (31 запись), статистика открывается, полный просмотр картинки
+  открывается и закрывается по Esc, подсказка-исходник переключается, выход из
+  пазла возвращает ленту; ошибок в консоли нет.
+- Known limitations: проверка на реальном Android-устройстве не выполнялась;
+  реальная победа и онлайн-кооп в браузере не проверялись, чтобы не менять
+  сохранённые данные пользователя.
+
+### FIX-092 — Вынести мобильные экраны из adaptive.css
+- Date: 2026-12-19
+- Area: frontend / CSS / architecture
+- Problem: `adaptive.css` содержал 1464 строки и смешивал базовые breakpoints
+  с мобильной навигацией, мультиколоночным режимом, малыми/большими экранами и
+  low-power правилами.
+- Fix: хвост файла (строки 773–1464) перенесён в
+  `R34/static/css/responsive/adaptiveScreens.css` (698 строк). `adaptive.css`
+  уменьшен до 771 строки. Новый файл подключён сразу после `adaptive.css`, поэтому
+  порядок каскада не изменился. `adaptive.css?v=3.0.38`, `main.js?v=2.9.25`,
+  `ASSET_VERSION = "16"`. `!important` перенесены в `INLINE_BASELINE.json` без
+  роста общего числа: `adaptive.css` 256 → 176, `adaptiveScreens.css` 80.
+- Files: `R34/static/css/adaptive.css`,
+  `R34/static/css/responsive/adaptiveScreens.css`, `R34/index.html`,
+  `MainActivity.java`, `README.md`, `README.en.md`, `PROJECT_MAP.md`,
+  `INLINE_BASELINE.json`.
+- Validation: `python tests/run_tests.py --strict --no-pause` — 109/109.
+  Браузер на живом сервере `127.0.0.1:3011`: `adaptiveScreens.css` загружается
+  сразу после `adaptive.css`, правило `.mobile-bottom-nav`, keyframes
+  `navIconPop` и медиа-блоки применяются, нижняя навигация на мобильной ширине
+  показана и оформлена, ошибок в консоли нет.
+- Known limitations: проверка на реальном Android-устройстве не выполнялась.
+
+### FIX-093 — Разделить base.css на base, forms и primitives
+- Date: 2026-12-19
+- Area: frontend / CSS / architecture
+- Problem: `base.css` содержал 1516 строк: токены, reset, типографику, формы,
+  кнопки, переключатели, loader/error, утилиты и анимации.
+- Fix: `base.css` оставлен с токенами, reset, типографикой, табами и базовыми
+  keyframes (529 строк). Формы (429 строк) вынесены в
+  `R34/static/css/components/forms.css`, кнопки/переключатели/loader/эффекты
+  (558 строк) — в `R34/static/css/primitives.css`. Новые файлы подключены сразу
+  после `base.css` в исходном порядке: `base.css`, `forms.css`, `primitives.css`;
+  каскад не изменился. `login.html` получает `primitives.css` для keyframes
+  `springIn`. `base.css?v=3.0.27`. `!important` разделены в
+  `INLINE_BASELINE.json` без роста: `base.css` 12 → 1, `forms.css` 4,
+  `primitives.css` 7.
+- Files: `R34/static/css/base.css`,
+  `R34/static/css/components/forms.css`, `R34/static/css/primitives.css`,
+  `R34/index.html`, `R34/login.html`, `README.md`, `README.en.md`,
+  `PROJECT_MAP.md`, `INLINE_BASELINE.json`.
+- Validation: `python tests/run_tests.py --strict --no-pause` — 109/109.
+  Браузер на живом сервере `127.0.0.1:3011`: файлы загружаются в порядке
+  `base.css`, `components/forms.css`, `primitives.css`; поля ввода (46 правил) и
+  range-слайдер (53 правила) применяются, страница ленты и нижняя навигация
+  отображаются как раньше, ошибок в консоли нет.
+- Known limitations: проверка на реальном Android-устройстве не выполнялась.
+
+### FIX-094 — Явные зависимости вместо appRefs в настройках и ModeController
+- Date: 2026-12-19
+- Area: frontend / settings / architecture
+- Problem: `appearanceGalleryControls.js` читал `appRefs.gallery`,
+  `appRefs.galleryController` и `appRefs.tagSearch`; `appearanceThemeControls.js`
+  читал `appRefs.tagSearch`; `ModeController` читал
+  `appRefs.galleryController`; `ExcludedTagsSync` держал запасной
+  `appRefs.tagSearch`. Модули зависели от общего изменяемого объекта.
+- Fix: `galleryRuntime` возвращает `gallery`, `galleryController`, `tagSearch`;
+  `main.js` передаёт их как `galleryServices` через `settingsRuntime` →
+  `settingsModal` → `appearanceSettings` → `appearanceGalleryControls` и
+  `appearanceThemeControls`. `ModeController` получает `galleryController`
+  параметром конструктора. `ExcludedTagsSync` по умолчанию возвращает `null`
+  вместо `appRefs.tagSearch`. Импорты `appRefs` из этих модулей удалены.
+  Версии: `main.js?v=2.9.26`, `settingsRuntime.js?v=1.0.9`,
+  `settingsModal.js?v=2.7.15`, `appearanceSettings.js?v=2.0.8`,
+  `galleryRuntime.js?v=1.0.10`, `ASSET_VERSION = "17"`.
+- Files: `R34/static/js/settings/appearance/appearanceGalleryControls.js`,
+  `appearanceThemeControls.js`, `R34/static/js/settings/appearanceSettings.js`,
+  `R34/static/js/features/settingsRuntime.js`, `R34/static/js/modals/settingsModal.js`,
+  `R34/static/js/main.js`, `R34/static/js/controllers/modeController.js`,
+  `R34/static/js/features/galleryRuntime.js`,
+  `R34/static/js/modals/excludedTagsSync.js`, `R34/index.html`,
+  `MainActivity.java`, `PROJECT_MAP.md`, `REFACTOR_PLAN.md`.
+- Validation: `node --check` всех изменённых файлов,
+  `python tests/run_tests.py --strict --no-pause` — 109/109. Браузер на живом
+  сервере `127.0.0.1:3011`: страница загружается без ошибок, окно настроек
+  открывается, переключатель поведения клика по тегу сохраняет значение и
+  вызывает обновление тегов, режимы «Избранное» и «Галерея» переключаются,
+  ошибок в консоли нет.
+- Known limitations: проверка на реальном Android-устройстве не выполнялась;
+  остальные модули всё ещё используют `appRefs`.
+
+### FIX-095 — Вынести строку поиска и шапку из search.css
+- Date: 2026-12-19
+- Area: frontend / CSS / architecture
+- Problem: `search.css` содержал 922 строки и смешивал панель поиска и теги
+  со строкой поиска, кнопкой режима тегов и поведением компактной шапки.
+- Fix: хвост файла (строки 727–922) перенесён в
+  `R34/static/css/features/searchBar.css` (202 строки). `search.css` уменьшен
+  до 725 строк и стал ниже порога ~800. Новый файл подключён сразу после
+  `search.css`, порядок каскада не изменился. `search.css?v=3.0.33`,
+  `main.js?v=2.9.27`, `ASSET_VERSION = "18"`. В вынесенном файле нет
+  `!important`, поэтому `INLINE_BASELINE.json` для него не менялся.
+- Files: `R34/static/css/search.css`,
+  `R34/static/css/features/searchBar.css`, `R34/index.html`,
+  `MainActivity.java`, `README.md`, `PROJECT_MAP.md`, `REFACTOR_PLAN.md`.
+- Validation: `python tests/run_tests.py --strict --no-pause` — 109/109.
+  Браузер на живом сервере `127.0.0.1:3011`: `searchBar.css` загружается сразу
+  после `search.css` (24 правила), строка поиска отображается (flex, 48px),
+  кнопка режима тегов на месте, ошибок в консоли нет.
+- Known limitations: проверка на реальном Android-устройстве не выполнялась.
+
+### FIX-096 — Явные зависимости в appearanceBehaviorControls и devPanel
+- Date: 2026-12-19
+- Area: frontend / settings / architecture
+- Problem: `appearanceBehaviorControls.js` читал `appRefs.gallery`,
+  `appRefs.galleryApp`, `appRefs.galleryController`, `appRefs.tagSearch`,
+  `appRefs.devPanel` и `appRefs.ensureDevPanel`.
+- Fix: `features/devPanel.js` экспортирует `ensureDevPanel` и `getDevPanel`.
+  `main.js` передаёт `gallery`, `galleryController`, `tagSearch`,
+  `getDevPanel` и `ensureDevPanel` через `galleryServices` → `settingsRuntime` →
+  `settingsModal` → `appearanceSettings` → `appearanceBehaviorControls`.
+  Импорт `appRefs` из `appearanceBehaviorControls.js` удалён.
+  Версии: `main.js?v=2.9.27`, `settingsRuntime.js?v=1.0.10`,
+  `settingsModal.js?v=2.7.16`, `appearanceSettings.js?v=2.0.9`.
+- Files: `R34/static/js/settings/appearance/appearanceBehaviorControls.js`,
+  `R34/static/js/features/devPanel.js`, `R34/static/js/main.js`,
+  `R34/static/js/features/settingsRuntime.js`, `R34/static/js/modals/settingsModal.js`,
+  `R34/static/js/settings/appearanceSettings.js`, `PROJECT_MAP.md`,
+  `REFACTOR_PLAN.md`.
+- Validation: `node --check` изменённых файлов,
+  `python tests/run_tests.py --strict --no-pause` — 109/109. Браузер на живом
+  сервере `127.0.0.1:3011`: настройки открываются, тумблер режима разработчика
+  монтирует панель, включает её (`display: flex`), выключает (`display: none`)
+  и пишет `true`/`false` в localStorage; исходное состояние восстановлено,
+  ошибок в консоли нет.
+- Known limitations: проверка на реальном Android-устройстве не выполнялась.
+
+### FIX-097 — TagSearch и CardComponent без appRefs
+- Date: 2026-12-19
+- Area: frontend / gallery / architecture
+- Problem: `cardComponent.js` читал `appRefs.tagSearch` и
+  `appRefs.addExcludedTag`; `tagSearch.js` читал `appRefs.addExcludedTag` и
+  `appRefs.removeExcludedTag`. `galleryRuntime.js` создавал функции исключения
+  после `TagSearch`, поэтому передать их сразу было нельзя.
+- Fix: `Gallery` получил поля `tagSearch` и `addExcludedTag`, `galleryRuntime`
+  заполняет их после создания галереи. `CardComponent.createExtraInfo` берёт
+  `tagSearch` и `addExcludedTag` из параметра `gallery`. `TagSearch` принимает
+  колбэки `addExcludedTag`/`removeExcludedTag` в конструкторе; `galleryRuntime`
+  создаёт их до `TagSearch` и сохраняет legacy-поля `appRefs` для остальных
+  модулей. Импорты `appRefs` из `cardComponent.js` и `tagSearch.js` удалены.
+  Версии: `cardComponent.js?v=2.7.6`, `tagSearch.js?v=2.4.11`,
+  `gallery.js?v=2.8.8`, `galleryRuntime.js?v=1.0.11`, `main.js?v=2.9.28`,
+  `ASSET_VERSION = "19"`.
+- Files: `R34/static/js/components/cardComponent.js`,
+  `R34/static/js/components/tagSearch.js`, `R34/static/js/components/gallery.js`,
+  `R34/static/js/features/galleryRuntime.js`, `R34/static/js/main.js`,
+  `R34/index.html`, `MainActivity.java`, `README.md`, `PROJECT_MAP.md`,
+  `REFACTOR_PLAN.md`.
+- Validation: `node --check` изменённых файлов,
+  `python tests/run_tests.py --strict --no-pause` — 109/109. Браузер на живом
+  сервере `127.0.0.1:3011`: `gallery.tagSearch === appRefs.tagSearch`, колбэки
+  исключения на месте, клик по тегу в `createExtraInfo` включает и выключает
+  тег, активные теги отображаются в `#activeTags`, исходный список тегов
+  восстановлен, ошибок в консоли нет. В `README.md` обновлены строки структуры
+  для `controllers/`, `features/` и `modals/`.
+- Known limitations: проверка на реальном Android-устройстве не выполнялась;
+  реальная запись исключённых тегов на сервер не вызывалась.
+
+### FIX-098 — VideoPlayer, Fullscreen, backgroundPause и SafeScreen без appRefs
+- Date: 2026-12-19
+- Area: frontend / gallery / architecture
+- Problem: `videoPlayer.js` хранил активные плееры и флаг scroll-обработчика
+  в `appRefs`; `fullscreenViewer.js` и `fullscreenGestures.js` читали
+  `appRefs.reachedEnd` и `appRefs.safeScreen`; `backgroundPause.js` читал
+  `appRefs.galleryController`; `initSafeScreen.js` повсюду обращался к
+  `appRefs.safeScreen`.
+- Fix: `videoPlayer.js` перенёс реестр плееров и флаг обработчика в модульные
+  переменные. `Gallery` получил поля `galleryController` и `safeScreen`,
+  `galleryRuntime({ safeScreen })` заполняет их; `main.js` передаёт Safe Screen
+  из `initSafeScreen()` в `initGalleryRuntime`. `FullscreenViewer` и
+  `fullscreenGestures` читают `g.galleryController.reachedEnd` и
+  `g.safeScreen.isActive`. `backgroundPause.js` получает resume-handler через
+  `setBackgroundResumeHandler`, его регистрирует `galleryRuntime`. Версии:
+  `videoPlayer.js?v=2.6.42`, `fullscreenViewer.js?v=2.10.1`,
+  `gallery.js?v=2.8.9`, `galleryRuntime.js?v=1.0.13`, `main.js?v=2.9.30`,
+  `ASSET_VERSION = "20"`.
+- Files: `R34/static/js/components/videoPlayer.js`,
+  `R34/static/js/components/fullscreenVideoSlide.js`,
+  `R34/static/js/gallery/galleryMediaLoader.js`,
+  `R34/static/js/gallery/galleryVirtualization.js`,
+  `R34/static/js/components/gallery.js`,
+  `R34/static/js/components/fullscreenViewer.js`,
+  `R34/static/js/components/fullscreen/fullscreenGestures.js`,
+  `R34/static/js/backgroundPause.js`, `R34/static/js/init/initSafeScreen.js`,
+  `R34/static/js/features/galleryRuntime.js`, `R34/static/js/main.js`,
+  `R34/index.html`, `MainActivity.java`, `README.md`, `PROJECT_MAP.md`,
+  `REFACTOR_PLAN.md`.
+- Validation: `node --check` изменённых файлов,
+  `python tests/run_tests.py --strict --no-pause` — 109/109. Браузер на живом
+  сервере `127.0.0.1:3011`: загружены `galleryRuntime.js?v=1.0.13`,
+  `gallery.js?v=2.8.9`, `fullscreenViewer.js?v=2.10.1`; `gallery.safeScreen` и
+  `gallery.galleryController` связаны; снятие `modal-open` при видимой
+  странице вызывает `resumeInfiniteScroll` (1 раз); тестовый `VideoPlayer`
+  создаётся и очищается без ошибок; полноэкранный режим открывается,
+  `prev` отключён на первом слайде, `next` на последнем включается только при
+  `reachedEnd = true`; ошибок в консоли нет.
+- Known limitations: проверка на реальном Android-устройстве не выполнялась;
+  `initSafeScreen.js` пока сохраняет запись `appRefs.safeScreen` для старых
+  читателей.
+
+### FIX-099 — SafeScreen, GalleryController, PuzzleGame и онлайновый UI без appRefs
+- Date: 2026-12-19
+- Area: frontend / puzzle / architecture
+- Problem: `safeScreen.js` читал и писал `appRefs.gallery`,
+  `appRefs.activePuzzleGame` и `appRefs.puzzleGameActive`;
+  `galleryController.js` читал `appRefs.puzzleGameActive`/`_forceLoadPosts` и
+  хранил `_rateLimitInterval` в `appRefs`; `puzzleGame.js`, `puzzleLauncher.js`,
+  `onlineUI.js` и `puzzleLoader.js` использовали `appRefs` для активного пазла,
+  загрузчика постов и observer галереи.
+- Fix: создан `R34/static/js/state/puzzleState.js` с явным API
+  (`getActivePuzzleGame`, `setActivePuzzleGame`, `isPuzzleGameActive`,
+  `setPuzzleGameActive`, `isForceLoadPosts`, `setForceLoadPosts`,
+  `getLoadMorePostsForPuzzle`, `setLoadMorePostsForPuzzle`). `SafeScreen`
+  получает галерею через `bindGallery`, `main.js` вызывает его после
+  `initGalleryRuntime`. `PuzzleGame` принимает `{ gallery }` четвёртым
+  параметром; `puzzleLauncher` передаёт галерею при создании игры,
+  `puzzleLoader` и `destroy()` используют `game.gallery`/`this.gallery`.
+  `GalleryController` хранит `_rateLimitInterval` в `this`. Версии:
+  `puzzleGame.js?v=2.6.1`, `puzzleOnline.js?v=2.6.1`, `onlineUI.js?v=2.6.1`,
+  `puzzleLauncher.js?v=2.6.1`, `gallery.js?v=2.8.10`,
+  `galleryController.js?v=2.5.19`, `galleryRuntime.js?v=1.0.14`,
+  `main.js?v=2.9.32`, `ASSET_VERSION = "21"`.
+- Files: `R34/static/js/state/puzzleState.js`,
+  `R34/static/js/components/safeScreen.js`, `R34/static/js/main.js`,
+  `R34/static/js/controllers/galleryController.js`,
+  `R34/static/js/components/gallery.js`, `R34/static/js/components/puzzleGame.js`,
+  `R34/static/js/puzzle/puzzleLoader.js`,
+  `R34/static/js/components/puzzleLauncher.js`, `R34/static/js/puzzle/onlineUI.js`,
+  `R34/static/js/components/puzzleOnline.js`,
+  `R34/static/js/features/galleryRuntime.js`, `R34/static/js/features/gameLaunchers.js`,
+  `R34/index.html`, `MainActivity.java`, `README.md`, `README.en.md`,
+  `PROJECT_MAP.md`, `REFACTOR_PLAN.md`.
+- Validation: `node --check` изменённых файлов,
+  `python tests/run_tests.py --strict --no-pause` — 109/109. Браузер на живом
+  сервере `127.0.0.1:3011`: загружены новые версии модулей, старые поля
+  `appRefs` для пазла отсутствуют, `safeScreen.gallery === appRefs.gallery`,
+  Safe Screen открывается и закрывается без ошибок, `PuzzleGame` с
+  `{ gallery }` запускает пазл (63 детали, статус `preview`), `destroy()`
+  убирает оверлей, сбрасывает состояние пазла и возвращает ленту; ошибок в
+  консоли нет.
+- Known limitations: проверка на реальном Android-устройстве не выполнялась;
+  `puzzleLauncher` и `onlineUI` ещё читают `appRefs.gallery`/`tagSearch` в
+  остальных местах.
+
+### FIX-100 — PuzzleOnline, onlineUI и backupSettings без appRefs
+- Date: 2026-12-19
+- Area: frontend / online puzzle / settings / architecture
+- Problem: `puzzleOnline.js` (10), `onlineUI.js` (7) и
+  `backupSettings.js` (3) читали галерею, поиск тегов и контроллер из
+  `appRefs`.
+- Fix: `PuzzleOnlineManager` получил геттер `gallery`, который возвращает
+  `this.game.gallery`; `onlineUI.renderLobbyUI` берёт галерею из
+  `onlineMgr.game.gallery`; импорты `appRefs` удалены. `backupSettings`
+  получает `getTagSearch`/`getGalleryController` от `initSystemSettings`, а
+  `settingsModal` передаёт их из `galleryServices`. Версии:
+  `puzzleOnline.js?v=2.6.2`, `onlineUI.js?v=2.6.2`, `puzzleLauncher.js?v=2.6.2`,
+  `backupSettings.js?v=1.0.2`, `systemSettings.js?v=1.0.3`,
+  `settingsModal.js?v=2.7.17`, `settingsRuntime.js?v=1.0.11`,
+  `main.js?v=2.9.33`, `ASSET_VERSION = "22"`.
+- Files: `R34/static/js/components/puzzleOnline.js`,
+  `R34/static/js/puzzle/onlineUI.js`, `R34/static/js/settings/backupSettings.js`,
+  `R34/static/js/settings/systemSettings.js`, `R34/static/js/modals/settingsModal.js`,
+  `R34/static/js/features/settingsRuntime.js`,
+  `R34/static/js/components/puzzleLauncher.js`,
+  `R34/static/js/features/gameLaunchers.js`, `R34/static/js/main.js`,
+  `R34/index.html`, `MainActivity.java`, `README.md`, `README.en.md`,
+  `PROJECT_MAP.md`, `REFACTOR_PLAN.md`.
+- Validation: `node --check` изменённых файлов,
+  `python tests/run_tests.py --strict --no-pause` — 109/109. Браузер на живом
+  сервере `127.0.0.1:3011`: загружены новые версии `puzzleOnline`/`onlineUI`/
+  `backupSettings`/`systemSettings`; `new PuzzleOnlineManager(game).gallery ===
+  gallery`; кнопки импорта/экспорта в настройках найдены в DOM; ошибок в
+  консоли нет.
+- Known limitations: проверка на реальном Android-устройстве не выполнялась;
+  реальная онлайн-комната и импорт файла не запускались, чтобы не менять
+  данные пользователя.
+
+### FIX-101 — puzzleLauncher без appRefs
+- Date: 2026-12-19
+- Area: frontend / games / architecture
+- Problem: `puzzleLauncher.js` (20 упоминаний) читал `tagSearch`,
+  `gallery` и `galleryController` из `appRefs`.
+- Fix: `gameLaunchers.js` получил `setGameServices`; `galleryRuntime`
+  регистрирует в нём галерею, поиск тегов и контроллер. `startPuzzleGame`
+  передаёт эти сервисы в `puzzleLauncher`, который хранит их в
+  `puzzleServices` и больше не импортирует `appRefs`. Версии:
+  `puzzleLauncher.js?v=2.6.3`, `galleryRuntime.js?v=1.0.15`,
+  `main.js?v=2.9.34`, `ASSET_VERSION = "23"`.
+- Files: `R34/static/js/components/puzzleLauncher.js`,
+  `R34/static/js/features/gameLaunchers.js`,
+  `R34/static/js/features/galleryRuntime.js`, `R34/static/js/main.js`,
+  `R34/index.html`, `MainActivity.java`, `README.md`, `README.en.md`,
+  `PROJECT_MAP.md`, `REFACTOR_PLAN.md`.
+- Validation: `node --check` изменённых файлов,
+  `python tests/run_tests.py --strict --no-pause` — 109/109. Браузер на живом
+  сервере `127.0.0.1:3011`: загружены `main.js?v=2.9.34` и
+  `galleryRuntime.js?v=1.0.15`; `startPuzzleGame()` из `gameLaunchers` открыл
+  меню, кнопка Solo запустила пазл (оверлей есть), `destroy()` убрал оверлей
+  и вернул ленту. Ошибок в консоли нет (был только штатный лог
+  «Fetch aborted by new load request»).
+- Known limitations: проверка на реальном Android-устройстве не выполнялась;
+  онлайн-режим и сохранение результата не запускались.
+
+### FIX-102 — devPanel, Gallery и Safe Screen без appRefs
+- Date: 2026-12-19
+- Area: frontend / dev panel / gallery / safe screen / architecture
+- Problem: `components/devPanel.js` (15), `features/devPanel.js` (7),
+  `gallery.js` (3), `settingsModal.js`, `toast.js`, `modalManager.js` и
+  `puzzleAudio.js` читали глобальные `appRefs`.
+- Fix: `DevPanel` получает галерею через `getGallery`, а i18n берёт из
+  именованных экспортов. `features/devPanel.js` хранит синглтон в переменной
+  модуля. `Gallery` получает `getCountExpanded` и `getDevPanel` через
+  конструктор. Новый `state/safeScreenState.js` хранит экземпляр Safe Screen;
+  его используют `settingsModal`, `toast`, `modalManager` и `puzzleAudio`.
+  Версии: `components/devPanel.js?v=1.8.5`, `gallery.js?v=2.8.11`,
+  `galleryRuntime.js?v=1.0.16`, `settingsModal.js?v=2.7.18`,
+  `settingsRuntime.js?v=1.0.12`, `puzzleAudio.js?v=2.5.4`,
+  `main.js?v=2.9.35`, `ASSET_VERSION = "24"`.
+- Files: `R34/static/js/components/devPanel.js`,
+  `R34/static/js/features/devPanel.js`, `R34/static/js/components/gallery.js`,
+  `R34/static/js/gallery/galleryVirtualization.js`,
+  `R34/static/js/state/safeScreenState.js`, `R34/static/js/init/initSafeScreen.js`,
+  `R34/static/js/utils/toast.js`, `R34/static/js/puzzle/puzzleAudio.js`,
+  `R34/static/js/modals/modalManager.js`, `R34/static/js/modals/settingsModal.js`,
+  `R34/static/js/features/galleryRuntime.js`,
+  `R34/static/js/features/settingsRuntime.js`, `R34/static/js/main.js`,
+  `R34/static/js/components/puzzleGame.js`, `R34/static/js/puzzle/*`,
+  `R34/index.html`, `MainActivity.java`, `README.md`, `README.en.md`,
+  `PROJECT_MAP.md`, `REFACTOR_PLAN.md`.
+- Validation: `node --check` изменённых файлов,
+  `python tests/run_tests.py --strict --no-pause` — 109/109. Браузер на живом
+  сервере `127.0.0.1:3011`: новые версии `main`/`galleryRuntime`/
+  `settingsRuntime`/`settingsModal`/`gallery`/`devPanel` загружены. Клик по
+  счётчику меняет `768.5K` на `768 467` и возвращает обратно. При активном
+  Safe Screen `showToast` не создаёт тост. `DevPanel` с тестовой галереей
+  строит отчёт (`language: ru`, `posts: 2`). Ошибок в консоли нет.
+- Known limitations: проверка на реальном Android-устройстве не выполнялась;
+  панель DevPanel с реальной галереей не открывалась, чтобы не менять
+  localStorage пользователя.
+
+### FIX-103 — guessGame, i18n и settingsTabs без appRefs
+- Date: 2026-12-19
+- Area: frontend / guess game / i18n / settings / architecture
+- Problem: `guessGame.js` (4), `i18n.js` (2) и `settingsTabs.js` (2) ещё
+  использовали глобальный `appRefs`.
+- Fix: `GuessGame` получает `getGallery`; `GuessUI.open` передаёт его в
+  `GuessGame` и `GuessOnlineManager`, а `gameLaunchers.startGuessGame` берёт
+  галерею из `gameServices`. `i18n.js` больше не пишет `appRefs.r34i18n`;
+  `settingsTabs` импортирует `t` из `i18n.js`. Версии:
+  `i18n.js?v=1.0.10`, `settingsTabs.js?v=2.0.2`, `settingsModal.js?v=2.7.19`,
+  `languageSettings.js?v=2.0.9`, `settingsRuntime.js?v=1.0.13`,
+  `gallery.js?v=2.8.12`, `cardComponent.js?v=2.7.7`,
+  `galleryRuntime.js?v=1.0.17`, `devPanel.js?v=1.8.6`,
+  `main.js?v=2.9.36`, `ASSET_VERSION = "25"`.
+- Files: `R34/static/js/components/guessGame.js`,
+  `R34/static/js/components/guessUI.js`, `R34/static/js/components/guessOnline.js`,
+  `R34/static/js/features/gameLaunchers.js`, `R34/static/js/i18n/i18n.js`,
+  `R34/static/js/settings/settingsTabs.js`, `R34/static/js/features/galleryRuntime.js`,
+  `R34/static/js/main.js`, `R34/static/js/modals/settingsModal.js`,
+  `R34/static/js/settings/languageSettings.js`,
+  `R34/static/js/features/settingsRuntime.js`, `R34/static/js/components/gallery.js`,
+  `R34/static/js/components/cardComponent.js`,
+  `R34/static/js/components/devPanel.js`, `R34/static/js/features/devPanel.js`,
+  `R34/static/js/puzzle/puzzleLibraryModal.js`,
+  `R34/static/js/puzzle/puzzleStatsModal.js`, `R34/index.html`,
+  `MainActivity.java`, `README.md`, `README.en.md`, `PROJECT_MAP.md`,
+  `REFACTOR_PLAN.md`.
+- Validation: `node --check` изменённых файлов,
+  `python tests/run_tests.py --strict --no-pause` — 109/109. Браузер на живом
+  сервере `127.0.0.1:3011`: загружены новые версии `main`/`i18n`/
+  `settingsRuntime`/`settingsModal`/`gallery`/`cardComponent`/`settingsTabs`.
+  `appRefs.r34i18n` теперь `undefined`, `t('Настройки')` возвращает
+  «Настройки». `startGuessGame()` открыл окно Guess; `GuessGame` с тестовой
+  галереей получает её через `getGallery`. Ошибок в консоли нет.
+- Known limitations: проверка на реальном Android-устройстве не выполнялась;
+  полный раунд Guess и онлайн-режим не запускались.
+
+### FIX-104 — Удалён appRefs, этап 5 завершён
+- Date: 2026-12-19
+- Area: frontend / architecture
+- Problem: `main.js` записывал общий фасад `appRefs`, а `galleryRuntime.js` —
+  legacy-поля (`tagSearch`, `gallery`, `galleryController`, `modeController` и
+  другие). Читателей в исходниках уже не было.
+- Fix: записи `appRefs` удалены из `main.js` и `galleryRuntime.js`, файл
+  `state/refs.js` удалён. Импорты `backgroundPause.js` получили версию
+  `?v=2.5.7`; `puzzleLauncher`/`puzzleOnline`/`onlineUI`/`galleryRuntime` — свои
+  версии. Версии: `main.js?v=2.9.38`, `galleryRuntime.js?v=1.0.19`,
+  `puzzleLauncher.js?v=2.6.4`, `puzzleOnline.js?v=2.6.3`,
+  `onlineUI.js?v=2.6.3`, `ASSET_VERSION = "27"`.
+- Files: `R34/static/js/main.js`,
+  `R34/static/js/features/galleryRuntime.js`,
+  `R34/static/js/state/puzzleState.js`, `R34/static/js/state/refs.js` (удалён),
+  `R34/static/js/backgroundPause.js` (импорты), `R34/static/js/components/puzzleLauncher.js`,
+  `R34/static/js/components/puzzleOnline.js`, `R34/static/js/puzzle/onlineUI.js`,
+  `R34/static/js/features/gameLaunchers.js`, `R34/index.html`,
+  `MainActivity.java`, `README.md`, `README.en.md`, `PROJECT_MAP.md`,
+  `REFACTOR_PLAN.md`.
+- Validation: `node --check` изменённых файлов,
+  `python tests/run_tests.py --strict --no-pause` — 109/109. Исходников с
+  `appRefs` нет. Браузер на свежем origin `127.0.0.1:3012`: страница
+  загрузилась без запроса `refs.js`, 4 карточки, счётчик `768.5K`,
+  `startPuzzleGame()` открыл меню, Solo запустил пазл, `destroy()` вернул
+  ленту. Ошибок JS нет; был только 429 от API из-за частых перезагрузок.
+- Known limitations: на старом origin `3011` браузер держал старый модуль с
+  импортом `refs.js` и получал 404. Для проверки использовал свежий origin.
+  Android-устройство не проверялось.

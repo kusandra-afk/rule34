@@ -1,4 +1,3 @@
-import { appRefs } from './state/refs.js';
 /**
  * Пауза фоновой галереи, пока открыт полноэкранный оверлей.
  *
@@ -32,6 +31,9 @@ const OVERLAY_SELECTOR = [
 const pausedVideos = new Set();
 const pausedGifs = new Set();
 let locked = false;
+let initialized = false;
+let resumeHandler = null;
+let pageHidden = typeof document !== 'undefined' && document.visibilityState === 'hidden';
 
 function hasOpenOverlay() {
     return !!document.querySelector(OVERLAY_SELECTOR);
@@ -102,22 +104,42 @@ function applyState() {
         pauseBackgroundMedia();
         return;
     }
+    if (pageHidden) {
+        return;
+    }
 
     resumeBackgroundMedia();
     // Пока окно было открыто, наблюдатель за концом ленты молчал. Если конец
     // уже на экране, без повторной подписки он не сработает сам — лента
     // осталась бы недогруженной до первого движения скролла.
-    if (appRefs.galleryController && typeof appRefs.galleryController.resumeInfiniteScroll === 'function') {
-        appRefs.galleryController.resumeInfiniteScroll();
+    if (typeof resumeHandler === 'function') {
+        resumeHandler();
     }
 }
 
+function handleVisibilityChange() {
+    pageHidden = document.visibilityState === 'hidden';
+    if (pageHidden) {
+        // Приложение ушло в фон: не держим видео и GIF в памяти и не греем телефон.
+        pauseBackgroundMedia();
+        return;
+    }
+    if (!locked) {
+        resumeBackgroundMedia();
+    }
+}
+
+export function setBackgroundResumeHandler(handler) {
+    resumeHandler = typeof handler === 'function' ? handler : null;
+}
+
 export function initBackgroundPause() {
-    if (!document.body || appRefs._backgroundPauseReady) return;
-    appRefs._backgroundPauseReady = true;
+    if (!document.body || initialized) return;
+    initialized = true;
     new MutationObserver(applyState).observe(document.body, {
         attributes: true,
         attributeFilter: ['class']
     });
+    document.addEventListener('visibilitychange', handleVisibilityChange);
     applyState();
 }

@@ -3,7 +3,7 @@
  */
 import { GuessGame, prettifyTag, postImageUrl, normalizeTag, MAX_ARTS_PER_ENTRY } from './guessGame.js';
 import { icon } from '../icons.js';
-import { localeTag } from '../i18n/i18n.js?v=1.0.9';
+import { localeTag } from '../i18n/i18n.js?v=1.0.10';
 import { openGameChoiceModal, startPuzzleGame } from '../features/gameLaunchers.js';
 
 const TYPE_META = {
@@ -81,8 +81,11 @@ function fallbackFranchise(entry) {
     return '';
 }
 
+let getGallery = () => null;
+
 export class GuessUI {
-    static open() {
+    static open(options = {}) {
+        if (typeof options.getGallery === 'function') getGallery = options.getGallery;
         const existing = document.getElementById('guess-mode-modal');
         if (existing) existing.remove();
 
@@ -165,7 +168,7 @@ export class GuessUI {
                 import('./guessOnline.js'),
                 import('./guessOnlineUI.js')
             ]);
-            const onlineMgr = new GuessOnlineManager();
+            const onlineMgr = new GuessOnlineManager({ getGallery });
             GuessOnlineUI.renderLobbySetupUI(onlineMgr);
         };
     }
@@ -202,7 +205,7 @@ export class GuessUI {
         // закрытой не через Escape.
         modal._onEsc = onEsc;
 
-        const game = new GuessGame();
+        const game = new GuessGame({ getGallery });
         GuessUI._renderLoading(card);
 
         game.startRound().then(ok => {
@@ -635,7 +638,7 @@ export class GuessUI {
             modal.remove();
         };
         card.querySelector('#guessAgainBtn').onclick = () => {
-            const newGame = new GuessGame();
+            const newGame = new GuessGame({ getGallery });
             GuessUI._renderLoading(card);
             newGame.startRound().then(ok => {
                 if (!modal.isConnected) return;

@@ -1,19 +1,23 @@
-import { appRefs } from '../state/refs.js';
-import { lockPageScroll, releasePageScroll } from '../backgroundPause.js';
+import { setActivePuzzleGame, setPuzzleGameActive, setForceLoadPosts, setLoadMorePostsForPuzzle } from '../state/puzzleState.js';
+import { lockPageScroll, releasePageScroll } from '../backgroundPause.js?v=2.5.7';
 import { rememberScrollAt, restoreScroll } from '../scrollState.js?v=2.5.6';
 /**
  * Puzzle Game Launcher & Menu Component
  */
 
-import { PuzzleGame } from './puzzleGame.js?v=2.5.21';
-import { PuzzleOnlineManager } from './puzzleOnline.js?v=2.6.0';
+import { PuzzleGame } from './puzzleGame.js?v=2.6.1';
+import { PuzzleOnlineManager } from './puzzleOnline.js?v=2.6.3';
 import { loadResume, clearResume } from '../puzzle/resume.js';
 import { icon } from '../icons.js';
 import { getSavedExcludedTags } from '../init/initServerSync.js';
 
-export function startPuzzleGame() {
+let puzzleServices = { gallery: null, tagSearch: null, galleryController: null };
+
+export function startPuzzleGame(options = {}) {
+    puzzleServices = { ...puzzleServices, ...options };
+    const { tagSearch, gallery, galleryController } = puzzleServices;
     // Check if video tag is in active tags before starting puzzle
-    const activeTags = appRefs.tagSearch ? appRefs.tagSearch.activeTags.filter(t => t.active).map(t => t.value.toLowerCase()) : [];
+    const activeTags = tagSearch ? tagSearch.activeTags.filter(t => t.active).map(t => t.value.toLowerCase()) : [];
     if (activeTags.includes('video')) {
         const modal = document.createElement('div');
         modal.style.cssText = `
@@ -95,9 +99,9 @@ export function startPuzzleGame() {
     }
     
     const getEligiblePosts = () => {
-        const isFavActive = appRefs.gallery && appRefs.gallery.isFavoritesActive;
-        const allPosts = (appRefs.gallery && Array.isArray(isFavActive ? appRefs.gallery.favoritesPosts : appRefs.gallery.currentPosts))
-            ? (isFavActive ? appRefs.gallery.favoritesPosts : appRefs.gallery.currentPosts)
+        const isFavActive = gallery && gallery.isFavoritesActive;
+        const allPosts = (gallery && Array.isArray(isFavActive ? gallery.favoritesPosts : gallery.currentPosts))
+            ? (isFavActive ? gallery.favoritesPosts : gallery.currentPosts)
             : [];
         const isVideo = p => p.file_url && (p.file_url.endsWith('.webm') || p.file_url.endsWith('.mp4'));
         const allowLong = localStorage.getItem('r34_puzzle_allow_long_images') === 'true';
@@ -106,7 +110,7 @@ export function startPuzzleGame() {
             return p.width && p.height && (p.height / p.width > 2.8);
         };
         
-        const inactiveTags = appRefs.tagSearch ? appRefs.tagSearch.activeTags.filter(t => !t.active).map(t => t.value.toLowerCase()) : [];
+        const inactiveTags = tagSearch ? tagSearch.activeTags.filter(t => !t.active).map(t => t.value.toLowerCase()) : [];
         const excludedTagsSet = new Set([...(getSavedExcludedTags() || []).map(t => t.toLowerCase()), ...inactiveTags]);
 
         return allPosts.filter(p => {
@@ -138,28 +142,28 @@ export function startPuzzleGame() {
     };
 
     const loadMorePostsForPuzzle = async (forceLoad = false) => {
-        if (!appRefs.galleryController) return false;
-        if (appRefs.galleryController.loading || appRefs.galleryController.reachedEnd) return false;
+        if (!galleryController) return false;
+        if (galleryController.loading || galleryController.reachedEnd) return false;
         const modeGalleryBtn = document.getElementById('modeGalleryBtn');
         if (modeGalleryBtn && !modeGalleryBtn.classList.contains('active')) {
             return false;
         }
         if (forceLoad) {
-            appRefs._forceLoadPosts = true;
+            setForceLoadPosts(true);
         }
-        appRefs.galleryController.page++;
+        galleryController.page++;
         try {
-            const currentQuery = appRefs.tagSearch ? appRefs.tagSearch.getTagsQuery() : '';
-            await appRefs.galleryController.loadPosts(currentQuery, true);
-            appRefs._forceLoadPosts = false;
+            const currentQuery = tagSearch ? tagSearch.getTagsQuery() : '';
+            await galleryController.loadPosts(currentQuery, true);
+            setForceLoadPosts(false);
             return true;
         } catch (e) {
             console.error('Failed to load more posts for puzzle:', e);
-            appRefs._forceLoadPosts = false;
+            setForceLoadPosts(false);
             return false;
         }
     };
-    appRefs.loadMorePostsForPuzzle = loadMorePostsForPuzzle;
+    setLoadMorePostsForPuzzle(loadMorePostsForPuzzle);
 
     const showPuzzleToast = (msg, duration = 3500) => {
         // Тост пазла переиспользует тот же #error, что и ошибки галереи
@@ -206,16 +210,16 @@ export function startPuzzleGame() {
         const post = snapshot && snapshot.post;
         if (!post) return;
 
-        appRefs.puzzleGameActive = true;
+        setPuzzleGameActive(true);
         if (getEligiblePosts().length < 15) {
             loadMorePostsForPuzzle();
         }
 
         const game = new PuzzleGame(post, null, async () => {
-            appRefs.activePuzzleGame = null;
+            setActivePuzzleGame(null);
             loadMorePostsForPuzzle();
-        });
-        appRefs.activePuzzleGame = game;
+        }, { gallery: gallery });
+        setActivePuzzleGame(game);
 
         if (post.width && post.height) {
             game.aspectRatio = post.width / post.height;
@@ -234,7 +238,7 @@ export function startPuzzleGame() {
             return;
         }
         
-        appRefs.puzzleGameActive = true;
+        setPuzzleGameActive(true);
         // Новая сборка заменяет сохранённую: продолжать старую уже не нужно.
         clearResume();
 
@@ -243,7 +247,7 @@ export function startPuzzleGame() {
         }
 
         const game = new PuzzleGame(currentPost, null, async () => {
-            appRefs.activePuzzleGame = null;
+            setActivePuzzleGame(null);
             loadMorePostsForPuzzle();
             
             const nextPost = getUnsolvedPost(currentPost ? currentPost.id : null);
@@ -259,8 +263,8 @@ export function startPuzzleGame() {
                     showPuzzleToast("В галерее больше нет подходящих картинок!", 4000);
                 }
             }
-        });
-        appRefs.activePuzzleGame = game;
+        }, { gallery: gallery });
+        setActivePuzzleGame(game);
         game.start();
     };
 
@@ -383,7 +387,7 @@ export function startPuzzleGame() {
 
                 <div id="pzKeyWarningTag" class="pz-warning-box">
                     <span class="pz-warning-icon" aria-hidden="true">${icon('key', { size: 15 })}</span>
-                    <span>Нужен ключ Metered — он вводится в меню игр</span>
+                    <span>Без ключа Metered онлайн работает только в одной сети; между разными сетями может не соединиться. Ключ вводится в меню игр.</span>
                 </div>
             </div>
         `;
@@ -487,9 +491,9 @@ export function startPuzzleGame() {
                 showPuzzleToast("В галерее пусто, автоматически подгружаем картинки для пазла...", 4000);
                 (async () => {
                     try {
-                        const currentQuery = appRefs.tagSearch ? appRefs.tagSearch.getTagsQuery() : '';
-                        if (appRefs.galleryController) {
-                            await appRefs.galleryController.immediateLoadPosts(currentQuery, false);
+                        const currentQuery = tagSearch ? tagSearch.getTagsQuery() : '';
+                        if (galleryController) {
+                            await galleryController.immediateLoadPosts(currentQuery, false);
                         }
                         const loadedEligible = getEligiblePosts();
                         if (loadedEligible.length > 0) {
@@ -526,17 +530,10 @@ export function startPuzzleGame() {
         const warningTag = menuModal.querySelector('#pzKeyWarningTag');
         const updateMultiBtnState = () => {
             const key = localStorage.getItem('r34_metered_key') || localStorage.getItem('gameMeteredKey') || localStorage.getItem('hlMeteredKey');
-            if (!key) {
-                multiBtn.classList.add('is-disabled');
-                multiBtn.setAttribute('aria-disabled', 'true');
-                multiBtn.title = 'Требуется API Ключ (введите в главном меню выбора игры)';
-                if (warningTag) warningTag.style.display = 'flex';
-            } else {
-                multiBtn.classList.remove('is-disabled');
-                multiBtn.removeAttribute('aria-disabled');
-                multiBtn.title = '';
-                if (warningTag) warningTag.style.display = 'none';
-            }
+            multiBtn.classList.remove('is-disabled');
+            multiBtn.removeAttribute('aria-disabled');
+            multiBtn.title = '';
+            if (warningTag) warningTag.style.display = key ? 'none' : 'flex';
         };
         updateMultiBtnState();
         // Раньше очистка держалась на устаревшем Mutation Event 'DOMNodeRemoved'
@@ -546,25 +543,19 @@ export function startPuzzleGame() {
         const multiCheckInterval = setInterval(updateMultiBtnState, 500);
 
         multiBtn.onclick = (e) => {
-            const key = localStorage.getItem('r34_metered_key') || localStorage.getItem('gameMeteredKey') || localStorage.getItem('hlMeteredKey');
-            if (!key) {
-                showPuzzleToast('Для онлайн-игры необходимо указать API Ключ Metered.ca в главном меню выбора игр.', 4000);
-                return;
-            }
-            
             const btn = e.currentTarget;
             const originalHtml = btn.innerHTML;
             
             const launch = (post) => {
                 closeMenu(null, true);
                 const startMultiplayerGameFlow = (post) => {
-                    appRefs.puzzleGameActive = true;
+                    setPuzzleGameActive(true);
                     if (getEligiblePosts().length < 15) {
                         loadMorePostsForPuzzle();
                     }
 
                     const game = new PuzzleGame(post, null, async () => {
-                        appRefs.activePuzzleGame = null;
+                        setActivePuzzleGame(null);
                         loadMorePostsForPuzzle();
                         
                         const nextPost = getUnsolvedPost(post ? post.id : null);
@@ -580,8 +571,8 @@ export function startPuzzleGame() {
                                 showPuzzleToast("В галерее больше нет подходящих картинок!", 4000);
                             }
                         }
-                    });
-                    appRefs.activePuzzleGame = game;
+                    }, { gallery: gallery });
+                    setActivePuzzleGame(game);
                     
                     if (post && post.width && post.height) {
                         game.aspectRatio = post.width / post.height;
@@ -599,9 +590,9 @@ export function startPuzzleGame() {
                 showPuzzleToast("В галерее пусто, автоматически подгружаем картинки для пазла...", 4000);
                 (async () => {
                     try {
-                        const currentQuery = appRefs.tagSearch ? appRefs.tagSearch.getTagsQuery() : '';
-                        if (appRefs.galleryController) {
-                            await appRefs.galleryController.immediateLoadPosts(currentQuery, false);
+                        const currentQuery = tagSearch ? tagSearch.getTagsQuery() : '';
+                        if (galleryController) {
+                            await galleryController.immediateLoadPosts(currentQuery, false);
                         }
                         const loadedEligible = getEligiblePosts();
                         if (loadedEligible.length > 0) {

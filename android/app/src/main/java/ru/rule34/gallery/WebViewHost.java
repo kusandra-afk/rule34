@@ -6,9 +6,11 @@ import android.content.Intent;
 import android.net.Uri;
 import android.os.Handler;
 import android.view.View;
+import android.view.ViewGroup;
 import android.webkit.CookieManager;
 import android.webkit.DownloadListener;
 import android.webkit.JsResult;
+import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
@@ -21,6 +23,11 @@ import android.widget.LinearLayout;
  * окна alert/confirm и обработчик скачивания.
  */
 public class WebViewHost {
+    /** Базовый адрес локального сервера; нужен для allowlist навигации. */
+    public interface UrlProvider {
+        String get();
+    }
+
     private final Activity activity;
     private final Handler ui;
 
@@ -30,15 +37,19 @@ public class WebViewHost {
     }
 
     public void configure(WebView webView, View overlay, FullscreenController fullscreen,
-                          MediaDownloads downloads, UpdateManager updates, BackupBridge backup) {
+                          MediaDownloads downloads, UpdateManager updates, BackupBridge backup,
+                          UrlProvider baseUrl, Runnable onRendererGone) {
         WebSettings settings = webView.getSettings();
         settings.setJavaScriptEnabled(true);
+        settings.setJavaScriptCanOpenWindowsAutomatically(false);
         settings.setDomStorageEnabled(true);
         settings.setDatabaseEnabled(true);
         settings.setMediaPlaybackRequiresUserGesture(false);
         // Страница локальная: доступ к файлам и content:// не нужен.
         settings.setAllowFileAccess(false);
         settings.setAllowContentAccess(false);
+        settings.setAllowFileAccessFromFileURLs(false);
+        settings.setAllowUniversalAccessFromFileURLs(false);
         CookieManager cookieManager = CookieManager.getInstance();
         cookieManager.setAcceptCookie(true);
         // Cookie сессии должна пережить закрытие приложения: иначе вход
@@ -58,8 +69,22 @@ public class WebViewHost {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 Uri uri = request.getUrl();
-                if ("127.0.0.1".equals(uri.getHost())) {
+                String base = baseUrl.get();
+                String target = uri == null ? null : uri.toString();
+                // Внутри WebView ходим только по своему локальному серверу:
+                // любой другой 127.0.0.1-порт — уже чужое приложение.
+                if (base != null && target != null
+                        && (target.equals(base) || target.startsWith(base + "/")
+                        || target.startsWith(base + "?") || target.startsWith(base + "#"))) {
                     return false;
+                }
+                if (uri == null) {
+                    return true;
+                }
+                // Любой другой локальный адрес не открываем и в браузере.
+                String host = uri.getHost();
+                if ("127.0.0.1".equals(host) || "localhost".equalsIgnoreCase(host)) {
+                    return true;
                 }
                 // Внешние ссылки (посты rule34) открываем в браузере.
                 // Только http/https: javascript:, file:, intent: и другие схемы
@@ -71,6 +96,26 @@ public class WebViewHost {
                     } catch (Exception ignored) {
                         // Подходящего приложения нет — остаёмся в WebView.
                     }
+                }
+                return true;
+            }
+
+            @Override
+            public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+                // Рендерер WebView убит системой (обычно OOM на слабом телефоне).
+                // Без true приложение падает целиком; оболочка пересоздаст страницу.
+                try {
+                    ViewGroup parent = view.getParent() instanceof ViewGroup
+                            ? (ViewGroup) view.getParent() : null;
+                    if (parent != null) {
+                        parent.removeView(view);
+                    }
+                    view.destroy();
+                } catch (Exception ignored) {
+                    // Уже отсоединён или уничтожен.
+                }
+                if (onRendererGone != null) {
+                    onRendererGone.run();
                 }
                 return true;
             }

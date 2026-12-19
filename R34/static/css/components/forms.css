@@ -1,0 +1,434 @@
+/* ============================================================
+   R34 GALLERY — COMPONENTS/FORMS.CSS
+   Поля ввода, select, кастомный dropdown и range-слайдеры.
+   Вынесено из base.css (FIX-093).
+   ============================================================ */
+/* ============================================================
+   FORMS — INPUTS (glass)
+   ============================================================ */
+.r34-input {
+  width: 100%;
+  height: 42px;
+  min-height: 42px;
+  padding: 0 16px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--input-radius, var(--radius-sm));
+  color: var(--adaptive-text-main, #fff);
+  font-size: 0.92rem;
+  font-family: inherit;
+  outline: none;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  transition: border-color var(--dur, 0.2s) var(--ease-out), box-shadow var(--dur, 0.2s) var(--ease-out), background var(--dur, 0.2s) var(--ease-out);
+}
+
+body.can-hover .r34-input:hover, body:not(.can-hover) .r34-input:active {
+  border-color: rgba(255, 255, 255, 0.18);
+}
+
+.r34-input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px rgba(var(--accent-rgb), 0.15);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.r34-input::placeholder {
+  color: rgba(255, 255, 255, 0.28);
+}
+
+.r34-input-mini {
+  height: 36px;
+  padding: 0 10px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--input-radius, var(--radius-xs));
+  color: var(--adaptive-text-main, #fff);
+  font-size: 0.85rem;
+  font-family: inherit;
+  outline: none;
+  transition: border-color var(--dur, 0.2s) var(--ease-out), box-shadow var(--dur, 0.2s) var(--ease-out), background var(--dur, 0.2s) var(--ease-out);
+}
+
+body.can-hover .r34-input-mini:hover, body:not(.can-hover) .r34-input-mini:active {
+  border-color: rgba(255, 255, 255, 0.18);
+}
+
+.r34-input-mini:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px rgba(var(--accent-rgb), 0.2);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+/* ============================================================
+   FORMS — SELECT (glass)
+   ============================================================ */
+.r34-select {
+  height: 42px;
+  min-height: 42px;
+  padding: 0 38px 0 14px;
+  background-color: rgba(255, 255, 255, 0.04);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 14px center;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--input-radius, var(--radius-sm));
+  color: var(--adaptive-text-main, var(--light));
+  font-size: 0.92rem;
+  font-weight: 500;
+  font-family: inherit;
+  outline: none;
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  transition: border-color var(--dur, 0.2s) var(--ease-out), box-shadow var(--dur, 0.2s) var(--ease-out), background var(--dur, 0.2s) var(--ease-out);
+}
+
+body.can-hover .r34-select:hover, body:not(.can-hover) .r34-select:active {
+  background-color: rgba(255, 255, 255, 0.07);
+  border-color: rgba(var(--accent-rgb), 0.35);
+}
+
+.r34-select:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px rgba(var(--accent-rgb), 0.15);
+}
+
+.r34-select option {
+  background: #10121a;
+  color: #fff;
+  padding: 12px;
+}
+
+/* ============================================================
+   FORMS — CUSTOM DROPDOWN (замена нативного <select>, glass)
+   Тот же визуальный стиль, что у .r34-select, но полностью
+   кастомная всплывающая панель вместо системного UI браузера.
+   ============================================================ */
+.r34-custom-dropdown {
+  position: relative;
+  width: auto;
+  min-width: 220px;
+  font-family: inherit;
+  box-sizing: border-box;
+}
+
+.r34-custom-dropdown-trigger {
+  width: 100%;
+  height: 42px;
+  min-height: 42px;
+  padding: 0 14px;
+  background-color: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-sm);
+  color: var(--adaptive-text-main, var(--light));
+  font-size: 0.92rem;
+  font-weight: 500;
+  font-family: inherit;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+  text-align: left;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  transition: background-color var(--transition-speed, 0.2s) var(--ease),
+              border-color var(--transition-speed, 0.2s) var(--ease),
+              box-shadow var(--transition-speed, 0.2s) var(--ease);
+}
+
+@media (hover: none), (pointer: coarse), (max-width: 768px) {
+  .r34-custom-dropdown-trigger {
+    height: auto;
+    min-height: 44px;
+  }
+}
+
+.r34-custom-dropdown-trigger span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+body.can-hover .r34-custom-dropdown-trigger:hover, body:not(.can-hover) .r34-custom-dropdown-trigger:active {
+  background-color: rgba(255, 255, 255, 0.07);
+  border-color: rgba(var(--accent-rgb), 0.35);
+}
+
+.r34-custom-dropdown.open .r34-custom-dropdown-trigger {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px rgba(var(--accent-rgb), 0.15);
+}
+
+.r34-custom-dropdown-trigger:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.r34-custom-dropdown-arrow {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  color: var(--accent);
+  transition: transform 0.25s var(--ease);
+}
+
+.r34-custom-dropdown.open .r34-custom-dropdown-arrow {
+  transform: rotate(180deg);
+}
+
+.r34-custom-dropdown-panel {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 60050;
+  width: 100%;
+  min-width: 100%;
+  max-height: 280px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px;
+  background: var(--suggestion-bg, rgba(13, 15, 22, 0.96));
+  border: 1px solid var(--glass-border-strong);
+  border-radius: var(--radius-md, 14px);
+  backdrop-filter: blur(28px);
+  -webkit-backdrop-filter: blur(28px);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.05);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(-8px) scale(0.98);
+  transition: opacity var(--transition-speed, 0.2s) var(--ease),
+              transform var(--transition-speed, 0.2s) var(--ease),
+              visibility var(--transition-speed, 0.2s) var(--ease);
+}
+
+.r34-custom-dropdown.open .r34-custom-dropdown-panel,
+.r34-custom-dropdown-panel.open {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translateY(0) scale(1);
+}
+
+.r34-custom-dropdown-item {
+  padding: 10px 14px;
+  border-radius: var(--radius-xs, 6px);
+  color: var(--adaptive-text-main, rgba(255, 255, 255, 0.85));
+  font-size: 0.9rem;
+  font-weight: 500;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  transition: background-color 0.15s var(--ease), color 0.15s var(--ease);
+}
+
+body.can-hover .r34-custom-dropdown-item:hover, body:not(.can-hover) .r34-custom-dropdown-item:active {
+  background: rgba(var(--accent-rgb), 0.14);
+  color: #fff;
+}
+
+.r34-custom-dropdown-item.selected {
+  background: rgba(var(--accent-rgb), 0.16);
+  border: 1px solid rgba(var(--accent-rgb), 0.3);
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.r34-custom-dropdown-item-check {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  color: var(--accent);
+}
+
+.r34-custom-dropdown-panel::-webkit-scrollbar {
+  width: min(var(--scrollbar-width, 8px), 6px);
+  height: min(var(--scrollbar-width, 8px), 6px);
+}
+
+.r34-custom-dropdown-panel::-webkit-scrollbar-thumb {
+  background: var(--scrollbar-thumb-color, rgba(255, 255, 255, 0.15));
+  border-radius: 99px;
+}
+
+/* ── Клавиатура и читалки ── */
+.r34-custom-dropdown-trigger:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: var(--focus-ring);
+}
+
+/* Длинные названия не должны вылезать из панели */
+.r34-custom-dropdown-item span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Пункт, на который смотрит клавиатура: подсветка + энергетическая
+   полоска слева, чтобы было понятно, что Enter выберет именно его */
+.r34-custom-dropdown-item.kb-active {
+  background: rgba(var(--accent-rgb), 0.14);
+  color: #fff;
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+/* Пункты проявляются каскадом от верхнего к нижнему */
+.r34-custom-dropdown-panel.open .r34-custom-dropdown-item {
+  animation: dropdownItemIn 0.22s var(--ease) backwards;
+  animation-delay: calc(var(--i, 0) * 16ms);
+}
+
+/* Если панель раскрыта вверх — каскад идёт снизу вверх */
+.r34-custom-dropdown-panel.open.up .r34-custom-dropdown-item {
+  animation-name: dropdownItemInUp;
+}
+
+@keyframes dropdownItemIn {
+  from { opacity: 0; transform: translateY(-6px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+/* Каскад снизу вверх — для панелей, раскрытых вверх (.up) */
+@keyframes dropdownItemInUp {
+  from { opacity: 0; transform: translateY(6px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+/* Внутри модалок наследуем адаптивные цвета контролов, как и .r34-select.
+   Специфичность `.settings-modal-card .r34-custom-dropdown-trigger` (2 класса)
+   выше, чем у одиночного `.r34-custom-dropdown-trigger` выше — поэтому !important
+   здесь не нужен, перекрытие идёт штатно через каскад. */
+.settings-modal-card .r34-custom-dropdown-trigger {
+  background-color: var(--ctrl-bg);
+  border-color: var(--ctrl-border);
+  color: var(--modal-text-color, var(--adaptive-text-main, #ffffff));
+}
+
+body.can-hover .settings-modal-card .r34-custom-dropdown-trigger:hover,
+body:not(.can-hover) .settings-modal-card .r34-custom-dropdown-trigger:active {
+  background-color: var(--ctrl-hover-bg);
+  border-color: var(--ctrl-hover-border);
+}
+
+.settings-modal-card .r34-custom-dropdown-panel {
+  background: var(--modal-bg, #0c0d12);
+  color: var(--modal-text-color, var(--adaptive-text-main, #ffffff));
+}
+
+/* ============================================================
+   FORMS — RANGE (премиальные слайдеры)
+   ============================================================ */
+/* «Премиальное» оформление применяется только к слайдерам настроек
+   (.r34-range). У полос прогресса плеера (.video-progress, .photo-progress),
+   ползунков громкости (.video-bottom-volume, .sound-volume-slider) своя
+   геометрия: высота 4–5px. Общий padding 7px + обрезка заливки по content-box
+   сжимали их content-box до нуля — полоса и инлайн-заливка от JS исчезали. */
+input.r34-range {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 20px;
+  padding: 7px 0;
+  background: rgba(255, 255, 255, 0.1);
+  /* Сам элемент — 20px (палец/курсор попадает с запасом), а заливка
+     рисуется только в content-box — те же 6px тонкого трека.
+     !important нужен: заполнение ставит JS инлайн-стилем
+     (`range.style.background`), а шорткат сбрасывает background-clip. */
+  background-clip: content-box !important;
+  background-origin: content-box !important;
+  background-repeat: no-repeat;
+  border-radius: 99px;
+  outline: none;
+  cursor: pointer;
+  touch-action: pan-y;
+  transition: filter var(--transition-speed, 0.2s) var(--ease);
+}
+
+/* Подсветка трека работает и для слайдеров с JS-заливкой: раньше
+   `background` в hover-правиле перебивался инлайн-градиентом и
+   визуально ничего не менялось. */
+body.can-hover input.r34-range:hover,
+body:not(.can-hover) input.r34-range:active {
+  filter: brightness(1.18);
+}
+
+/* Прозрачный трек — даёт точную центровку бегунка,
+   а заполнение прогресса (inline-background от JS) остаётся видимым */
+input.r34-range::-webkit-slider-runnable-track {
+  height: 6px;
+  background: transparent;
+  border-radius: 99px;
+}
+
+input.r34-range::-moz-range-track {
+  height: 6px;
+  background: transparent;
+  border: none;
+  border-radius: 99px;
+}
+
+/* Firefox не умеет красить заливку через background элемента —
+   прогресс рисуется отдельным псевдоэлементом. Без него левая часть
+   трека сливалась с дорожкой и было не видно текущего значения. */
+input.r34-range::-moz-range-progress {
+  height: 6px;
+  background: linear-gradient(90deg, var(--accent) 0%, var(--accent-alt, #ff5e8c) 100%);
+  border-radius: 99px;
+}
+
+input.r34-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  margin-top: -6px; /* (6 - 18) / 2 — идеальная центровка */
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--accent) 0%, var(--accent-alt, #ff5e8c) 100%);
+  border: 2px solid rgba(255, 255, 255, 0.9);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45), 0 0 10px var(--accent-glow);
+  cursor: grab;
+  transition: transform 0.15s var(--ease), box-shadow 0.15s var(--ease);
+}
+
+body.can-hover input.r34-range:hover::-webkit-slider-thumb, body:not(.can-hover) input.r34-range:active::-webkit-slider-thumb {
+  transform: scale(1.18);
+  box-shadow: 0 0 0 4px rgba(var(--accent-rgb), 0.16), 0 2px 10px rgba(0, 0, 0, 0.5), 0 0 18px var(--accent-glow);
+}
+
+/* Во время перетаскивания бегунок «заряжается»: кольцо энергии
+   расходится пульсом, а курсор становится хватающим. */
+input.r34-range:active::-webkit-slider-thumb {
+  cursor: grabbing;
+  transform: scale(1.26);
+  box-shadow: 0 0 0 6px rgba(var(--accent-rgb), 0.2), 0 2px 10px rgba(0, 0, 0, 0.5), 0 0 22px var(--accent-glow);
+  animation: rangeThumbPulse 0.9s var(--ease-in-out) infinite;
+}
+
+@keyframes rangeThumbPulse {
+  0%, 100% { box-shadow: 0 0 0 4px rgba(var(--accent-rgb), 0.18), 0 2px 10px rgba(0, 0, 0, 0.5), 0 0 18px var(--accent-glow); }
+  50%      { box-shadow: 0 0 0 9px rgba(var(--accent-rgb), 0.06), 0 2px 10px rgba(0, 0, 0, 0.5), 0 0 26px var(--accent-glow); }
+}
+
+input.r34-range::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--accent) 0%, var(--accent-alt, #ff5e8c) 100%);
+  border: 2px solid rgba(255, 255, 255, 0.9);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45), 0 0 10px var(--accent-glow);
+  cursor: grab;
+}
+
+input.r34-range:focus-visible {
+  box-shadow: var(--focus-ring);
+}
+

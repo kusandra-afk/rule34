@@ -1,19 +1,19 @@
-import { appRefs } from '../state/refs.js';
-import { TagSearch } from '../components/tagSearch.js?v=2.4.10';
-import { Gallery } from '../components/gallery.js?v=2.8.6';
+import { TagSearch } from '../components/tagSearch.js?v=2.4.11';
+import { Gallery } from '../components/gallery.js?v=2.8.13';
 import { ExcludedTagsSync } from '../modals/excludedTagsSync.js';
-import { GalleryController } from '../controllers/galleryController.js?v=2.5.18';
+import { GalleryController } from '../controllers/galleryController.js?v=2.5.19';
 import { ModeController } from '../controllers/modeController.js?v=2.5.6';
 import { applyThemeSettings } from '../theme/themeManager.js?v=2.0.1';
-import { initI18n } from '../i18n/i18n.js?v=1.0.9';
+import { initI18n } from '../i18n/i18n.js?v=1.0.10';
 import { getSavedExcludedTags, saveSavedExcludedTags, loadSettingsFromServer, saveSettingsToServer, loadTursoConfigFromServer, loadExcludedTagsFromServer } from '../init/initServerSync.js';
 import { tursoSync } from '../tursoSync.js';
 import { initCompactHeader } from './compactHeader.js?v=1.0.1';
-import { initDevPanel } from './devPanel.js';
+import { initDevPanel, getDevPanel } from './devPanel.js';
 import { initGameTrigger } from './gameTrigger.js';
-import { openGameChoiceModal, startPuzzleGame } from './gameLaunchers.js';
+import { openGameChoiceModal, startPuzzleGame, setGameServices } from './gameLaunchers.js';
+import { setBackgroundResumeHandler } from '../backgroundPause.js?v=2.5.7';
 
-export function initGalleryRuntime() {
+export function initGalleryRuntime(options = {}) {
 // 2. Инициализация UI элементов
 const tagInput = document.getElementById('tagInput');
 const arrowButton = document.getElementById('arrowButton');
@@ -27,15 +27,15 @@ const paginationLoader = document.getElementById('pagination-loader');
 const errorEl = document.getElementById('error');
 
 // Клик по счетчику результатов
-appRefs.isCountExpanded = false;
+let isCountExpanded = false;
 if (r34ResultsCount) {
     r34ResultsCount.style.cursor = 'pointer';
     r34ResultsCount.style.userSelect = 'none';
     r34ResultsCount.style.webkitUserSelect = 'none';
     r34ResultsCount.addEventListener('click', () => {
-        appRefs.isCountExpanded = !appRefs.isCountExpanded;
-        if (appRefs.gallery) {
-            appRefs.gallery.updateCountDisplay();
+        isCountExpanded = !isCountExpanded;
+        if (gallery) {
+            gallery.updateCountDisplay();
         }
     });
 }
@@ -46,28 +46,28 @@ initCompactHeader({ tagInput });
 tursoSync.init();
 
 // 4. Инициализация поиска по тегам
-const tagSearch = new TagSearch({
-    tagInput,
-    arrowButton,
-    tagModeToggle,
-    activeTagsContainer,
-    suggestionsContainer,
-    r34ResultsCount
-});
-appRefs.tagSearch = tagSearch;
-
-appRefs.addExcludedTag = async (tag) => {
+const addExcludedTag = async (tag) => {
     const saved = getSavedExcludedTags();
     if (!saved.includes(tag)) {
         saved.push(tag);
         await saveSavedExcludedTags(saved);
     }
 };
-appRefs.removeExcludedTag = async (tag) => {
+const removeExcludedTag = async (tag) => {
     const saved = getSavedExcludedTags();
     const updated = saved.filter(t => t !== tag);
     await saveSavedExcludedTags(updated);
 };
+const tagSearch = new TagSearch({
+    tagInput,
+    arrowButton,
+    tagModeToggle,
+    activeTagsContainer,
+    suggestionsContainer,
+    r34ResultsCount,
+    addExcludedTag,
+    removeExcludedTag
+});
 
 if (tagInput) {
     tagInput.placeholder = 'Поиск по тегам...';
@@ -118,12 +118,15 @@ loadTursoConfigFromServer();
 const gallery = new Gallery({
     resultsDiv,
     loader,
-    r34ResultsCount
+    r34ResultsCount,
+    getCountExpanded: () => isCountExpanded,
+    getDevPanel
 });
-appRefs.gallery = gallery;
+gallery.tagSearch = tagSearch;
+gallery.addExcludedTag = addExcludedTag;
+gallery.safeScreen = options.safeScreen || null;
 
-initDevPanel();
-appRefs.galleryApp = gallery;
+initDevPanel({ getGallery: () => gallery });
 
 // 6. Секретный триггер на заголовок (5 кликов для выбора игры)
 initGameTrigger({ openGameChoiceModal, startPuzzleGame });
@@ -143,7 +146,13 @@ const galleryController = new GalleryController({
     isProfileMode: () => modeController.isProfileMode()
 });
 galleryController.init();
-appRefs.galleryController = galleryController;
+gallery.galleryController = galleryController;
+setGameServices({ gallery, tagSearch, galleryController });
+setBackgroundResumeHandler(() => {
+    if (typeof galleryController.resumeInfiniteScroll === 'function') {
+        galleryController.resumeInfiniteScroll();
+    }
+});
 
 // Глобальные прокси-функции для совместимости
 function immediateLoadPosts(tagsQuery, append) {
@@ -152,17 +161,15 @@ function immediateLoadPosts(tagsQuery, append) {
 function debouncedLoadPosts(tagsQuery, append) {
     galleryController.debouncedLoadPosts(tagsQuery, append);
 }
-appRefs.immediateLoadPosts = immediateLoadPosts;
-appRefs.debouncedLoadPosts = debouncedLoadPosts;
 
 // 8. Контроллер режимов (Галерея / Профиль)
 const modeController = new ModeController({
     gallery,
     tagSearch,
+    galleryController,
     loadGalleryPosts: () => immediateLoadPosts(tagSearch.getTagsQuery(), false)
 });
 modeController.init();
-appRefs.modeController = modeController;
 
 // 9. Связываем события между компонентами
 tagSearch.onTagsChange = (tagsQuery) => {
@@ -202,7 +209,6 @@ const excludedTagsSync = new ExcludedTagsSync({
     }
 });
 excludedTagsSync.init();
-appRefs.excludedTagsSync = excludedTagsSync;
 
 // Первоначальная загрузка: ждем синхронизации тегов с сервера, чтобы не спамить
 // двойным запросом в API, но с таймаутом безопасности на случай медленного ответа

@@ -1,7 +1,9 @@
-import { appRefs } from '../state/refs.js';
 import { setRangeGradient } from '../utils.js';
 import { icon } from '../icons.js';
 import { StorageManager } from '../storage.js';
+
+const activeVideoPlayers = [];
+let videoScrollHandlerBound = false;
 
 // Custom video controls
 export class VideoPlayer {
@@ -68,8 +70,7 @@ export class VideoPlayer {
 
         this._initControls();
 
-        appRefs.activeVideoPlayers = appRefs.activeVideoPlayers || [];
-        appRefs.activeVideoPlayers.push(this);
+        activeVideoPlayers.push(this);
     }
 
     _initControls() {
@@ -416,16 +417,20 @@ export class VideoPlayer {
             };
         }
 
-        if (typeof window !== 'undefined' && !appRefs._videoScrollHandlerBound) {
-            appRefs._videoScrollHandlerBound = true;
+        if (typeof window !== 'undefined' && !videoScrollHandlerBound) {
+            videoScrollHandlerBound = true;
             let scrollRafPending = false;
             document.addEventListener('scroll', () => {
                 if (scrollRafPending) return;
                 scrollRafPending = true;
                 requestAnimationFrame(() => {
                     scrollRafPending = false;
-                    appRefs.activeVideoPlayers = (appRefs.activeVideoPlayers || []).filter(p => document.body.contains(p.video));
-                    appRefs.activeVideoPlayers.forEach(p => {
+                    for (let i = activeVideoPlayers.length - 1; i >= 0; i--) {
+                        if (!document.body.contains(activeVideoPlayers[i].video)) {
+                            activeVideoPlayers.splice(i, 1);
+                        }
+                    }
+                    activeVideoPlayers.forEach(p => {
                         if (!p.fullscreenMode) p._hideControls();
                     });
                 });
@@ -870,8 +875,7 @@ export class VideoPlayer {
                 this.video._videoPlayerInstance = null;
             }
         }
-        if (appRefs.activeVideoPlayers) {
-            appRefs.activeVideoPlayers = appRefs.activeVideoPlayers.filter(player => player !== this);
-        }
+        const activeIndex = activeVideoPlayers.indexOf(this);
+        if (activeIndex !== -1) activeVideoPlayers.splice(activeIndex, 1);
     }
 }

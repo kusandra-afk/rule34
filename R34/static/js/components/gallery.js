@@ -1,24 +1,31 @@
-import { appRefs } from '../state/refs.js';
+import { isPuzzleGameActive } from '../state/puzzleState.js';
 import { formatCount } from '../utils.js';
-import { localeTag } from '../i18n/i18n.js?v=1.0.9';
+import { localeTag } from '../i18n/i18n.js?v=1.0.10';
 import { icon } from '../icons.js';
-import { CardComponent } from './cardComponent.js?v=2.7.5';
-import { FullscreenViewer } from './fullscreenViewer.js?v=2.9.1';
+import { CardComponent } from './cardComponent.js?v=2.7.7';
+import { FullscreenViewer } from './fullscreenViewer.js?v=2.10.1';
 import { FavoritesManager } from './favoritesManager.js';
 import { applyColumnsStyle, getDisplayedColumns, setColumns } from '../gallery/galleryLayout.js';
 import { GalleryVideoState } from '../gallery/galleryVideoState.js';
 import { hydrateAllPlaceholders, hydrateCard, unloadMedia, virtualizeCard } from '../gallery/galleryVirtualization.js';
 import { dropPreloadCaches, isPostFiltered, loadMedia, preloadAdjacent, releasePreload, rememberPreload } from '../gallery/galleryMediaLoader.js';
 import { closeDetailsDrawer, closeGridInspector, ensureDetailsDrawer, ensureGridInspector, getGridColumnCount, isMultiColumnGrid, openDetailsDrawer, openGridInspector, restoreInspectorBodyNodes, toggleExtraInfo } from '../gallery/galleryInspector.js';
+import { destroyVideoPlayersIn, displayResults as renderDisplayResults, appendResults as renderAppendResults, renderGallery as renderGalleryImpl, handleReveal, scheduleRevealFinish, handleIntersection as renderHandleIntersection, handlePlaybackIntersection as renderHandlePlaybackIntersection, handleVirtualIntersection as renderHandleVirtualIntersection } from '../gallery/galleryRender.js';
 
 export class Gallery {
-    constructor({ resultsDiv, loader, r34ResultsCount }) {
+    constructor({ resultsDiv, loader, r34ResultsCount, getCountExpanded, getDevPanel }) {
         this.resultsDiv = resultsDiv;
+        this.getCountExpanded = typeof getCountExpanded === 'function' ? getCountExpanded : () => false;
+        this.getDevPanel = typeof getDevPanel === 'function' ? getDevPanel : () => null;
         this.loader = loader;
         this.r34ResultsCount = r34ResultsCount;
         this.currentPosts = [];
         this.onMediaClick = null;
         this.onTagClick = null;
+        this.tagSearch = null;
+        this.addExcludedTag = null;
+        this.galleryController = null;
+        this.safeScreen = null;
         this.observer = null;
         this._virtualObserver = null;
         this.openedInfoIndex = null;
@@ -145,7 +152,7 @@ export class Gallery {
 
         // Число и подпись — отдельные элементы: подпись переводится словарём
         // по тексту, а число форматируется под язык интерфейса.
-        const value = appRefs.isCountExpanded
+        const value = this.getCountExpanded()
             ? countToDisplay.toLocaleString(localeTag())
             : formatCount(countToDisplay);
         // Фильтры GIF и длительности отсекают посты на клиенте, поэтому
@@ -208,8 +215,9 @@ export class Gallery {
         // сети, журнал ошибок и самопроверка. Здесь только сигнал «лента
         // перерисовалась, обнови цифры» — метод оставлен, потому что его зовут
         // и рендер ленты, и настройки при переключении тумблера.
-        if (appRefs.devPanel && typeof appRefs.devPanel.refresh === 'function') {
-            appRefs.devPanel.refresh();
+        const devPanel = this.getDevPanel();
+        if (devPanel && typeof devPanel.refresh === 'function') {
+            devPanel.refresh();
         }
     }
 
@@ -336,36 +344,11 @@ export class Gallery {
     }
 
     _destroyVideoPlayersIn(root) {
-        if (!root) return;
-        const videos = root.querySelectorAll('video');
-        videos.forEach(v => {
-            if (v._videoPlayerInstance && typeof v._videoPlayerInstance._destroy === 'function') {
-                try {
-                    v._videoPlayerInstance._destroy();
-                } catch (e) {
-                    console.log('Error destroying VideoPlayer instance:', e);
-                }
-            }
-            try {
-                v.pause();
-                v.removeAttribute('src');
-                v.load();
-            } catch (e) {
-                // Ignore cleanup issues while swapping gallery content.
-            }
-        });
+        destroyVideoPlayersIn(this, root);
     }
 
     displayResults(posts, realCount) {
-        this._closeGridInspector(true);
-        this._destroyVideoPlayersIn(this.resultsDiv);
-        this.currentPosts = Array.isArray(posts) ? posts : [];
-        this.realCount = realCount || this.currentPosts.length;
-        this.updateCountDisplay();
-        this.resultsDiv.innerHTML = '';
-        this.openedInfoIndex = null;
-        this.renderGallery();
-        this.updateDeveloperPanel();
+        renderDisplayResults(this, posts, realCount);
     }
 
     showFavoritesView(resetPage = false) {
@@ -381,269 +364,31 @@ export class Gallery {
     }
 
     appendResults(posts, realCount) {
-        if (!Array.isArray(posts) || posts.length === 0) {
-            if (this._pendingFullscreenNext) {
-                this._pendingFullscreenNext = false;
-                this._fullscreenLoadingSlide = null;
-                this._showFullscreenEndSlide('down');
-            }
-            return;
-        }
-        const oldCurrentPosts = this.currentPosts;
-        const oldLength = this.currentPosts.length;
-        const uniqueNewPosts = posts.filter(p => p && !this.currentPosts.some(e => e.id === p.id));
-        this.currentPosts = this.currentPosts.concat(uniqueNewPosts);
-        if (this._activeFullscreenPosts === oldCurrentPosts) {
-            this._activeFullscreenPosts = this.currentPosts;
-        }
-        this.realCount = realCount || this.currentPosts.length;
-        this.updateCountDisplay();
-        this.renderGallery(true, oldLength);
-
-        if (this._pendingFullscreenNext) {
-            this._pendingFullscreenNext = false;
-            this._fullscreenLoadingSlide = null;
-            this._fullscreenNext();
-        }
+        renderAppendResults(this, posts, realCount);
     }
 
     renderGallery(append = false, offset = 0) {
-        if (!append) {
-            this._closeGridInspector(true);
-            this._renderGeneration = (this._renderGeneration || 0) + 1;
-            if (this._chunkRenderRaf) {
-                cancelAnimationFrame(this._chunkRenderRaf);
-                this._chunkRenderRaf = null;
-            }
-            this._destroyVideoPlayersIn(this.resultsDiv);
-            this.resultsDiv.innerHTML = '';
-            this._dropPreloadCaches();
-            if (this.observer) this.observer.disconnect();
-            this.observer = null;
-            if (this._playbackObserver) this._playbackObserver.disconnect();
-            this._playbackObserver = null;
-            if (this._virtualObserver) this._virtualObserver.disconnect();
-            this._virtualObserver = null;
-            if (this._revealObserver) this._revealObserver.disconnect();
-            this._revealObserver = null;
-            this.applyColumnsStyle();
-        }
-        const renderGen = this._renderGeneration || 1;
-        if (!this.observer) {
-            this._revealObserver = new window.IntersectionObserver(this._handleReveal.bind(this), {
-                root: null,
-                rootMargin: '0px 0px -30px 0px',
-                threshold: 0.12
-            });
-
-            this.observer = new window.IntersectionObserver(this.handleIntersection.bind(this), {
-                root: null,
-                rootMargin: this.getObserverRootMargin(),
-                threshold: 0.01
-            });
-
-            this._playbackObserver = new window.IntersectionObserver(this.handlePlaybackIntersection.bind(this), {
-                root: null,
-                threshold: 0.7
-            });
-
-            this._virtualObserver = new window.IntersectionObserver(this.handleVirtualIntersection.bind(this), {
-                root: null,
-                rootMargin: this.isLowPowerMode() ? '1200px 0px 1200px 0px' : '2000px 0px 2000px 0px',
-                threshold: 0
-            });
-        }
-
-        const posts = this.currentPosts.slice(offset);
-        const lowPowerMode = this.isLowPowerMode();
-        const postsToRender = lowPowerMode && !append ? posts.slice(0, 24) : posts;
-
-        const mountChunk = (chunk, startIdxOffset) => {
-            if (!this.resultsDiv || renderGen !== (this._renderGeneration || 1)) return;
-            const fragment = document.createDocumentFragment();
-            const observeTargets = [];
-            chunk.forEach((post, localIdx) => {
-                const idx = startIdxOffset + localIdx;
-                const index = offset + idx;
-                const container = this.createCard(post, index);
-                fragment.appendChild(container);
-                const isAboveFoldInitial = !append && index < 4;
-                if (this._revealObserver && !lowPowerMode && !isAboveFoldInitial) {
-                    container.classList.add('card-reveal');
-                }
-                observeTargets.push(container);
-            });
-            this.resultsDiv.appendChild(fragment);
-            observeTargets.forEach(container => {
-                if (this.observer) this.observer.observe(container);
-                if (this._playbackObserver) this._playbackObserver.observe(container);
-                if (this._virtualObserver) this._virtualObserver.observe(container);
-                if (this._revealObserver) this._revealObserver.observe(container);
-            });
-        };
-
-        const FIRST_BATCH = 12;
-        const CHUNK_SIZE = 16;
-
-        if (postsToRender.length <= 16) {
-            mountChunk(postsToRender, 0);
-            this.updateDeveloperPanel();
-            return;
-        }
-
-        mountChunk(postsToRender.slice(0, FIRST_BATCH), 0);
-        this.updateDeveloperPanel();
-
-        let cursor = FIRST_BATCH;
-        const pump = () => {
-            this._chunkRenderRaf = null;
-            if (renderGen !== (this._renderGeneration || 1)) return;
-            const nextChunk = postsToRender.slice(cursor, cursor + CHUNK_SIZE);
-            if (nextChunk.length > 0) {
-                mountChunk(nextChunk, cursor);
-                cursor += nextChunk.length;
-            }
-            if (cursor < postsToRender.length) {
-                this._chunkRenderRaf = requestAnimationFrame(pump);
-            } else {
-                this.updateDeveloperPanel();
-            }
-        };
-        this._chunkRenderRaf = requestAnimationFrame(pump);
+        renderGalleryImpl(this, append, offset);
     }
 
-    // Scroll-reveal: карточки, вошедшие во вьюпорт одним кадром, выезжают
-    // каскадом (стаггер до 8 штук по 55мс). Одиночная карточка при долистывании
-    // выезжает сразу (без задержки). Вызывается только при наличии наблюдателя.
     _handleReveal(entries) {
-        if (!this._revealObserver) return;
-        let i = 0;
-        for (const entry of entries) {
-            if (!entry.isIntersecting) continue;
-            const el = entry.target;
-            el.style.setProperty('--reveal-delay', (Math.min(i, 4) * 28) + 'ms');
-            el.classList.add('card-revealed');
-            this._scheduleRevealFinish(el);
-            this._revealObserver.unobserve(el);
-            i++;
-        }
+        handleReveal(this, entries);
     }
 
-    /* Снимает reveal-классы после того, как анимация появления отыграла. */
     _scheduleRevealFinish(el) {
-        let done = false;
-        let timer = null;
-        const finish = () => {
-            if (done) return;
-            done = true;
-            clearTimeout(timer);
-            el.removeEventListener('animationend', onEnd);
-            el.classList.remove('card-revealed', 'card-reveal');
-        };
-        const onEnd = (e) => {
-            if (e.target === el && e.animationName === 'cardReveal') finish();
-        };
-        el.addEventListener('animationend', onEnd);
-        const delay = parseInt(el.style.getPropertyValue('--reveal-delay'), 10) || 0;
-        timer = setTimeout(finish, delay + 380);
+        scheduleRevealFinish(this, el);
     }
 
     handleIntersection(entries) {
-        for (const entry of entries) {
-            const container = entry.target;
-            const idx = parseInt(container.dataset.idx, 10);
-            const post = container._post || (this.isFavoritesActive ? (this.favoritesPosts && this.favoritesPosts[idx]) : this.currentPosts[idx]);
-            if (!post) continue;
-            if (entry.isIntersecting) {
-                if (container.dataset.loaded !== "1") {
-                    this.loadMedia(container, post, idx);
-                    container.dataset.loaded = "1";
-                }
-            } else {
-                if (container.dataset.loaded === "1") {
-                    this.unloadMedia(container);
-                    container.dataset.loaded = "0";
-                }
-            }
-        }
+        renderHandleIntersection(this, entries);
     }
 
     handlePlaybackIntersection(entries) {
-        for (const entry of entries) {
-            const container = entry.target;
-            const isVisible = entry.intersectionRatio >= 0.7;
-            
-            // Handle video - only pause when not visible, don't auto-play
-            if (container._videoEl) {
-                const video = container._videoEl;
-                if (!isVisible && !video.paused) {
-                    try {
-                        video.dataset.autoPaused = 'true';
-                        video.pause();
-                    } catch (e) {
-                        console.log('Error pausing video:', e);
-                    }
-                }
-            }
-            
-            // Handle GIF - only pause when not visible, don't auto-play
-            const gifImg = container.querySelector('img[data-is-gif="true"]');
-            if (gifImg && gifImg.playGif && gifImg.pauseGif) {
-                if (!isVisible) {
-                    try {
-                        gifImg.pauseGif();
-                    } catch (e) {
-                        console.log('Error pausing GIF:', e);
-                    }
-                }
-            }
-        }
+        renderHandlePlaybackIntersection(this, entries);
     }
 
-    // ============================================================
-    // ВИРТУАЛИЗАЦИЯ КАРТОЧЕК (только основная галерея, бесконечная прокрутка)
-    // ------------------------------------------------------------
-    // this.observer уже выгружает МЕДИА внутри карточки, когда она уходит
-    // за экран (см. unloadMedia) — сама карточка (пустая рамка) остаётся
-    // в DOM навсегда. За долгую сессию бесконечной прокрутки таких пустых
-    // рамок накапливаются тысячи, и они всё равно стоят браузеру пересчёта
-    // раскладки при каждом действии.
-    //
-    // Здесь тот же приём доводится до конца: когда карточка уезжает ЕЩЁ
-    // дальше (this._virtualObserver, отступ куда больше, чем у this.observer),
-    // она целиком заменяется на лёгкую заглушку — пустой div БЕЗ рамки, тени,
-    // блюра и т.д., но с точно такой же высотой, какая была у карточки перед
-    // подменой. Высота страницы не меняется ни на пиксель, поэтому скролл
-    // не прыгает. Когда пользователь долистывает обратно, заглушка на лету
-    // превращается обратно в настоящую карточку через тот же createCard,
-    // которым карточки создаются при обычной загрузке.
-    // ============================================================
     handleVirtualIntersection(entries) {
-        // При быстрой прокрутке браузер может отдать сразу пачку карточек за
-        // один вызов. Если для каждой чередовать "прочитать высоту" и "поменять
-        // DOM" по очереди, браузер будет между ними заново пересчитывать всю
-        // раскладку страницы (layout thrashing) — на пачке из десятка карточек
-        // это уже заметная просадка. Поэтому сначала читаем ВСЕ высоты (пока
-        // DOM ещё не тронут), и только потом одним проходом вносим изменения.
-        const toVirtualize = [];
-        const toHydrate = [];
-        for (const entry of entries) {
-            const el = entry.target;
-            if (entry.isIntersecting) {
-                if (el.classList.contains('media-placeholder-slot')) {
-                    toHydrate.push(el);
-                }
-            } else if (el.classList.contains('media-container')) {
-                toVirtualize.push(el);
-            }
-        }
-
-        const measured = toVirtualize
-            .filter(container => parseInt(container.dataset.idx, 10) !== this.openedInfoIndex)
-            .map(container => ({ container, height: container.getBoundingClientRect().height }));
-
-        measured.forEach(({ container, height }) => this._virtualizeCard(container, height));
-        toHydrate.forEach(placeholder => this._hydrateCard(placeholder));
+        renderHandleVirtualIntersection(this, entries);
     }
 
     _virtualizeCard(container, precomputedHeight) {
@@ -713,7 +458,7 @@ export class Gallery {
         
         const typesMap = {};
         
-        if (appRefs.puzzleGameActive) {
+        if (isPuzzleGameActive()) {
             this.recategorizeTags(infoEl, typesMap);
             return;
         }

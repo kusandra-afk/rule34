@@ -11,10 +11,10 @@ import { GuessOnlineUI } from './guessOnlineUI.js';
 import { showConfirmModal } from '../modals/confirmModal.js?v=1.0.1';
 
 export class GuessOnlineManager extends BaseOnlineEngine {
-    constructor() {
+    constructor(options = {}) {
         super('guess');
         this.playerName = localStorage.getItem('r34_puzzle_nickname') || 'Игрок_' + Math.floor(Math.random() * 8999 + 1000);
-        this.pool = new GuessGame(); // используем только его пул персонажей, не счёт
+        this.pool = new GuessGame({ getGallery: options.getGallery }); // используем только его пул персонажей, не счёт
         this.pendingAnswers = {}; // playerId -> 'more' | 'less' (только у хоста, не рассылается)
         this.roundNum = 0;
         this._lastStartedRound = 0;

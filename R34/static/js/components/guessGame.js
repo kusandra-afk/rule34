@@ -1,4 +1,3 @@
-import { appRefs } from '../state/refs.js';
 /**
  * "Больше / Меньше" — угадай, у какого персонажа больше постов на Rule34.
  * Счёт строится на реальных данных (tag_info.count из уже загруженных постов),
@@ -111,7 +110,8 @@ export function postImageUrl(post) {
 }
 
 export class GuessGame {
-    constructor() {
+    constructor({ getGallery } = {}) {
+        this.getGallery = typeof getGallery === 'function' ? getGallery : () => null;
         this.pool = [];
         this.byTag = new Map();   // tag -> entry, чтобы дособирать арты к уже известному персонажу
         this.byKey = new Map();   // нормализованный ключ -> entry, для склейки тегов-двойников
@@ -257,9 +257,10 @@ export class GuessGame {
     }
 
     async ensurePool(minSize = 6) {
-        const isFavActive = appRefs.gallery && appRefs.gallery.isFavoritesActive;
-        const posts = (appRefs.gallery && Array.isArray(isFavActive ? appRefs.gallery.favoritesPosts : appRefs.gallery.currentPosts))
-            ? (isFavActive ? appRefs.gallery.favoritesPosts : appRefs.gallery.currentPosts)
+        const gallery = this.getGallery();
+        const isFavActive = gallery && gallery.isFavoritesActive;
+        const posts = (gallery && Array.isArray(isFavActive ? gallery.favoritesPosts : gallery.currentPosts))
+            ? (isFavActive ? gallery.favoritesPosts : gallery.currentPosts)
             : [];
         this._collectFromPosts(posts);
 

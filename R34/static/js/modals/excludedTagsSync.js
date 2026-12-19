@@ -1,4 +1,3 @@
-import { appRefs } from '../state/refs.js';
 /**
  * Excluded Tags sync.
  *
@@ -11,7 +10,7 @@ export class ExcludedTagsSync {
     constructor(options = {}) {
         this.getSavedExcludedTags = options.getSavedExcludedTags || (() => []);
         this.saveSavedExcludedTags = options.saveSavedExcludedTags || (async () => {});
-        this.getTagSearch = options.getTagSearch || (() => appRefs.tagSearch);
+        this.getTagSearch = options.getTagSearch || (() => null);
         this.onReloadSearch = options.onReloadSearch || (() => {});
 
         this.initialized = false;

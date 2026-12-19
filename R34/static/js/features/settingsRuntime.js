@@ -1,7 +1,7 @@
 import { ApiSettingsManager } from '../settings/apiSettings.js';
-import { initSettingsModal } from '../modals/settingsModal.js?v=2.7.12';
+import { initSettingsModal } from '../modals/settingsModal.js?v=2.7.19';
 import { initAppUpdate } from '../settings/appUpdate.js?v=1.0.3';
-import { initLanguageSettings } from '../settings/languageSettings.js?v=2.0.8';
+import { initLanguageSettings } from '../settings/languageSettings.js?v=2.0.9';
 import { initR34SelectDropdowns } from '../components/customDropdown.js';
 
 export function initSettingsRuntime({
@@ -9,7 +9,8 @@ export function initSettingsRuntime({
     setCurrentSort,
     applyThemeSettings,
     debouncedApplyThemeSettings,
-    rebuildExcludedTagsInTagSearch
+    rebuildExcludedTagsInTagSearch,
+    galleryServices
 }) {
     const apiSettingsManager = new ApiSettingsManager();
     apiSettingsManager.init();
@@ -19,7 +20,8 @@ export function initSettingsRuntime({
         setCurrentSort,
         applyThemeSettings,
         debouncedApplyThemeSettings,
-        rebuildExcludedTagsInTagSearch
+        rebuildExcludedTagsInTagSearch,
+        galleryServices
     });
 
     initAppUpdate();

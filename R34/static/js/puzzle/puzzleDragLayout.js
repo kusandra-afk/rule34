@@ -1,4 +1,4 @@
-import { playSound } from './puzzleAudio.js?v=2.5.3';
+import { playSound } from './puzzleAudio.js?v=2.5.4';
 
 export function getTrayGrid(game) {
         if (game._cachedTrayGrid && !game._trayGridDirty) return game._cachedTrayGrid;

@@ -1,4 +1,4 @@
-import { appRefs } from '../state/refs.js';
+import { isSafeScreenActive } from '../state/safeScreenState.js';
 import { rememberScrollAt, restoreScroll } from '../scrollState.js?v=2.5.6';
 /**
  * Unified Accessible Modal & Focus-Trap Manager
@@ -69,7 +69,7 @@ function handleGlobalKeydown(e) {
     if (modalStack.length === 0) return;
 
     // Do not hijack keys while higher-priority portals or overlays are active
-    if (appRefs.safeScreen && appRefs.safeScreen.isActive) return;
+    if (isSafeScreenActive()) return;
 
     const top = modalStack[modalStack.length - 1];
     if (!top || !top.element || !top.element.isConnected) {

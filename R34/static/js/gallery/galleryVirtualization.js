@@ -1,4 +1,3 @@
-import { appRefs } from '../state/refs.js';
 import { FavoritesManager } from '../components/favoritesManager.js';
 
 export function virtualizeCard(gallery, container, precomputedHeight) {
@@ -141,11 +140,11 @@ export function unloadMedia(gallery, container) {
                 video._handlePlayFn = null;
             }
             // Explicitly tear down the VideoPlayer instance (timers, listeners,
-            // its entry in appRefs.activeVideoPlayers) instead of leaving it to be
+            // its entry in the module registry videoPlayer.js) instead of leaving it to be
             // cleaned up "by accident" on some later scroll event. Without this,
             // every video card that has ever scrolled off-screen leaves its
             // VideoPlayer instance (and everything it closed over) alive in
-            // appRefs.activeVideoPlayers for the rest of the session.
+            // activeVideoPlayers for the rest of the session.
             if (video._videoPlayerInstance && typeof video._videoPlayerInstance._destroy === 'function') {
                 try {
                     video._videoPlayerInstance._destroy();

@@ -40,7 +40,7 @@ public class MainActivity extends Activity {
 
     private static final String TAG = "Rule34";
     // Меняйте при обновлении файлов проекта: тогда они копируются заново.
-    private static final String ASSET_VERSION = "10";
+    private static final String ASSET_VERSION = "29";
 
     private WebView webView;
     private FrameLayout content;
@@ -138,10 +138,7 @@ public class MainActivity extends Activity {
         box.addView(status);
         overlay = box;
 
-        webView = new WebView(this);
-        webView.setBackgroundColor(Color.parseColor("#1B1B1F"));
-        new WebViewHost(this, ui).configure(webView, overlay, fullscreen,
-                mediaDownloads, updateManager, backupBridge);
+        webView = createWebView();
         content.addView(webView, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         content.addView(box, new FrameLayout.LayoutParams(
@@ -156,6 +153,47 @@ public class MainActivity extends Activity {
         }
     }
 
+    private WebView createWebView() {
+        WebView view = new WebView(this);
+        view.setBackgroundColor(Color.parseColor("#1B1B1F"));
+        new WebViewHost(this, ui).configure(view, overlay, fullscreen,
+                mediaDownloads, updateManager, backupBridge,
+                () -> baseUrl, this::recoverWebView);
+        return view;
+    }
+
+    /** WebView-рендерер умер из-за памяти: пересоздаём страницу на том же адресе. */
+    private void recoverWebView() {
+        ui.postDelayed(() -> {
+            if (isFinishing() || isDestroyed()) {
+                return;
+            }
+            try {
+                if (webView != null) {
+                    ViewGroup parent = webView.getParent() instanceof ViewGroup
+                            ? (ViewGroup) webView.getParent() : null;
+                    if (parent != null) {
+                        parent.removeView(webView);
+                    }
+                    webView.destroy();
+                }
+            } catch (Exception ignored) {
+                // Старый WebView уже мог быть уничтожен системой.
+            }
+            webView = null;
+            if (baseUrl == null) {
+                return;
+            }
+            webView = createWebView();
+            content.addView(webView, 0, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            spinner.setVisibility(ProgressBar.VISIBLE);
+            status.setText("Перезапуск страницы…");
+            overlay.setVisibility(View.VISIBLE);
+            webView.loadUrl(baseUrl + "/");
+        }, 300);
+    }
+
     /**
      * Android 15 рисует приложение под строкой состояния и панелью навигации.
      * Добавляем отступ, чтобы страница не уходила под них.
@@ -167,8 +205,14 @@ public class MainActivity extends Activity {
                     view.setPadding(0, 0, 0, 0);
                     return insets;
                 }
-                Insets bars = insets.getInsets(
-                        WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+                // На Android 15 (edge-to-edge) окно не сжимается под клавиатуру
+                // само: добавляем IME к отступам, иначе поле поиска уходит под неё.
+                int types = WindowInsets.Type.systemBars()
+                        | WindowInsets.Type.displayCutout();
+                if (Build.VERSION.SDK_INT >= 35) {
+                    types |= WindowInsets.Type.ime();
+                }
+                Insets bars = insets.getInsets(types);
                 view.setPadding(bars.left, bars.top, bars.right, bars.bottom);
                 return insets;
             });
@@ -213,7 +257,8 @@ public class MainActivity extends Activity {
 
         baseUrl = "http://127.0.0.1:" + port;
         if (!appServer.waitForServer(baseUrl)) {
-            fail("Сервер не ответил за 60 секунд.");
+            String cause = appServer.failureMessage();
+            fail(cause != null ? cause : "Сервер не ответил за 60 секунд.");
             return;
         }
         appServer.markReady();
@@ -233,7 +278,7 @@ public class MainActivity extends Activity {
     /** Выполнить скрипт в странице из главного потока. */
     private void js(String script) {
         ui.post(() -> {
-            if (webView != null) {
+            if (webView != null && !isDestroyed() && !isFinishing()) {
                 webView.evaluateJavascript(script, null);
             }
         });
@@ -308,8 +353,19 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        ui.removeCallbacksAndMessages(null);
         if (webView != null) {
-            webView.destroy();
+            try {
+                ViewGroup parent = webView.getParent() instanceof ViewGroup
+                        ? (ViewGroup) webView.getParent() : null;
+                if (parent != null) {
+                    parent.removeView(webView);
+                }
+                webView.destroy();
+            } catch (Exception ignored) {
+                // WebView уже уничтожен.
+            }
+            webView = null;
         }
         // Сбрасываем cookie на диск: без этого WebView может потерять
         // сессию при следующем запуске.

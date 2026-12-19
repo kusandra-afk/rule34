@@ -1,6 +1,5 @@
-import { appRefs } from '../state/refs.js';
 import { escapeHtml } from '../utils.js';
-import { localeTag } from '../i18n/i18n.js?v=1.0.9';
+import { localeTag } from '../i18n/i18n.js?v=1.0.10';
 import { downloadMedia } from '../mediaDownload.js';
 
 export class CardComponent {
@@ -499,7 +498,8 @@ export class CardComponent {
 
     static createExtraInfo(post, index, gallery) {
         const tagsArr = Array.from(new Set((post.tags || '').split(' ').filter(Boolean)));
-        const activeTags = appRefs.tagSearch ? appRefs.tagSearch.activeTags.map(t => t.value) : [];
+        const tagSearch = gallery && gallery.tagSearch ? gallery.tagSearch : null;
+        const activeTags = tagSearch ? tagSearch.activeTags.map(t => t.value) : [];
         const safeTags = tagsArr.filter(tag => typeof tag === 'string' && tag.trim());
         const tagsHtml = safeTags.map(tag => {
             const escapedTag = escapeHtml(tag);
@@ -642,14 +642,14 @@ export class CardComponent {
             const tag = el.dataset.tag;
             
             const handleExclude = () => {
-                if (appRefs.tagSearch) {
-                    const existing = appRefs.tagSearch.activeTags.find(t => t.value === tag);
+                if (tagSearch) {
+                    const existing = tagSearch.activeTags.find(t => t.value === tag);
                     if (!existing || existing.active) {
-                        appRefs.tagSearch.activeTags = appRefs.tagSearch.activeTags.filter(t => t.value !== tag);
-                        appRefs.tagSearch.activeTags.push({ value: tag, active: false });
+                        tagSearch.activeTags = tagSearch.activeTags.filter(t => t.value !== tag);
+                        tagSearch.activeTags.push({ value: tag, active: false });
                     }
-                    if (appRefs.addExcludedTag) appRefs.addExcludedTag(tag);
-                    appRefs.tagSearch.updateActiveTagsDisplay();
+                    if (gallery && gallery.addExcludedTag) gallery.addExcludedTag(tag);
+                    tagSearch.updateActiveTagsDisplay();
                     
                     document.querySelectorAll(`.media-tag[data-tag="${CSS.escape(tag)}"]`).forEach(tagEl => {
                         tagEl.style.textDecoration = 'line-through';
@@ -672,14 +672,14 @@ export class CardComponent {
                     handleExclude();
                     return;
                 }
-                if (appRefs.tagSearch) {
-                    const existing = appRefs.tagSearch.activeTags.find(t => t.value === tag);
+                if (tagSearch) {
+                    const existing = tagSearch.activeTags.find(t => t.value === tag);
                     let becameActive = false;
                     if (existing && existing.active) {
-                        appRefs.tagSearch.activeTags = appRefs.tagSearch.activeTags.filter(t => t.value !== tag);
+                        tagSearch.activeTags = tagSearch.activeTags.filter(t => t.value !== tag);
                     } else {
-                        appRefs.tagSearch.activeTags = appRefs.tagSearch.activeTags.filter(t => t.value !== tag);
-                        appRefs.tagSearch.activeTags.push({ value: tag, active: true });
+                        tagSearch.activeTags = tagSearch.activeTags.filter(t => t.value !== tag);
+                        tagSearch.activeTags.push({ value: tag, active: true });
                         becameActive = true;
                     }
                     
@@ -693,7 +693,7 @@ export class CardComponent {
                         }
                     });
 
-                    appRefs.tagSearch.updateActiveTagsDisplay();
+                    tagSearch.updateActiveTagsDisplay();
                 }
             };
         });

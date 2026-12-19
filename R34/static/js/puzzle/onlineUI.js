@@ -1,5 +1,5 @@
-import { appRefs } from '../state/refs.js';
-import { lockPageScroll, releasePageScroll } from '../backgroundPause.js';
+import { getLoadMorePostsForPuzzle } from '../state/puzzleState.js';
+import { lockPageScroll, releasePageScroll } from '../backgroundPause.js?v=2.5.7';
 import { icon } from '../icons.js';
 import { makeCustomDropdown } from '../components/customDropdown.js';
 import { fetchPostById } from '../api.js';
@@ -72,6 +72,7 @@ export class OnlineUI {
     }
 
     static renderLobbyUI(onlineMgr) {
+        const gallery = onlineMgr.game ? onlineMgr.game.gallery : null;
         OnlineUI.closeLobbyModal();
         if (onlineMgr.game && onlineMgr.game.card) {
             onlineMgr.game.card.style.display = 'none';
@@ -283,10 +284,10 @@ export class OnlineUI {
             const skipBtn = document.getElementById('pzSkipPuzzleBtn');
             if (skipBtn) {
                 skipBtn.onclick = async () => {
-                    if (!appRefs.gallery) return;
-                    const isFavActive = appRefs.gallery.isFavoritesActive;
-                    const allPosts = Array.isArray(isFavActive ? appRefs.gallery.favoritesPosts : appRefs.gallery.currentPosts)
-                        ? (isFavActive ? appRefs.gallery.favoritesPosts : appRefs.gallery.currentPosts)
+                    if (!gallery) return;
+                    const isFavActive = gallery.isFavoritesActive;
+                    const allPosts = Array.isArray(isFavActive ? gallery.favoritesPosts : gallery.currentPosts)
+                        ? (isFavActive ? gallery.favoritesPosts : gallery.currentPosts)
                         : [];
 
                     const isVideo = p => p.file_url && (p.file_url.endsWith('.webm') || p.file_url.endsWith('.mp4'));
@@ -307,12 +308,13 @@ export class OnlineUI {
 
                     let unsolved = eligible.filter(p => p && p.id && !solvedIds.includes(p.id) && p.id !== excludePostId && !onlineMgr.skippedPuzzleIds.has(p.id));
 
-                    if (unsolved.length === 0 && typeof appRefs.loadMorePostsForPuzzle === 'function') {
+                    const loadMoreForPuzzle = getLoadMorePostsForPuzzle();
+                    if (unsolved.length === 0 && typeof loadMoreForPuzzle === 'function') {
                         OnlineUI.showToast('Загружаем новые картинки...', 'info');
-                        const loadedMore = await appRefs.loadMorePostsForPuzzle(true);
+                        const loadedMore = await loadMoreForPuzzle(true);
                         if (loadedMore) {
-                            const freshPosts = Array.isArray(isFavActive ? appRefs.gallery.favoritesPosts : appRefs.gallery.currentPosts)
-                                ? (isFavActive ? appRefs.gallery.favoritesPosts : appRefs.gallery.currentPosts)
+                            const freshPosts = Array.isArray(isFavActive ? gallery.favoritesPosts : gallery.currentPosts)
+                                ? (isFavActive ? gallery.favoritesPosts : gallery.currentPosts)
                                 : [];
                             eligible = freshPosts.filter(p => !isVideo(p) && !isTooTall(p));
                             unsolved = eligible.filter(p => p && p.id && !solvedIds.includes(p.id) && p.id !== excludePostId && !onlineMgr.skippedPuzzleIds.has(p.id));

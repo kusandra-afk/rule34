@@ -1,4 +1,4 @@
-import { appRefs } from '../state/refs.js';
+import { getSafeScreen } from '../state/safeScreenState.js';
 /**
  * Settings Modal Component
  */
@@ -8,10 +8,10 @@ import { initTutorialModal } from './tutorialModal.js?v=1.0.1';
 import { openManagedModal, closeManagedModal } from './modalManager.js';
 import { fontPresets } from '../theme/themePresets.js';
 import { rememberScroll, rememberScrollAt, restoreScroll } from '../scrollState.js?v=2.5.6';
-import { getLanguage, applyLanguage } from '../i18n/i18n.js?v=1.0.9';
-import { initSettingsTabs } from '../settings/settingsTabs.js?v=2.0.0';
-import { initSystemSettings } from '../settings/systemSettings.js?v=1.0.1';
-import { initAppearanceSettings } from '../settings/appearanceSettings.js?v=2.0.5';
+import { getLanguage, applyLanguage } from '../i18n/i18n.js?v=1.0.10';
+import { initSettingsTabs } from '../settings/settingsTabs.js?v=2.0.2';
+import { initSystemSettings } from '../settings/systemSettings.js?v=1.0.3';
+import { initAppearanceSettings } from '../settings/appearanceSettings.js?v=2.0.9';
 import { initDemoScroll } from '../settings/demoScroll.js';
 
 export function initSettingsModal(options = {}) {
@@ -20,7 +20,8 @@ export function initSettingsModal(options = {}) {
         setCurrentSort = () => {},
         applyThemeSettings = () => {},
         debouncedApplyThemeSettings = () => {},
-        rebuildExcludedTagsInTagSearch = () => {}
+        rebuildExcludedTagsInTagSearch = () => {},
+        galleryServices = {}
     } = options;
 
     let scrollToTopAfterSettings = false;
@@ -163,11 +164,12 @@ export function initSettingsModal(options = {}) {
         localStorage.setItem('r34_min_duration', val.toString());
         updateDurationPresetUI(val);
         
-        if (appRefs.gallery && typeof appRefs.gallery.applyDurationFilter === 'function') {
-            appRefs.gallery.applyDurationFilter();
+        const gallery = galleryServices.gallery;
+        if (gallery && typeof gallery.applyDurationFilter === 'function') {
+            gallery.applyDurationFilter();
         }
-        if (appRefs.gallery && typeof appRefs.gallery.updateCountDisplay === 'function') {
-            appRefs.gallery.updateCountDisplay();
+        if (gallery && typeof gallery.updateCountDisplay === 'function') {
+            gallery.updateCountDisplay();
         }
     }
 
@@ -258,11 +260,12 @@ export function initSettingsModal(options = {}) {
                 // scrollY обнуляется — позицию запоминаем заранее.
                 prepareSettingsFlyOut();
                 // Обновляем SafeScreen в настройках
-                if (appRefs.safeScreen) {
+                const safeScreen = getSafeScreen();
+                if (safeScreen) {
                     const hkDisp = document.getElementById('safeScreenHotkeyDisplay');
-                    if (hkDisp) hkDisp.textContent = appRefs.safeScreen.formatHotkey();
+                    if (hkDisp) hkDisp.textContent = safeScreen.formatHotkey();
                     const flList = document.getElementById('safeScreenFileList');
-                    if (flList) appRefs.safeScreen.renderFileListContainer(flList);
+                    if (flList) safeScreen.renderFileListContainer(flList);
                 }
     
                 // Синхронизируем текущие значения перед показом
@@ -740,11 +743,15 @@ export function initSettingsModal(options = {}) {
             handleDurationChange,
             mountLivePreview,
             stopDemoScrollImpl: demoScroll.stopDemoScroll,
-            updateTabColors
+            updateTabColors,
+            galleryServices
         });
         collapsePreviewFullscreen = appearanceSettings.collapsePreviewFullscreen;
         const { syncAccentControls, syncBgControls } = appearanceSettings;
 
-    initSystemSettings();
+    initSystemSettings({
+        getTagSearch: () => galleryServices.tagSearch,
+        getGalleryController: () => galleryServices.galleryController
+    });
 
 }

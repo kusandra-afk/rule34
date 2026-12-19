@@ -5,7 +5,6 @@
  * В браузере файл скачивается ссылкой и выбирается через <input type="file">.
  * В APK используется мост window.R34Backup (системный выбор файла).
  */
-import { appRefs } from '../state/refs.js';
 import { showToast } from '../utils/toast.js';
 import { showConfirmModal } from '../modals/confirmModal.js?v=1.0.1';
 import { getSavedExcludedTags, saveSavedExcludedTags } from '../init/initServerSync.js';
@@ -14,9 +13,11 @@ import {
     applyAdaptiveText,
     syncScrollbarStyles
 } from '../theme/themeManager.js?v=2.0.1';
-import { getExpertStylesEditor } from '../features/expertStylesEditor.js';
+import { getExpertStylesEditor } from '../features/expertStylesEditor.js?v=1.0.1';
 
 let pendingBackup = null;
+let getTagSearch = () => null;
+let getGalleryController = () => null;
 
 window.r34BackupResult = (id, result) => {
     if (pendingBackup && pendingBackup.id === id) {
@@ -205,7 +206,7 @@ async function importExcludedTagsFromText(text) {
     if (!confirmed) return;
     try {
         await saveSavedExcludedTags(tags);
-        const tagSearch = appRefs.tagSearch;
+        const tagSearch = getTagSearch();
         if (tagSearch && Array.isArray(tagSearch.activeTags)) {
             const excludedLow = new Set(tags.map(t => t.toLowerCase()));
             tagSearch.activeTags = tagSearch.activeTags.filter(t =>
@@ -218,7 +219,7 @@ async function importExcludedTagsFromText(text) {
             if (typeof tagSearch.updateActiveTagsDisplay === 'function') {
                 tagSearch.updateActiveTagsDisplay();
             }
-            const controller = appRefs.galleryController;
+            const controller = getGalleryController();
             if (controller && typeof controller.resetAndLoad === 'function'
                 && typeof tagSearch.getTagsQuery === 'function') {
                 controller.resetAndLoad(tagSearch.getTagsQuery());
@@ -323,7 +324,9 @@ async function importExpertCssFromText(text) {
     }
 }
 
-export function initBackupSettings() {
+export function initBackupSettings({ getTagSearch: tagSearchProvider, getGalleryController: galleryControllerProvider } = {}) {
+    if (typeof tagSearchProvider === 'function') getTagSearch = tagSearchProvider;
+    if (typeof galleryControllerProvider === 'function') getGalleryController = galleryControllerProvider;
     const exportTagsBtn = document.getElementById('settingsExportExcludedTagsBtn');
     const importTagsBtn = document.getElementById('settingsImportExcludedTagsBtn');
     const exportCssBtn = document.getElementById('settingsExportExpertCssBtn');

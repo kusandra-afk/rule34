@@ -1,4 +1,3 @@
-import { appRefs } from '../state/refs.js';
 /**
  * Локализация интерфейса (RU / EN).
  *
@@ -404,6 +403,3 @@ export async function initI18n() {
     document.dispatchEvent(new CustomEvent('r34:language-changed', { detail: { lang: currentLanguage } }));
     return currentLanguage;
 }
-
-// Удобно для отладки и для страниц без модулей
-appRefs.r34i18n = { t, setLanguage, getLanguage, applyLanguage, initI18n };

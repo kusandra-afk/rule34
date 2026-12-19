@@ -9,7 +9,7 @@ export function getExpertStylesEditor() {
 
 export async function ensureExpertStylesEditor(openIfNotOpen = false) {
     if (!editor && !loadPromise) {
-        loadPromise = import('../components/expertStylesEditor.js?v=2.0.2')
+        loadPromise = import('../components/expertStylesEditor.js?v=2.0.3')
             .then(({ ExpertStylesEditor }) => {
                 if (!editor) {
                     editor = new ExpertStylesEditor({

@@ -34,12 +34,47 @@ def with_file_lock(func):
     return wrapper
 
 
+def _atomic_write_text(path, content):
+    """Запись через временный файл: обрыв питания/процесса не оставит обрезок."""
+    temp_file = path + '.tmp'
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(temp_file, 'w', encoding='utf-8') as handle:
+            handle.write(content)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temp_file, path)
+    except Exception:
+        try:
+            if os.path.exists(temp_file):
+                os.remove(temp_file)
+        except Exception:
+            pass
+        raise
+
+
+def _atomic_write_bytes(path, content):
+    temp_file = path + '.tmp'
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(temp_file, 'wb') as handle:
+            handle.write(content)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temp_file, path)
+    except Exception:
+        try:
+            if os.path.exists(temp_file):
+                os.remove(temp_file)
+        except Exception:
+            pass
+        raise
+
+
 def get_encryption_key():
     if not os.path.exists(API_KEY_ENCRYPTION_FILE):
-        os.makedirs(os.path.dirname(API_KEY_ENCRYPTION_FILE), exist_ok=True)
         key = get_secure_random_bytes(32)
-        with open(API_KEY_ENCRYPTION_FILE, 'wb') as handle:
-            handle.write(key)
+        _atomic_write_bytes(API_KEY_ENCRYPTION_FILE, key)
         try:
             os.chmod(API_KEY_ENCRYPTION_FILE, 0o600)
         except Exception:
@@ -62,9 +97,7 @@ def load_session_token():
 def save_session_token(token):
     """Сохраняет ключ сессии с правами только для владельца."""
     try:
-        os.makedirs(os.path.dirname(SESSION_TOKEN_FILE), exist_ok=True)
-        with open(SESSION_TOKEN_FILE, 'w', encoding='utf-8') as handle:
-            handle.write(token)
+        _atomic_write_text(SESSION_TOKEN_FILE, token)
         try:
             os.chmod(SESSION_TOKEN_FILE, 0o600)
         except Exception:
@@ -92,9 +125,8 @@ def load_excluded_tags():
 @with_file_lock
 def save_excluded_tags(tags):
     try:
-        os.makedirs(os.path.dirname(EXCLUDED_TAGS_FILE), exist_ok=True)
-        with open(EXCLUDED_TAGS_FILE, 'w', encoding='utf-8') as handle:
-            json.dump(tags, handle, ensure_ascii=False, indent=2)
+        _atomic_write_text(
+            EXCLUDED_TAGS_FILE, json.dumps(tags, ensure_ascii=False, indent=2))
         return True
     except Exception as error:
         print('Error saving excluded_tags.json:', error)
@@ -138,8 +170,8 @@ def save_turso_config(config):
                 'encrypted_turso_token': ''
             }
 
-        with open(TURSO_CONFIG_FILE, 'w', encoding='utf-8') as handle:
-            json.dump(config_to_save, handle, ensure_ascii=False, indent=2)
+        _atomic_write_text(
+            TURSO_CONFIG_FILE, json.dumps(config_to_save, ensure_ascii=False, indent=2))
         return True
     except Exception as error:
         print('Error saving turso_config.json:', error)
@@ -198,16 +230,12 @@ def load_settings():
 @with_file_lock
 def save_settings(settings):
     try:
-        os.makedirs(os.path.dirname(SETTINGS_FILE), exist_ok=True)
         # Атомарная запись: сначала во временный файл, потом замена.
         # Иначе чтение во время записи видит обрезанный JSON и теряет
         # все настройки.
-        temp_file = SETTINGS_FILE + '.tmp'
-        with open(temp_file, 'w', encoding='utf-8') as handle:
-            json.dump(sanitize_settings(settings), handle, ensure_ascii=False, indent=2)
-            handle.flush()
-            os.fsync(handle.fileno())
-        os.replace(temp_file, SETTINGS_FILE)
+        _atomic_write_text(
+            SETTINGS_FILE,
+            json.dumps(sanitize_settings(settings), ensure_ascii=False, indent=2))
         return True
     except Exception as error:
         print('Error saving settings.json:', error)
@@ -232,7 +260,8 @@ def load_character_franchise_cache():
 @with_file_lock
 def save_character_franchise_cache(cache):
     try:
-        with open(CHARACTER_FRANCHISE_CACHE_FILE, 'w', encoding='utf-8') as handle:
-            json.dump(cache, handle, ensure_ascii=False, indent=2, sort_keys=True)
+        _atomic_write_text(
+            CHARACTER_FRANCHISE_CACHE_FILE,
+            json.dumps(cache, ensure_ascii=False, indent=2, sort_keys=True))
     except Exception as error:
         print('Error saving character_franchise_cache.json:', error)
