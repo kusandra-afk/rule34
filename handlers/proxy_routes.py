@@ -47,7 +47,7 @@ def proxy():
             error_preview = error_data[:200].decode('utf-8', errors='ignore')
             if response.status_code == 401 or "Missing authentication" in error_preview or "Unauthorized" in error_preview:
                 clear_creds()
-                return 'Ошибка авторизации Rule34 API. Пожалуйста, войдите заново.', 401
+                return 'Rule34 API authorization error. Please sign in again.', 401
             retry_after = response.headers.get('retry-after')
             retry_headers = {'Retry-After': str(retry_after)} if retry_after else {}
             return Response(error_data, status=response.status_code, headers=retry_headers, content_type=content_type or None)
@@ -82,7 +82,7 @@ def proxy():
             text_preview = content_data[:200].decode('utf-8', errors='ignore') if content_data else ""
             if "Missing authentication" in text_preview or "Unauthorized" in text_preview:
                 clear_creds()
-                return 'Ошибка авторизации Rule34 API. Пожалуйста, войдите заново.', 401
+                return 'Rule34 API authorization error. Please sign in again.', 401
 
             return Response(content_data, status=status_code, headers=pass_headers, content_type=content_type)
 

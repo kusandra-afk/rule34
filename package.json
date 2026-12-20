@@ -1,0 +1,15 @@
+{
+  "name": "rule34-gallery",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "./.venv/bin/python server.py --port 3000 --host 0.0.0.0 --mode lan",
+    "start": "./.venv/bin/python server.py --port 3000 --host 0.0.0.0 --mode lan",
+    "build": "./.venv/bin/python -m py_compile server.py && npm --prefix frontend run build && node frontend/scripts/sync-to-r34.mjs",
+    "lint": "./.venv/bin/python -m py_compile server.py handlers/*.py services/*.py && npm --prefix frontend run typecheck",
+    "frontend:dev": "npm --prefix frontend run dev",
+    "frontend:build": "npm --prefix frontend run build",
+    "frontend:sync": "node frontend/scripts/sync-to-r34.mjs",
+    "frontend:typecheck": "npm --prefix frontend run typecheck"
+  }
+}

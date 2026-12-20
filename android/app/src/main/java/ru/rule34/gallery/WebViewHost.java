@@ -43,7 +43,7 @@ public class WebViewHost {
         settings.setJavaScriptEnabled(true);
         settings.setJavaScriptCanOpenWindowsAutomatically(false);
         settings.setDomStorageEnabled(true);
-        settings.setDatabaseEnabled(true);
+        settings.setCacheMode(WebSettings.LOAD_DEFAULT);
         settings.setMediaPlaybackRequiresUserGesture(false);
         // Страница локальная: доступ к файлам и content:// не нужен.
         settings.setAllowFileAccess(false);

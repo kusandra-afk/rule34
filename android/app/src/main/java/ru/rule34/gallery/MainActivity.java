@@ -1,6 +1,7 @@
 package ru.rule34.gallery;
 
 import android.app.Activity;
+import android.content.ComponentCallbacks2;
 import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.Insets;
@@ -8,6 +9,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.util.Log;
 import android.view.Gravity;
 import android.view.View;
@@ -40,7 +42,9 @@ public class MainActivity extends Activity {
 
     private static final String TAG = "Rule34";
     // Меняйте при обновлении файлов проекта: тогда они копируются заново.
-    private static final String ASSET_VERSION = "29";
+    private static final String ASSET_VERSION = "30";
+    private static final long EXIT_BACK_INTERVAL_MS = 2000;
+    private long lastBackPressAt = 0;
 
     private WebView webView;
     private FrameLayout content;
@@ -302,13 +306,39 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        if (webView != null) {
+            webView.onResume();
+            webView.resumeTimers();
+        }
         updateManager.onResume();
     }
 
+    @Override
+    protected void onPause() {
+        // Останавливаем JS-таймеры и рендер WebView в фоне, чтобы не тратить заряд батареи.
+        if (webView != null) {
+            webView.onPause();
+            webView.pauseTimers();
+        }
+        CookieManager.getInstance().flush();
+        super.onPause();
+    }
+
+    @Override
+    public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        if (webView != null && level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
+            // Освобождаем кэш памяти WebView при нехватке RAM или сворачивании без удаления кэша на диске.
+            webView.clearCache(false);
+        }
+    }
+
     /**
-     * Кнопка «назад». На страницу входа не возвращаем: если следующая
-     * запись истории — вход, приложение закрывается. Из полноэкранного
-     * видео сначала выходим в обычный вид.
+     * Кнопка «назад». Сначала спрашиваем веб-интерфейс: он закрывает модалки,
+     * выходит из игр/лобби и возвращает из избранного в галерею. На главной
+     * галерее первое нажатие показывает подсказку, второе за 2 секунды
+     * закрывает приложение. На страницу входа не возвращаем; из
+     * полноэкранного видео сначала выходим в обычный вид.
      */
     @Override
     public void onBackPressed() {
@@ -325,17 +355,51 @@ public class MainActivity extends Activity {
             finish();
             return;
         }
+        String script = "(function(){try{return window.r34HandleBack?String(window.r34HandleBack()):'exit';}catch(e){return 'exit';}})()";
+        webView.evaluateJavascript(script, value -> {
+            if (isFinishing() || isDestroyed()) {
+                return;
+            }
+            String result = value == null ? "" : value.replace("\"", "");
+            if ("handled".equals(result)) {
+                lastBackPressAt = 0;
+                return;
+            }
+            handleExitBack();
+        });
+    }
+
+    /** Веб-интерфейс не обработал «назад»: история WebView или двойное нажатие. */
+    private void handleExitBack() {
+        if (webView == null) {
+            finish();
+            return;
+        }
         if (webView.canGoBack()) {
             WebHistoryItem previous = previousItem();
             if (previous != null && previous.getUrl() != null
                     && previous.getUrl().contains("/login")) {
-                finish();
+                confirmExit();
                 return;
             }
             webView.goBack();
             return;
         }
-        super.onBackPressed();
+        confirmExit();
+    }
+
+    private void confirmExit() {
+        long now = SystemClock.uptimeMillis();
+        if (now - lastBackPressAt <= EXIT_BACK_INTERVAL_MS) {
+            lastBackPressAt = 0;
+            finish();
+            return;
+        }
+        lastBackPressAt = now;
+        String message = Locale.getDefault().getLanguage().startsWith("ru")
+                ? "\u041d\u0430\u0436\u043c\u0438\u0442\u0435 \u00ab\u041d\u0430\u0437\u0430\u0434\u00bb \u0435\u0449\u0451 \u0440\u0430\u0437, \u0447\u0442\u043e\u0431\u044b \u0432\u044b\u0439\u0442\u0438"
+                : "Press back again to exit";
+        Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
     }
 
     private WebHistoryItem previousItem() {
@@ -356,6 +420,7 @@ public class MainActivity extends Activity {
         ui.removeCallbacksAndMessages(null);
         if (webView != null) {
             try {
+                webView.stopLoading();
                 ViewGroup parent = webView.getParent() instanceof ViewGroup
                         ? (ViewGroup) webView.getParent() : null;
                 if (parent != null) {

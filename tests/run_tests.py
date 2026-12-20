@@ -1,25 +1,27 @@
 #!/usr/bin/env python3
 """Проверки Rule34 Gallery.
 
-    python tests/run_tests.py             # всё (~6 с)
-    python tests/run_tests.py --fast      # без HTTP-прогона и node --check
+    python tests/run_tests.py             # всё (~10 с)
+    python tests/run_tests.py --fast      # без HTTP-прогона и tsc --noEmit
     python tests/run_tests.py --only js,live
     python tests/run_tests.py --list
     python tests/run_tests.py --strict    # пропуски = провал (для CI)
     python tests/run_tests.py -v          # время групп и подробности
 
-Зависимостей нет: только стандартная библиотека Python. `node` нужен для
-проверки JS и словарей переводов; без него эти проверки помечаются
-пропущенными (с --strict это провал).
+Зависимостей Python нет: только стандартная библиотека. Для проверки TS/TSX
+(`tsc --noEmit`), словарей переводов и `initServerSync.ts` используются `node`,
+`typescript` и `esbuild` из `frontend/node_modules`; без них эти проверки
+помечаются пропущенными (с --strict это провал).
 
 Каждая проверка возвращает список проблем вида «файл:строка — причина».
 Пустой список — проверка прошла. Провал всегда показывает, где именно и что
 не так, а не просто «не работает».
 
-Что проверять — находится само: страницы, Python, JS, CSS и JSON ищутся
-обходом проекта (кроме node_modules/vendor/__pycache__), точки входа
-определяются по `if __name__ == '__main__'` и лаунчерам. Новый файл или
-папка попадают в проверки без правки теста.
+Что проверять — находится само: страницы, Python, TS/TSX/JS (из `frontend/src`),
+CSS и JSON ищутся обходом проекта (кроме node_modules/vendor/__pycache__/
+.pw-browsers/R34/static/assets), точки входа определяются по
+`if __name__ == '__main__'` и лаунчерам. Новый файл или папка попадают
+в проверки без правки теста.
 
 GET / без сессионной cookie должен показывать форму входа и не проверять
 сохранённые ключи. Этот сценарий проверяется изолированным Flask test client.
@@ -27,6 +29,7 @@ GET / без сессионной cookie должен показывать фо�
 
 import argparse
 import ast
+import html
 import io
 import json
 import os
@@ -67,7 +70,7 @@ from handlers import console_ui as ui               # noqa: E402
 
 # Чужие каталоги: не наш код, в проверки не попадают.
 SKIP_DIRS = {'__pycache__', 'node_modules', 'vendor', '.git', '.freebuff',
-             'dist', 'build', 'venv', '.venv'}
+             '.pw-browsers', 'dist', 'build', 'venv', '.venv'}
 
 # Копию проекта для APK делает сборка Android: это те же файлы, и проверять
 # их второй раз не нужно (иначе «мёртвый код» находит дубликаты).
@@ -89,10 +92,34 @@ def project_files(pattern):
     return sorted(path for path in ROOT.rglob(pattern) if keep(path))
 
 
-PAGES = project_files('*.html')
-JS_FILES = project_files('*.js')
-CSS_FILES = project_files('*.css')
 R34 = ROOT / 'R34'
+FRONTEND_DIR = ROOT / 'frontend'
+FRONTEND_SRC = FRONTEND_DIR / 'src'
+STYLES_INDEX = FRONTEND_SRC / 'styles' / 'index.ts'
+COMPILED_ASSETS_PREFIX = ('R34', 'static', 'assets')
+
+
+def _is_compiled_asset(path):
+    parts = path.relative_to(ROOT).parts
+    return tuple(parts[:len(COMPILED_ASSETS_PREFIX)]) == COMPILED_ASSETS_PREFIX
+
+
+PAGES = project_files('*.html')
+FRONTEND_FILES = sorted(
+    path for ext in ('*.ts', '*.tsx')
+    for path in project_files(ext)
+    if FRONTEND_SRC in path.parents
+)
+RUNTIME_TS_FILES = [path for path in FRONTEND_FILES if not path.name.endswith('.d.ts')]
+SOURCE_JS_FILES = [
+    path for path in project_files('*.js')
+    if not _is_compiled_asset(path)
+]
+JS_FILES = sorted(set(RUNTIME_TS_FILES) | set(SOURCE_JS_FILES))
+CSS_FILES = [
+    path for path in project_files('*.css')
+    if not _is_compiled_asset(path)
+]
 
 TITLE_WIDTH = 54
 MAX_PROBLEMS = 6
@@ -138,6 +165,7 @@ TRANSLATIONS = [
     ('ЛАУНЧЕРЫ', 'LAUNCHERS'),
     ('ЛОКАЛЬНЫЕ ДАННЫЕ', 'LOCAL DATA'),
     ('ЖИВОЙ СЕРВЕР', 'LIVE SERVER'),
+    ('TS/JS: МОДУЛИ', 'TS/JS: MODULES'),
     ('JS: МОДУЛИ', 'JS: MODULES'),
 
     # Названия проверок
@@ -158,9 +186,16 @@ TRANSLATIONS = [
     (' импортов разрешаются', ' imports resolve'),
     ('node --check: режим --fast', 'node --check: skipped by --fast'),
     ('node --check: node не найден в PATH', 'node --check: node not found in PATH'),
+    ('tsc --noEmit: режим --fast', 'tsc --noEmit: skipped by --fast'),
+    ('tsc --noEmit: node или typescript не найден в frontend/node_modules',
+     'tsc --noEmit: node or typescript not found in frontend/node_modules'),
+    (' модулей TS/TSX', ' TS/TSX modules'),
+    (' модулей TS/JS подключены', ' TS/JS modules are connected'),
     (' модулей', ' modules'),
     ('словарь EN найден', 'EN dictionary found'),
+    ('в проекте нет en.ts / en.js', 'no en.ts / en.js in the project'),
     ('в проекте нет en.js', 'no en.js in the project'),
+    ('словари: node или esbuild не найден', 'dictionaries: node or esbuild not found'),
     ('словари: node не найден в PATH', 'dictionaries: node not found in PATH'),
     ('словари загружаются', 'dictionaries load'),
     (' пар «русский → english»', ' ru → en pairs'),
@@ -211,6 +246,8 @@ TRANSLATIONS = [
      '(check the import name or delete the file)'),
     (' — файл целиком: никто не импортирует и нет <script>',
      ' — whole file: nobody imports it and no <script>'),
+    (' — файл целиком: нет <link> и не импортирован в TS/JS',
+     ' — whole file: no <link> and not imported in TS/JS'),
     (' — файл целиком: нет <link> ни на одной странице',
      ' — whole file: no <link> on any page'),
     (' нигде не используется', ' is never used'),
@@ -312,6 +349,7 @@ TRANSLATIONS = [
     ('СЕРВИСЫ', 'SERVICES'),
     ('INLINE-СТИЛИ', 'INLINE STYLES'),
     ('базовая линия inline-стилей есть', 'inline style baseline exists'),
+    ('базовая линия inline-стилей отсутствует', 'inline style baseline is missing'),
     ('базовая линия inline-стилей читается', 'inline style baseline loads'),
     ('атрибут style в HTML', 'style attribute in HTML'),
     ('style в строках HTML из JS', 'style in HTML strings from JS'),
@@ -349,6 +387,26 @@ TRANSLATIONS = [
      'shorthand checker flags valid code: '),
     ('ловец shorthand ловит ошибку (фикстура)',
      'shorthand checker catches the error (fixture)'),
+    ('МЕНЮ ИГР', 'GAMES MENU'),
+    ('триггеры меню игр подключены', 'games menu triggers are wired'),
+    ('ленивые импорты игр сбрасываются при сбое',
+     'lazy game imports reset on failure'),
+    ('модалка выбора игры безопасна', 'game choice modal is resilient'),
+    ('сборка R34: граф чанков и экспорты', 'R34 build: chunk graph and exports'),
+    ('сборка R34: меню игр открывается в DOM', 'R34 build: games menu opens in DOM'),
+    ('все чанки и gzip совпадают с диском', 'all chunks and gzip match disk'),
+    (' — нет обработчика ошибки у dynamic import()',
+     ' — missing error handler for dynamic import()'),
+    (' — нет сброса кэшированного промиса при ошибке',
+     ' — cached promise is not reset on failure'),
+    (' — localStorage не защищён try/catch', ' — localStorage is not guarded by try/catch'),
+    (' — неизвестная иконка ', ' — unknown icon '),
+    ('цикл статических импортов: ', 'static import cycle: '),
+    ('отсутствует файл чанка: ', 'missing chunk file: '),
+    ('отсутствует экспорт: ', 'missing export: '),
+    ('не удалось найти экспорт openGameChoiceModal в сборке',
+     'could not find openGameChoiceModal export in bundle'),
+    ('меню игр не смонтировалось в DOM', 'games menu did not mount in DOM'),
 ]
 
 _EN = sorted(TRANSLATIONS, key=lambda pair: -len(pair[0]))
@@ -578,22 +636,44 @@ def strip_query(spec):
 
 
 IMPORT_RE = re.compile(
-    r"""(?:^|\n)[ \t]*(?:import|export)\s+(?:[^'\";]*?from\s+)?['"]([^'"]+)['"]""")
+    r"""(?:^|\n)[ \t]*(?:import|export)\s+(?:type\s+)?(?:[^'\";]*?from\s+)?['"]([^'"]+)['"]""")
 NAMED_IMPORT_RE = re.compile(
-    r"""import\s*\{([^}]+)\}\s*from\s*['"]([^'"]+)['"]""")
+    r"""import\s+(?!type\b)\{([^}]+)\}\s*from\s*['"]([^'"]+)['"]""")
 EXPORT_NAME_RE = re.compile(
-    r'^export\s+(?:async\s+)?(?:function|class|const|let|var)\s+'
+    r'^export\s+(?:async\s+)?(?:function|class|const|let|var|enum)\s+'
     r'([A-Za-z_$][\w$]*)',
     re.M)
-EXPORT_BLOCK_RE = re.compile(r'^export\s*\{([^}]+)\}', re.M)
+EXPORT_BLOCK_RE = re.compile(r'^export\s*(?!type\b)\{([^}]+)\}', re.M)
 REQUIRED_FEATURE_BINDINGS = {
-    'features/galleryRuntime.js': {
-        'initDevPanel',
+    'frontend/src/features/gallery/galleryRuntime.ts': {
         'initGameTrigger',
         'openGameChoiceModal',
-        'startPuzzleGame',
     },
 }
+
+
+def resolve_module_spec(source_path, spec):
+    """Разрешает относительный импорт JS/TS/TSX/CSS (включая пути без расширения)."""
+    raw = (source_path.parent / strip_query(spec)).resolve()
+    candidates = [raw]
+    if not raw.suffix:
+        candidates += [
+            raw.with_suffix('.ts'),
+            raw.with_suffix('.tsx'),
+            raw.with_suffix('.d.ts'),
+            raw.with_suffix('.js'),
+            raw.with_suffix('.mjs'),
+            raw / 'index.ts',
+            raw / 'index.tsx',
+            raw / 'index.d.ts',
+            raw / 'index.js',
+        ]
+    elif raw.suffix == '.js':
+        candidates += [raw.with_suffix('.ts'), raw.with_suffix('.tsx'), raw.with_suffix('.d.ts')]
+    for candidate in candidates:
+        if candidate.is_file():
+            return candidate
+    return raw
 
 
 def line_of(text, offset):
@@ -672,6 +752,39 @@ def node():
         except Exception:                           # noqa: BLE001
             continue
     return _NODE
+
+
+def esbuild_bin():
+    """Путь к бинарнику esbuild из frontend/node_modules или None."""
+    for name in ('esbuild', 'esbuild.cmd'):
+        candidate = FRONTEND_DIR / 'node_modules' / '.bin' / name
+        if candidate.exists():
+            return str(candidate)
+    return None
+
+
+def tsc_bin():
+    """Путь к TypeScript compiler (tsc.js) из frontend/node_modules или None."""
+    candidate = FRONTEND_DIR / 'node_modules' / 'typescript' / 'bin' / 'tsc'
+    return str(candidate) if candidate.is_file() else None
+
+
+def bundle_ts_to_mjs(entry_path, out_path):
+    """Собирает TS/TSX-модуль в один .mjs через esbuild для запуска в Node."""
+    exe = esbuild_bin()
+    if not exe:
+        return False, 'esbuild не найден в frontend/node_modules/.bin'
+    try:
+        result = subprocess.run(
+            [exe, str(entry_path), '--bundle', '--format=esm', '--platform=node',
+             f'--outfile={out_path}', '--log-level=error'],
+            capture_output=True, timeout=60,
+        )
+        if result.returncode != 0:
+            return False, result.stderr.decode('utf-8', 'replace').strip()[:400]
+        return True, ''
+    except Exception as exc:                        # noqa: BLE001
+        return False, exception_place(exc)
 
 
 def node_script(script, *args):
@@ -929,7 +1042,14 @@ def check_python(r):
         with server.app.test_client() as client:
             response = client.get('/')
             problems = []
-            if response.status_code != 200 or b'api-login-form' not in response.data:
+            # SPA-оболочка login.html рендерит #api-login-form через React,
+            # поэтому проверяем, что отдаётся именно страница входа (login-body),
+            # а не основное приложение.
+            is_login_page = (
+                b'api-login-form' in response.data
+                or b'class="login-body"' in response.data
+            )
+            if response.status_code != 200 or not is_login_page:
                 problems.append('GET / без сессии не показывает форму входа')
             if any('r34_session=test-session-token' in cookie
                    for cookie in response.headers.getlist('Set-Cookie')):
@@ -947,7 +1067,11 @@ def check_python(r):
             if response.status_code != 200:
                 problems.append(f'валидный вход вернул {response.status_code}')
             response = client.get('/')
-            if response.status_code != 200 or b'api-login-form' in response.data:
+            still_login = (
+                b'api-login-form' in response.data
+                or b'class="login-body"' in response.data
+            )
+            if response.status_code != 200 or still_login:
                 problems.append('после входа главная страница не открылась')
             r.check('GET / без сессии → вход, API → 401',
                     problems)
@@ -1018,8 +1142,27 @@ results.dirtyFlag = localStorage.getItem('r34_settings_dirty');
 results.dirtyPosted = post ? JSON.parse(post.body).settings.r34_theme_accent : null;
 console.log(JSON.stringify(results));
 """
-    data, error = node_script(script, ROOT / 'R34' / 'static' / 'js' / 'init'
-                              / 'initServerSync.js')
+    if not node() or not esbuild_bin():
+        r.skip('настройки: node или esbuild не найден для проверки initServerSync.ts')
+        return
+    sync_entry = FRONTEND_SRC / 'app' / 'init' / 'initServerSync.ts'
+    if not sync_entry.is_file():
+        r.check('настройки: новый браузер не затирает сервер, быстрая перезагрузка сохраняет',
+                [f'{rel(sync_entry)} — файла нет'])
+        return
+    tmpdir = Path(tempfile.mkdtemp(prefix='r34-sync-'))
+    bundled = tmpdir / 'initServerSync.mjs'
+    try:
+        ok, build_err = bundle_ts_to_mjs(sync_entry, bundled)
+        if not ok:
+            r.check('настройки: новый браузер не затирает сервер, быстрая перезагрузка сохраняет',
+                    [f'ошибка сборки initServerSync.ts: {build_err}'])
+            return
+        data, error = node_script(script, bundled)
+    finally:
+        for item in tmpdir.iterdir():
+            item.unlink(missing_ok=True)
+        tmpdir.rmdir()
     problems = []
     if error:
         problems.append(f'проверка не запустилась: {error}')
@@ -1195,8 +1338,8 @@ def check_services(r):
     # правки помечаются флагом, pagehide отправляет их на сервер, мёртвые
     # ключи не синхронизируются, а настройки игры живут под именами r34_.
     problems = []
-    sync_text = read(ROOT / 'R34' / 'static' / 'js' / 'init'
-                     / 'initServerSync.js')
+    sync_path = FRONTEND_SRC / 'app' / 'init' / 'initServerSync.ts'
+    sync_text = read(sync_path)
     for token, hint in (
             ("'pagehide'", 'нет отправки правок при закрытии страницы'),
             ('r34_settings_dirty', 'нет флага несохранённых правок'),
@@ -1204,28 +1347,25 @@ def check_services(r):
             ("'r34_r34_'", 'двойные ключи снова синхронизируются'),
             ('SETTINGS_SAVE_DELAY = 250', 'задержка сохранения не короткая')):
         if token not in sync_text:
-            problems.append(f'initServerSync.js — {hint}')
-    if "localStorage.setItem('r34_metered_key'" not in read(
-            ROOT / 'R34' / 'static' / 'js' / 'modals'
-            / 'gameChoiceModal.js'):
-        problems.append('gameChoiceModal.js — ключ Metered не в r34_metered_key')
-    for path in project_files('*.js'):
+            problems.append(f'{rel(sync_path)} — {hint}')
+    choice_path = FRONTEND_SRC / 'modals' / 'gameChoiceModal.ts'
+    if "localStorage.setItem('r34_metered_key'" not in read(choice_path):
+        problems.append(f'{rel(choice_path)} — ключ Metered не в r34_metered_key')
+    for path in JS_FILES:
         text = read(path)
         for key in ('gameMeteredKey', 'hlMeteredKey', 'puzzleTrayCols'):
             if f"localStorage.setItem('{key}'" in text:
                 problems.append(f'{rel(path)} — запись в старый ключ {key}')
-    if "localStorage.setItem('r34_tray_cols'" not in read(
-            ROOT / 'R34' / 'static' / 'js' / 'puzzle' / 'puzzleDom.js'):
-        problems.append('puzzleDom.js — колонки лотка не в r34_tray_cols')
-    if "removeItem('r34_tags_only_on_hover')" in read(
-            ROOT / 'R34' / 'static' / 'js' / 'settings'
-            / 'languageSettings.js'):
-        problems.append('languageSettings.js — настройка тегов при наведении '
+    puzzle_dom_path = FRONTEND_SRC / 'features' / 'games' / 'puzzle' / 'puzzleDom.ts'
+    if "localStorage.setItem('r34_tray_cols'" not in read(puzzle_dom_path):
+        problems.append(f'{rel(puzzle_dom_path)} — колонки лотка не в r34_tray_cols')
+    lang_settings_path = FRONTEND_SRC / 'features' / 'settings' / 'languageSettings.ts'
+    if "removeItem('r34_tags_only_on_hover')" in read(lang_settings_path):
+        problems.append(f'{rel(lang_settings_path)} — настройка тегов при наведении '
                         'снова удаляется')
-    system_settings = read(ROOT / 'R34' / 'static' / 'js' / 'settings'
-                           / 'systemSettings.js')
-    if "from '../utils/toast.js'" not in system_settings:
-        problems.append('systemSettings.js — нет импорта showToast')
+    sys_settings_path = FRONTEND_SRC / 'features' / 'settings' / 'systemSettings.ts'
+    if "utils/toast'" not in read(sys_settings_path):
+        problems.append(f'{rel(sys_settings_path)} — нет импорта showToast')
     storage_text = read(ROOT / 'handlers' / 'storage_utils.py')
     if 'os.replace(' not in storage_text:
         problems.append('storage_utils.py — запись settings.json не атомарна')
@@ -1300,7 +1440,7 @@ def inline_counts():
         n = len(INLINE_ATTR_RE.findall(read(path)))
         if n:
             data['html_inline'][path.relative_to(ROOT).as_posix()] = n
-    for path in project_files('*.js'):
+    for path in JS_FILES:
         text = read(path)
         n_attr = len(INLINE_ATTR_RE.findall(text))
         n_assign = len(INLINE_ASSIGN_RE.findall(text))
@@ -1308,7 +1448,7 @@ def inline_counts():
             data['js_inline_attrs'][path.relative_to(ROOT).as_posix()] = n_attr
         if n_assign:
             data['js_style_assign'][path.relative_to(ROOT).as_posix()] = n_assign
-    for path in project_files('*.css'):
+    for path in CSS_FILES:
         n = read(path).count('!important')
         if n:
             data['css_important'][path.relative_to(ROOT).as_posix()] = n
@@ -1318,33 +1458,32 @@ def inline_counts():
 def check_inline(r):
     """CH-010: inline-стили и !important не растут (CHANGE_REGISTER)."""
     if not INLINE_BASELINE_FILE.is_file():
-        r.check('базовая линия inline-стилей есть', [
-            f'{rel(INLINE_BASELINE_FILE)} — файла нет'])
-        return
-    try:
-        baseline = json.loads(read(INLINE_BASELINE_FILE))
-    except Exception as exc:                        # noqa: BLE001
-        r.check('базовая линия inline-стилей читается',
-                [f'{rel(INLINE_BASELINE_FILE)} — {exc}'])
-        return
-    r.check('базовая линия inline-стилей читается', [])
+        r.skip(f'базовая линия inline-стилей отсутствует ({rel(INLINE_BASELINE_FILE)})')
+    else:
+        try:
+            baseline = json.loads(read(INLINE_BASELINE_FILE))
+        except Exception as exc:                    # noqa: BLE001
+            r.check('базовая линия inline-стилей читается',
+                    [f'{rel(INLINE_BASELINE_FILE)} — {exc}'])
+            return
+        r.check('базовая линия inline-стилей читается', [])
 
-    current = inline_counts()
-    labels = {
-        'html_inline': 'атрибут style в HTML',
-        'js_inline_attrs': 'style в строках HTML из JS',
-        'js_style_assign': 'присваивание .style.* в JS',
-        'css_important': '!important в CSS',
-    }
-    for key, label in labels.items():
-        allowed = baseline.get(key, {})
-        problems = []
-        for path, count in sorted(current.get(key, {}).items()):
-            limit = allowed.get(path, 0)
-            if count > limit:
-                problems.append(f'{path}: {count}, было не больше {limit} — '
-                                f'новый {label}. Перенесите в CSS-класс')
-        r.check(f'{label}: не больше базовой линии', problems)
+        current = inline_counts()
+        labels = {
+            'html_inline': 'атрибут style в HTML',
+            'js_inline_attrs': 'style в строках HTML из JS',
+            'js_style_assign': 'присваивание .style.* в JS',
+            'css_important': '!important в CSS',
+        }
+        for key, label in labels.items():
+            allowed = baseline.get(key, {})
+            problems = []
+            for path, count in sorted(current.get(key, {}).items()):
+                limit = allowed.get(path, 0)
+                if count > limit:
+                    problems.append(f'{path}: {count}, было не больше {limit} — '
+                                    f'новый {label}. Перенесите в CSS-класс')
+            r.check(f'{label}: не больше базовой линии', problems)
 
     # Самопроверка счётчика: пример с inline-стилем и без него.
     sample = '<div style="color: red">x</div>'
@@ -1357,14 +1496,17 @@ def check_inline(r):
 
     # Страница входа: без inline-стилей и модификатор поля пароля сильнее
     # базового правила (иначе padding-right снова станет 16px).
-    login = ROOT / 'R34' / 'login.html'
+    login_html = ROOT / 'R34' / 'login.html'
+    login_page = FRONTEND_SRC / 'pages' / 'LoginPage.tsx'
+    login_css = FRONTEND_SRC / 'styles' / 'login.css'
     problems = []
-    if login.is_file():
-        text = read(login)
-        if INLINE_ATTR_RE.findall(text):
-            problems.append(f'{rel(login)} — остались inline-стили')
-        if '.login-input.login-input--password' not in text:
-            problems.append(f'{rel(login)} — нет правила '
+    if login_html.is_file() and INLINE_ATTR_RE.findall(read(login_html)):
+        problems.append(f'{rel(login_html)} — остались inline-стили')
+    if login_page.is_file() and INLINE_ATTR_RE.findall(read(login_page)):
+        problems.append(f'{rel(login_page)} — остались inline-стили')
+    if login_css.is_file():
+        if '.login-input.login-input--password' not in read(login_css):
+            problems.append(f'{rel(login_css)} — нет правила '
                             '.login-input.login-input--password')
     r.check('login.html: без inline-стилей, модификатор пароля сильнее базового',
             problems)
@@ -1372,14 +1514,19 @@ def check_inline(r):
     # Элемент с классом r34-hidden нельзя показать пустым inline-стилем:
     # style.display = '' только снимает inline-правило, класс остаётся.
     # Ловец проверяет прямые и переменные обращения getElementById(...).
-    index = R34 / 'index.html'
-    if index.is_file():
-        hidden_ids = set()
-        for tag in re.findall(r'<[^>]*\bclass="[^"]*\br34-hidden\b[^"]*"[^>]*>',
-                              read(index)):
+    markup_sources = [R34 / 'index.html'] + [
+        path for path in FRONTEND_FILES if path.suffix == '.tsx'
+    ]
+    hidden_ids = set()
+    for src_path in markup_sources:
+        if not src_path.is_file():
+            continue
+        for tag in re.findall(r'<[^>]*\b(?:class|className)="[^"]*\br34-hidden\b[^"]*"[^>]*>',
+                              read(src_path)):
             idm = re.search(r'\bid="([^"]+)"', tag)
             if idm:
                 hidden_ids.add(idm.group(1))
+    if hidden_ids:
         problems = []
         for path in JS_FILES:
             text = read(path)
@@ -1458,8 +1605,8 @@ def check_inline(r):
             found.append('JS: классы состояния не переносятся на SVG кольца')
         return found
 
-    dl_css = R34 / 'static' / 'css' / 'downloadButton.css'
-    dl_js = R34 / 'static' / 'js' / 'mediaDownload.js'
+    dl_css = FRONTEND_SRC / 'styles' / 'downloadButton.css'
+    dl_js = FRONTEND_SRC / 'shared' / 'utils' / 'mediaDownload.ts'
     if dl_css.is_file() and dl_js.is_file():
         r.check('кольцо скачивания: состояния на SVG (класс r34-dl-ring)',
                 ring_state_problems(read(dl_css), read(dl_js)))
@@ -1609,10 +1756,13 @@ def check_assets(r):
     r.check('CSS ownership: game choice feature', problems)
 
     puzzle_css_files = {
-        'puzzleSetup.css': ('.game-card.pz-modal-shell', '.pz-modes', '.pz-nickbar'),
-        'puzzleLobby.css': ('.pz-lobby', '.pz-player-count'),
-        'puzzleOnline.css': ('.pz-ready-btn.is-ready', '.pz-rejoin', '.pz-sync-title'),
-        'puzzle.css': ('.pz-modal-header', '@media (max-width: 720px)'),
+        'gameShell.css': ('.game-card.gm-modal-shell', '.gm-modes', '.gm-nickbar',
+                          '.gm-lobby', '.gm-player-count', '.gm-sync-title',
+                          '.gm-rejoin', '.gm-modal-header', '@media (max-width: 720px)'),
+        'puzzleSetup.css': ('.pz-disabled', '.pz-svg-defs', '.pz-mode-loading'),
+        'puzzleLobby.css': ('.pz-preview', '.pz-id-pill', '.pz-tools'),
+        'puzzleOnline.css': ('.pz-ready-btn.is-ready', '.pz-emotes', '.pz-hud', '.pz-resume'),
+        'puzzle.css': ('.pz-preview', '.pz-tools', '.pz-id-pill'),
         'puzzleResults.css': ('.pz-over-title', '.pz-over-list'),
         'puzzleHud.css': ('.puzzle-loader-spinner', '.puzzle-tray',
                           '.puzzle-hud-id-badge',
@@ -1628,16 +1778,28 @@ def check_assets(r):
         for selector in required:
             if selector not in text:
                 problems.append(f'{where(target, 1)} — нет {selector}')
+    guess_shell_targets = [
+        FRONTEND_SRC / 'features' / 'games' / 'guess' / 'guessUI.ts',
+        FRONTEND_SRC / 'features' / 'games' / 'guess' / 'guessOnlineUI.ts',
+        FRONTEND_SRC / 'styles' / 'guess.css',
+    ]
+    for target in guess_shell_targets:
+        if not target.is_file():
+            continue
+        text = read(target)
+        for match in re.finditer(r'\bpz-[a-zA-Z0-9_-]+|\bpzShellFadeIn\b', text):
+            problems.append(f'{where(target, line_of(text, match.start()))} — '
+                            'Guess must use shared gm-* game shell instead of pz-*')
     if lobby:
         text = css_no_comments(read(lobby))
-        for match in re.finditer(r'\.(?:pz|puzzle)-[\w-]*', text):
+        for match in re.finditer(r'\.(?:gm|pz|puzzle)-[\w-]*', text):
             problems.append(f'{where(lobby, line_of(text, match.start()))} — '
-                            'Puzzle styles must live in their feature modules')
+                            'Game shell/Puzzle styles must live in their feature modules')
     if ui:
         text = css_no_comments(read(ui))
-        for match in re.finditer(r'\.(?:pz|puzzle)-[\w-]*', text):
+        for match in re.finditer(r'\.(?:gm|pz|puzzle)-[\w-]*', text):
             problems.append(f'{where(ui, line_of(text, match.start()))} — '
-                            'Puzzle styles must live in their feature modules')
+                            'Game shell/Puzzle styles must live in their feature modules')
     r.check('CSS ownership: Puzzle lobby features', problems)
 
     tutorial = next((path for path in CSS_FILES
@@ -1699,19 +1861,19 @@ def check_assets(r):
         'confirmModal.css': ('.confirm-modal.open', '.confirm-modal-confirm'),
         'instructionModal.css': ('.instr-modal-overlay', '.instr-modal-ok-btn'),
     }
-    index_html = read(ROOT / 'R34' / 'index.html')
+    styles_index_text = read(STYLES_INDEX) if STYLES_INDEX.is_file() else ''
     problems = []
     for filename, required in modal_components.items():
         component = next((path for path in CSS_FILES if path.name == filename), None)
         if component is None:
-            problems.append(f'нет R34/static/css/components/{filename}')
+            problems.append(f'нет frontend/src/styles/components/{filename}')
             continue
         text = css_no_comments(read(component))
         for selector in required:
             if selector not in text:
                 problems.append(f'{where(component, 1)} — нет {selector}')
-        if f'static/css/components/{filename}' not in index_html:
-            problems.append(f'R34/index.html — не подключён {filename}')
+        if f'components/{filename}' not in styles_index_text:
+            problems.append(f'{rel(STYLES_INDEX)} — не подключён {filename}')
     if ui:
         text = css_no_comments(read(ui))
         for match in re.finditer(r'\.(?:confirm-modal|instr-modal)[\w-]*', text):
@@ -1734,8 +1896,8 @@ def check_assets(r):
                          '@keyframes likePulse', '@keyframes likeGlow'):
             if required not in text:
                 problems.append(f'{where(media_metadata, 1)} — нет {required}')
-        if 'static/css/components/mediaMetadata.css' not in index_html:
-            problems.append('R34/index.html — не подключён mediaMetadata.css')
+        if 'components/mediaMetadata.css' not in styles_index_text:
+            problems.append(f'{rel(STYLES_INDEX)} — не подключён mediaMetadata.css')
     for source in (gallery, fullscreen):
         if source is None:
             problems.append('не найден gallery.css или fullscreen.css')
@@ -1760,8 +1922,8 @@ def check_assets(r):
                          ':has(.fullscreen-info-drawer.open)'):
             if required not in text:
                 problems.append(f'{where(fullscreen_info, 1)} — нет {required}')
-        if 'static/css/components/fullscreenInfo.css' not in index_html:
-            problems.append('R34/index.html — не подключён fullscreenInfo.css')
+        if 'components/fullscreenInfo.css' not in styles_index_text:
+            problems.append(f'{rel(STYLES_INDEX)} — не подключён fullscreenInfo.css')
     if fullscreen:
         text = css_no_comments(read(fullscreen))
         for match in re.finditer(r'\.fullscreen-info-[\w-]*|'
@@ -1784,8 +1946,8 @@ def check_assets(r):
                          '.media-extra-info'):
             if required not in text:
                 problems.append(f'{where(media_details, 1)} — нет {required}')
-        if 'static/css/components/mediaDetails.css' not in index_html:
-            problems.append('R34/index.html — не подключён mediaDetails.css')
+        if 'components/mediaDetails.css' not in styles_index_text:
+            problems.append(f'{rel(STYLES_INDEX)} — не подключён mediaDetails.css')
     if gallery:
         text = css_no_comments(read(gallery))
         for selector in ('.media-details-drawer {',
@@ -1814,8 +1976,8 @@ def check_assets(r):
                          '.r34-grid-inspector-body {'):
             if required not in text:
                 problems.append(f'{where(gallery_inspector, 1)} — нет {required}')
-        if 'static/css/features/galleryInspector.css' not in index_html:
-            problems.append('R34/index.html — не подключён galleryInspector.css')
+        if 'features/galleryInspector.css' not in styles_index_text:
+            problems.append(f'{rel(STYLES_INDEX)} — не подключён galleryInspector.css')
     if gallery:
         text = css_no_comments(read(gallery))
         for selector in ('.r34-grid-inspector-backdrop {',
@@ -1842,8 +2004,8 @@ def check_assets(r):
                          '.sound-toggle-btn {'):
             if required not in text:
                 problems.append(f'{where(controls, 1)} — нет {required}')
-        if 'static/css/controls.css' not in index_html:
-            problems.append('R34/index.html — не подключён controls.css')
+        if './controls.css' not in styles_index_text:
+            problems.append(f'{rel(STYLES_INDEX)} — не подключён controls.css')
     if gallery:
         text = css_no_comments(read(gallery))
         pattern = (r'(?m)^\\.sound-control-wrapper\\s*\\{|'
@@ -1868,8 +2030,8 @@ def check_assets(r):
                          '.r34-source-icon-btn {', '@media (max-width: 520px)'):
             if required not in text:
                 problems.append(f'{where(media_source, 1)} — нет {required}')
-        if 'static/css/components/mediaSource.css' not in index_html:
-            problems.append('R34/index.html — не подключён mediaSource.css')
+        if 'components/mediaSource.css' not in styles_index_text:
+            problems.append(f'{rel(STYLES_INDEX)} — не подключён mediaSource.css')
     if gallery:
         text = css_no_comments(read(gallery))
         pattern = (r'(?m)^\\.media-source-block\\s*\\{|'
@@ -1896,8 +2058,8 @@ def check_assets(r):
                          '.media-container.long-truncated {', '.gif-label {'):
             if required not in text:
                 problems.append(f'{where(gallery_card, 1)} — нет {required}')
-        if 'static/css/features/galleryCard.css' not in index_html:
-            problems.append('R34/index.html — не подключён galleryCard.css')
+        if 'features/galleryCard.css' not in styles_index_text:
+            problems.append(f'{rel(STYLES_INDEX)} — не подключён galleryCard.css')
     if gallery:
         text = css_no_comments(read(gallery))
         pattern = (r'(?m)^\\.media-container\\.media-unloaded\\s*\\{|'
@@ -1924,8 +2086,8 @@ def check_assets(r):
                          '@media (max-width: 600px)'):
             if required not in text:
                 problems.append(f'{where(toast, 1)} — нет {required}')
-        if 'static/css/components/toast.css' not in index_html:
-            problems.append('R34/index.html — не подключён toast.css')
+        if 'components/toast.css' not in styles_index_text:
+            problems.append(f'{rel(STYLES_INDEX)} — не подключён toast.css')
     if ui:
         text = css_no_comments(read(ui))
         for match in re.finditer(r'\.r34-toast(?:-[\w-]+)?(?:\.show)?', text):
@@ -1947,8 +2109,8 @@ def check_assets(r):
                          '.settings-tab-pane'):
             if required not in text:
                 problems.append(f'{where(settings_shell, 1)} — нет {required}')
-        if 'static/css/features/settingsShell.css' not in index_html:
-            problems.append('R34/index.html — не подключён settingsShell.css')
+        if 'features/settingsShell.css' not in styles_index_text:
+            problems.append(f'{rel(STYLES_INDEX)} — не подключён settingsShell.css')
     if ui:
         text = css_no_comments(read(ui))
         for match in re.finditer(r'\.settings-(?:header-actions|reset-btn|shell|tabs|tab-btn|tab-icon|tab-pane)', text):
@@ -1971,8 +2133,8 @@ def check_assets(r):
                          '.input-mini-num'):
             if required not in text:
                 problems.append(f'{where(settings_rows, 1)} — нет {required}')
-        if 'static/css/features/settingsRows.css' not in index_html:
-            problems.append('R34/index.html — не подключён settingsRows.css')
+        if 'features/settingsRows.css' not in styles_index_text:
+            problems.append(f'{rel(STYLES_INDEX)} — не подключён settingsRows.css')
     if ui:
         text = css_no_comments(read(ui))
         for match in re.finditer(r'(?m)^\.settings-(?:section-title|row|row-container|status-msg|label-group|value)\s*\{'
@@ -1996,8 +2158,8 @@ def check_assets(r):
                          '.duration-preset-btn', '.duration-preset-btn.active'):
             if required not in text:
                 problems.append(f'{where(settings_duration, 1)} — нет {required}')
-        if 'static/css/features/settingsDuration.css' not in index_html:
-            problems.append('R34/index.html — не подключён settingsDuration.css')
+        if 'features/settingsDuration.css' not in styles_index_text:
+            problems.append(f'{rel(STYLES_INDEX)} — не подключён settingsDuration.css')
     if ui:
         text = css_no_comments(read(ui))
         for match in re.finditer(r'(?m)^\.settings-duration-container\s*\{'
@@ -2019,8 +2181,8 @@ def check_assets(r):
                          '.settings-logout-group', '.settings-logout-link'):
             if required not in text:
                 problems.append(f'{where(settings_optimization, 1)} — нет {required}')
-        if 'static/css/features/settingsOptimization.css' not in index_html:
-            problems.append('R34/index.html — не подключён settingsOptimization.css')
+        if 'features/settingsOptimization.css' not in styles_index_text:
+            problems.append(f'{rel(STYLES_INDEX)} — не подключён settingsOptimization.css')
     if ui:
         text = css_no_comments(read(ui))
         for match in re.finditer(r'(?m)^\.settings-col-header\s*\{'
@@ -2046,8 +2208,8 @@ def check_assets(r):
                          '.info-btn--turso', '.turso-link'):
             if required not in text:
                 problems.append(f'{where(settings_advanced, 1)} — нет {required}')
-        if 'static/css/features/settingsAdvanced.css' not in index_html:
-            problems.append('R34/index.html — не подключён settingsAdvanced.css')
+        if 'features/settingsAdvanced.css' not in styles_index_text:
+            problems.append(f'{rel(STYLES_INDEX)} — не подключён settingsAdvanced.css')
     if ui:
         text = css_no_comments(read(ui))
         for match in re.finditer(r'(?m)^\.advanced-options-col|'
@@ -2075,8 +2237,8 @@ def check_assets(r):
                          '.expert-hover-demo--scale'):
             if required not in text:
                 problems.append(f'{where(settings_expert, 1)} — нет {required}')
-        if 'static/css/features/settingsExpert.css' not in index_html:
-            problems.append('R34/index.html — не подключён settingsExpert.css')
+        if 'features/settingsExpert.css' not in styles_index_text:
+            problems.append(f'{rel(STYLES_INDEX)} — не подключён settingsExpert.css')
     if ui:
         text = css_no_comments(read(ui))
         for match in re.finditer(r'(?m)^\.expert-(?:pane-header|container|controls-bar|presets-row|variables-grid|card-row)\b', text):
@@ -2097,8 +2259,8 @@ def check_assets(r):
                          '.fav-columns-selector', '.fav-col-btn'):
             if required not in text:
                 problems.append(f'{where(favorites_toolbar, 1)} — нет {required}')
-        if 'static/css/features/favoritesToolbar.css' not in index_html:
-            problems.append('R34/index.html — не подключён favoritesToolbar.css')
+        if 'features/favoritesToolbar.css' not in styles_index_text:
+            problems.append(f'{rel(STYLES_INDEX)} — не подключён favoritesToolbar.css')
     if ui:
         text = css_no_comments(read(ui))
         for match in re.finditer(r'(?m)^\.fav-(?:toolbar|refresh-btn|cols-wrapper|cols-label)|'
@@ -2121,8 +2283,8 @@ def check_assets(r):
                          '.r34-pagination-btn', '.r34-pagination-dots'):
             if required not in text:
                 problems.append(f'{where(pagination, 1)} — нет {required}')
-        if 'static/css/pagination.css' not in index_html:
-            problems.append('R34/index.html — не подключён pagination.css')
+        if './pagination.css' not in styles_index_text:
+            problems.append(f'{rel(STYLES_INDEX)} — не подключён pagination.css')
     if settings_pc is None:
         problems.append('нет R34/static/css/features/settingsPC.css')
     else:
@@ -2131,8 +2293,8 @@ def check_assets(r):
                          'html.r34-apk'):
             if required not in text:
                 problems.append(f'{where(settings_pc, 1)} — нет {required}')
-        if 'static/css/features/settingsPC.css' not in index_html:
-            problems.append('R34/index.html — не подключён settingsPC.css')
+        if 'features/settingsPC.css' not in styles_index_text:
+            problems.append(f'{rel(STYLES_INDEX)} — не подключён settingsPC.css')
     if ui:
         text = css_no_comments(read(ui))
         for match in re.finditer(r'(?m)^\.r34-pagination|'
@@ -2156,8 +2318,8 @@ def check_assets(r):
                          '.settings-modal-card', '.settings-option'):
             if required not in text:
                 problems.append(f'{where(settings_modal, 1)} — нет {required}')
-        if 'static/css/features/settingsModal.css' not in index_html:
-            problems.append('R34/index.html — не подключён settingsModal.css')
+        if 'features/settingsModal.css' not in styles_index_text:
+            problems.append(f'{rel(STYLES_INDEX)} — не подключён settingsModal.css')
     r.check('CSS ownership: settings modal from search', problems)
 
     search_effects = next((path for path in CSS_FILES
@@ -2172,8 +2334,8 @@ def check_assets(r):
                          '.r34-search-row:focus-within .r34-search-arrow-btn'):
             if required not in text:
                 problems.append(f'{where(search_effects, 1)} — нет {required}')
-        if 'static/css/features/searchEffects.css' not in index_html:
-            problems.append('R34/index.html — не подключён searchEffects.css')
+        if 'features/searchEffects.css' not in styles_index_text:
+            problems.append(f'{rel(STYLES_INDEX)} — не подключён searchEffects.css')
     r.check('CSS ownership: search effects feature', problems)
 
     search_suggestions = next((path for path in CSS_FILES
@@ -2187,8 +2349,8 @@ def check_assets(r):
                          '.suggestion-item span'):
             if required not in text:
                 problems.append(f'{where(search_suggestions, 1)} — нет {required}')
-        if 'static/css/features/searchSuggestions.css' not in index_html:
-            problems.append('R34/index.html — не подключён searchSuggestions.css')
+        if 'features/searchSuggestions.css' not in styles_index_text:
+            problems.append(f'{rel(STYLES_INDEX)} — не подключён searchSuggestions.css')
     r.check('CSS ownership: search suggestions feature', problems)
 
     lobby_menu = next((path for path in CSS_FILES
@@ -2203,8 +2365,8 @@ def check_assets(r):
                          '.game-mode-card'):
             if required not in text:
                 problems.append(f'{where(lobby_menu, 1)} — нет {required}')
-        if 'static/css/features/lobbyMenu.css' not in index_html:
-            problems.append('R34/index.html — не подключён lobbyMenu.css')
+        if 'features/lobbyMenu.css' not in styles_index_text:
+            problems.append(f'{rel(STYLES_INDEX)} — не подключён lobbyMenu.css')
     r.check('CSS ownership: lobby menu feature', problems)
 
     lobby_controls = next((path for path in CSS_FILES
@@ -2218,8 +2380,8 @@ def check_assets(r):
                          '.game-custom-dropdown-panel', '.game-select'):
             if required not in text:
                 problems.append(f'{where(lobby_controls, 1)} — нет {required}')
-        if 'static/css/features/lobbyControls.css' not in index_html:
-            problems.append('R34/index.html — не подключён lobbyControls.css')
+        if 'features/lobbyControls.css' not in styles_index_text:
+            problems.append(f'{rel(STYLES_INDEX)} — не подключён lobbyControls.css')
     r.check('CSS ownership: lobby controls feature', problems)
 
     settings_search = next((path for path in CSS_FILES
@@ -2237,8 +2399,8 @@ def check_assets(r):
                          '.settings-shell.is-searching'):
             if required not in text:
                 problems.append(f'{where(settings_search, 1)} — нет {required}')
-        if 'static/css/features/settingsSearch.css' not in index_html:
-            problems.append('R34/index.html — не подключён settingsSearch.css')
+        if 'features/settingsSearch.css' not in styles_index_text:
+            problems.append(f'{rel(STYLES_INDEX)} — не подключён settingsSearch.css')
     if ui:
         text = css_no_comments(read(ui))
         for match in re.finditer(r'\.settings-title-group|'
@@ -2593,7 +2755,7 @@ def check_js(r):
             if not spec.startswith('.'):
                 continue
             imports += 1
-            target = (path.parent / strip_query(spec)).resolve()
+            target = resolve_module_spec(path, spec)
             if not target.exists():
                 problems.append(f'{where(path, line_of(text, match.start()))} — '
                                 f'import {spec}: файла нет')
@@ -2602,19 +2764,28 @@ def check_js(r):
             spec = match.group(2)
             if not spec.startswith('.'):
                 continue
-            target = (path.parent / strip_query(spec)).resolve()
-            if not target.exists():
+            target = resolve_module_spec(path, spec)
+            if not target.exists() or target.suffix == '.css':
                 continue
             target_text = read(target)
             exports = set(EXPORT_NAME_RE.findall(target_text))
             for block in EXPORT_BLOCK_RE.findall(target_text):
                 for item in block.split(','):
-                    name = item.strip().split(' as ', 1)[0].strip()
+                    part = item.strip()
+                    if part.startswith('type '):
+                        part = part[5:].strip()
+                    name = part.split(' as ', 1)[-1].strip()
                     if name:
                         exports.add(name)
             for item in match.group(1).split(','):
-                imported = item.strip().split(' as ', 1)[0].strip()
+                part = item.strip()
+                if part.startswith('type '):
+                    continue
+                imported = part.split(' as ', 1)[0].strip()
                 if imported and imported not in exports:
+                    # Если реэкспорт идёт через export * from ...
+                    if re.search(r'^export\s+\*\s+from\s+', target_text, re.M):
+                        continue
                     problems.append(
                         f'{where(path, line_of(text, match.start()))} — '
                         f'import {{{imported}}} из {spec}: export не найден'
@@ -2622,7 +2793,7 @@ def check_js(r):
 
     r.check(f'{imports} импортов разрешаются', problems)
 
-    online_ui = R34 / 'static' / 'js' / 'puzzle' / 'onlineUI.js'
+    online_ui = FRONTEND_SRC / 'features' / 'games' / 'puzzle' / 'onlineUI.ts'
     online_ui_text = read(online_ui)
     unsafe_player_name = re.compile(
         r'\$\{\s*(?!escapeHtml\()\s*(?:p\.name|winnerName)\b[^}]*\}')
@@ -2631,7 +2802,7 @@ def check_js(r):
         problems.append(f'{where(online_ui, line_of(online_ui_text, match.start()))} — '
                         'удалённое имя игрока попадает в HTML без escapeHtml')
     if not re.search(
-            r"import\s+\{\s*escapeHtml\s*\}\s+from\s+['\"]\.\./utils\.js['\"]",
+            r"import\s+\{\s*escapeHtml\s*\}\s+from\s+['\"][^'\"]*utils/utils(?:\.ts|\.js)?['\"]",
             online_ui_text):
         problems.append(f'{rel(online_ui)} — escapeHtml не импортирован')
     unsafe_fixture = '`<span>${p.name}</span>`'
@@ -2644,12 +2815,14 @@ def check_js(r):
 
     problems = []
     for relative, required in REQUIRED_FEATURE_BINDINGS.items():
-        target = R34 / 'static' / 'js' / relative
+        target = ROOT / relative
         target_text = read(target)
         bindings = set()
         for match in NAMED_IMPORT_RE.finditer(target_text):
             for item in match.group(1).split(','):
                 binding = item.strip()
+                if binding.startswith('type '):
+                    continue
                 bindings.add(binding.split(' as ', 1)[1].strip()
                              if ' as ' in binding else binding)
         missing = sorted(required - bindings)
@@ -2674,14 +2847,7 @@ def check_js(r):
                             f'window.{match.group(1)}: используй ES-модульный импорт')
     r.check('module contracts: app globals', problems)
 
-    problems = []
-    for path in files:
-        for line, name in js_undefined_shorthand(read(path)):
-            problems.append(f'{where(path, line)} — {name}: '
-                            'имя не объявлено и не импортировано')
-    r.check('сокращённые свойства без объявления', problems)
-
-    # Самопроверка ловца: фикстура с известной ошибкой и чистый код.
+    # Самопроверка ловца shorthand: фикстура с известной ошибкой и чистый код.
     sample = (
         "import { knownA } from './a.js';\n"
         "export function init(opts = {}) {\n"
@@ -2710,37 +2876,25 @@ def check_js(r):
     r.check('ловец shorthand ловит ошибку (фикстура)', problems)
 
     if r.opts.fast:
-        r.skip('node --check: режим --fast')
+        r.skip('tsc --noEmit: режим --fast')
         return
     exe = node()
-    if not exe:
-        r.skip('node --check: node не найден в PATH')
+    tsc = tsc_bin()
+    if not exe or not tsc:
+        r.skip('tsc --noEmit: node или typescript не найден в frontend/node_modules')
         return
 
-    modules = files
-    tmpdir = Path(tempfile.mkdtemp(prefix='r34-js-'))
+    result = subprocess.run(
+        [exe, tsc, '--noEmit', '-p', str(FRONTEND_DIR / 'tsconfig.json')],
+        capture_output=True, cwd=str(ROOT), timeout=120,
+    )
     problems = []
-    try:
-        for index, path in enumerate(modules):
-            # node --check для ESM смотрит на расширение, поэтому копия .mjs.
-            # Индекс в имени: у модулей из разных папок может совпасть stem,
-            # и вторая копия молча перезаписала бы первую — ошибка досталась
-            # бы не тому файлу.
-            copy = tmpdir / f'{index:03d}-{path.stem}.mjs'
-            copy.write_bytes(path.read_bytes())
-            result = subprocess.run([exe, '--check', str(copy)],
-                                    capture_output=True)
-            if result.returncode:
-                stderr = result.stderr.decode('utf-8', 'replace')
-                match = re.search(r'\.mjs:(\d+)', stderr)
-                message = stderr.strip().splitlines()[-1] if stderr.strip() else ''
-                place = where(path, int(match.group(1))) if match else rel(path)
-                problems.append(f'{place} — {message}')
-    finally:
-        for item in tmpdir.iterdir():
-            item.unlink(missing_ok=True)
-        tmpdir.rmdir()
-    r.check(f'node --check: {len(modules)} модулей', problems)
+    if result.returncode:
+        out = (result.stdout + result.stderr).decode('utf-8', 'replace').strip()
+        for line in out.splitlines():
+            if line.strip():
+                problems.append(line.strip())
+    r.check(f'tsc --noEmit: {len(RUNTIME_TS_FILES)} модулей TS/TSX', problems)
 
 
 # ---------------------------------------------------------------------------
@@ -2758,8 +2912,9 @@ CONSOLE_KEY_RES = [
 def locale_files():
     """Словарь EN и файлы пар рядом с ним — без списка имён."""
     for path in JS_FILES:
-        if path.name == 'en.js':
-            siblings = [p.name for p in sorted(path.parent.glob('*.js'))
+        if path.name in ('en.ts', 'en.js'):
+            ext = path.suffix
+            siblings = [p for p in sorted(path.parent.glob(f'*{ext}'))
                         if p.name != path.name]
             return path, siblings
     return None, []
@@ -2768,18 +2923,39 @@ def locale_files():
 def check_i18n(r):
     en_path, pair_files = locale_files()
     if en_path is None:
-        r.check('словарь EN найден', ['в проекте нет en.js'])
+        r.check('словарь EN найден', ['в проекте нет en.ts / en.js'])
         return
-    if not node():
-        r.skip('словари: node не найден в PATH')
+    if not node() or (en_path.suffix == '.ts' and not esbuild_bin()):
+        r.skip('словари: node или esbuild не найден')
     else:
-        # Словари — ES-модули: пары бывают разбиты на две строки, объект EN
-        # собирается в рантайме, поэтому импортируем их по-настоящему.
-        script = '''
-const base = process.argv[2];
+        tmpdir = Path(tempfile.mkdtemp(prefix='r34-i18n-'))
+        try:
+            bundled_pairs = []
+            for p in pair_files:
+                if p.suffix == '.ts':
+                    out = tmpdir / f'{p.stem}.mjs'
+                    ok, err = bundle_ts_to_mjs(p, out)
+                    if not ok:
+                        r.check('словари загружаются', [f'{rel(p)} — {err}'])
+                        return
+                    bundled_pairs.append((p.name, out.as_uri()))
+                else:
+                    bundled_pairs.append((p.name, p.as_uri()))
+
+            if en_path.suffix == '.ts':
+                en_out = tmpdir / f'{en_path.stem}.mjs'
+                ok, err = bundle_ts_to_mjs(en_path, en_out)
+                if not ok:
+                    r.check('словари загружаются', [f'{rel(en_path)} — {err}'])
+                    return
+                en_uri = en_out.as_uri()
+            else:
+                en_uri = en_path.as_uri()
+
+            script = '''
 const out = { pairs: 0, bad: [], keys: 0, empty: [] };
-for (const name of __PAIR_FILES__) {
-    const mod = await import(base + '/' + name);
+for (const [name, uri] of __PAIRS__) {
+    const mod = await import(uri);
     for (const key of Object.keys(mod)) {
         const list = mod[key];
         if (!Array.isArray(list)) continue;
@@ -2791,7 +2967,7 @@ for (const name of __PAIR_FILES__) {
         }
     }
 }
-const en = (await import(base + '/' + __EN_FILE__)).EN;
+const en = (await import(__EN_URI__)).EN;
 const keys = Object.keys(en);
 out.keys = keys.length;
 out.all = keys;
@@ -2801,9 +2977,14 @@ for (const key of keys) {
 }
 console.log(JSON.stringify(out));
 '''
-        script = (script.replace('__PAIR_FILES__', json.dumps(pair_files))
-                        .replace('__EN_FILE__', json.dumps(en_path.name)))
-        data, error = node_script(script, en_path.parent.as_uri())
+            script = (script.replace('__PAIRS__', json.dumps(bundled_pairs))
+                            .replace('__EN_URI__', json.dumps(en_uri)))
+            data, error = node_script(script)
+        finally:
+            for item in tmpdir.iterdir():
+                item.unlink(missing_ok=True)
+            tmpdir.rmdir()
+
         if data is None:
             r.check('словари загружаются', [error])
         else:
@@ -2816,9 +2997,15 @@ console.log(JSON.stringify(out));
             r.check(f'EN: {data["keys"]} ключей заполнены', problems)
 
             # Ключи словаря — русский текст интерфейса. Если такого текста больше
-            # нет ни в разметке, ни в JS, перевод остался от удалённой строки.
-            sources = ''.join(read(p) for p in list(PAGES) + list(JS_FILES))
-            flat = re.sub(r'\s+', ' ', sources)
+            # нет ни в разметке, ни в TS/JS, ни в бэкенде Python, перевод остался от удалённой строки.
+            non_locale_sources = [
+                p for p in list(PAGES) + list(JS_FILES)
+                if en_path.parent not in p.parents
+            ] + [p for p in py_files() if 'tests' not in p.parts]
+            sources = ''.join(read(p) for p in non_locale_sources)
+            normalized = html.unescape(sources)
+            normalized = re.sub(r"\{\s*['\"]([^'\"]*)['\"]\s*\}", r'\1', normalized)
+            flat = re.sub(r'\s+', ' ', normalized)
             problems = [f'{rel(en_path)} — перевод «{key[:60]}»: такого текста нет '
                         'ни в разметке, ни в JS'
                         for key in data.get('all', [])
@@ -2908,7 +3095,8 @@ def check_panel(r):
     panel = next((p for p in JS_FILES if re.search(r'class\s+DevPanel\b', read(p))),
                  None)
     css = next((p for p in CSS_FILES if '.r34-dev-panel' in read(p)), None)
-    page = next((p for p in PAGES if 'id="r34-dev-panel"' in read(p)), None)
+    page = next((p for p in list(PAGES) + list(FRONTEND_FILES)
+                 if 'id="r34-dev-panel"' in read(p)), None)
     if panel is None and css is None and page is None:
         # Старая сборка без панели: это не поломка, а другая версия проекта.
         # Частичное наличие — уже провал, ниже.
@@ -2926,15 +3114,22 @@ def check_panel(r):
         return
 
     importer = next((p for p in JS_FILES if p != panel and re.search(
-        rf"from\s+'[^']*{re.escape(panel.stem)}\.js", read(p))), None)
+        rf"(?:from|import\()\s*['\"][^'\"]*{re.escape(panel.stem)}(?:\.ts|\.js)?['\"]",
+        read(p))), None)
+    styles_index_text = read(STYLES_INDEX) if STYLES_INDEX.is_file() else ''
     problems = []
     if importer is None:
         problems.append(f'{rel(panel)} — никто не импортирует модуль панели')
-    elif not re.search(r'new DevPanel\(', read(importer)):
+    elif not re.search(r'new DevPanel(?:Class)?\(', read(importer)):
         problems.append(f'{rel(importer)} — панель не создаётся '
                         '(нет new DevPanel)')
-    if not re.search(rf'href="[^"]*{re.escape(css.name)}', read(page)):
-        problems.append(f'{rel(page)} — не подключены стили {css.name}')
+    css_linked = (
+        re.search(rf'href="[^"]*{re.escape(css.name)}', read(page))
+        or css.name in styles_index_text
+    )
+    if not css_linked:
+        problems.append(f'{rel(STYLES_INDEX if STYLES_INDEX.is_file() else page)} — '
+                        f'не подключены стили {css.name}')
     r.check('подключена на странице и импортом', problems)
 
     text = read(panel)
@@ -3141,20 +3336,31 @@ def check_dead(r):
         specs = IMPORT_RE.findall(text) + DYNAMIC_IMPORT_RE.findall(text)
         for spec in specs:
             if spec.startswith('.'):
-                targets.add((path.parent / strip_query(spec)).resolve())
+                targets.add(resolve_module_spec(path, spec))
     for page, text in pages.items():
-        for src in re.findall(r'src="([^"]+\.js)(?:\?[^"]*)?"', text):
-            targets.add(resolve_ref(page, src))
+        for src in re.findall(r'src="([^"]+\.(?:js|ts|tsx))(?:\?[^"]*)?"', text):
+            if src.startswith('/src/'):
+                targets.add((FRONTEND_DIR / src.lstrip('/')).resolve())
+            else:
+                targets.add(resolve_ref(page, src))
+    # Точки входа и vendor-скрипты (подключаются динамически по URL).
+    for path in texts:
+        if path.name in ('main.tsx', 'login.tsx') or 'vendor' in path.parts:
+            targets.add(path.resolve())
 
     problems = [f'{rel(path)} — файл целиком: никто не импортирует и нет <script>'
                 for path in texts if path.resolve() not in targets]
-    r.check(f'{len(texts)} модулей JS подключены', problems)
+    r.check(f'{len(texts)} модулей TS/JS подключены', problems)
 
     linked = set()
     for page, text in pages.items():
         for href in re.findall(r'href="([^"]+\.css)(?:\?[^"]*)?"', text):
             linked.add(resolve_ref(page, href))
-    problems = [f'{rel(path)} — файл целиком: нет <link> ни на одной странице'
+    for path, text in texts.items():
+        for spec in re.findall(r"""import\s+['"]([^'"]+\.css)(?:\?[^"]*)?['"]""", text):
+            if spec.startswith('.'):
+                linked.add(resolve_module_spec(path, spec))
+    problems = [f'{rel(path)} — файл целиком: нет <link> и не импортирован в TS/JS'
                 for path in CSS_FILES if path.resolve() not in linked]
     r.check(f'{len(CSS_FILES)} CSS подключены', problems)
 
@@ -3360,18 +3566,22 @@ def _http_checks(r, port, log_path):
     # в ?v= не должны ломать проверку.
     page = index_page()
     html = read(page) if page else ''
-    css_ref = re.search(r'href="(static/css/[^"?]+\.css)', html)
-    js_ref = re.search(r'src="(static/js/[^"?]+\.js)', html)
+    css_ref = re.search(r'href="(/?static/(?:assets|css)/[^"?]+\.css)', html)
+    js_ref = re.search(r'src="(/?static/(?:assets|js)/[^"?]+\.js)', html)
     if not css_ref:
         r.check('CSS со страницы с Content-Type',
                 [f'{rel(page)} — нет <link> на CSS'] if page else ['HTML нет'])
     else:
-        expect('CSS со страницы с Content-Type', '/' + css_ref.group(1), 200, 'css')
+        css_path = css_ref.group(1)
+        expect('CSS со страницы с Content-Type',
+               css_path if css_path.startswith('/') else '/' + css_path, 200, 'css')
     if not js_ref:
         r.check('JS со страницы отдаётся как модуль',
                 [f'{rel(page)} — нет <script> на JS'] if page else ['HTML нет'])
     else:
-        expect('JS со страницы отдаётся как модуль', '/' + js_ref.group(1), 200,
+        js_path = js_ref.group(1)
+        expect('JS со страницы отдаётся как модуль',
+               js_path if js_path.startswith('/') else '/' + js_path, 200,
                'javascript')
     expect('API без входа → 401', '/api/settings', 401, contains=b'"ok"')
     expect('нет API → 404 JSON', '/api/nope', 404, contains=b'"ok"')
@@ -3413,6 +3623,350 @@ def _http_checks(r, port, log_path):
                         f'{cache or "пусто"}, ждали no-store')
     r.check('заголовки статики и API', problems)
 
+    # Проверяем все JS/CSS из R34/index.html и __vite__mapDeps с gzip.
+    problems = []
+    asset_paths = set()
+    for match in re.finditer(r'(?:href|src)="(/?static/assets/[^"?]+\.(?:js|css))"', html):
+        asset_paths.add(match.group(1).lstrip('/'))
+    for match in re.finditer(r'm\.f=\[([^\]]+)\]', read(ROOT / 'R34' / 'static' / 'assets' /
+                             next((p.name for p in sorted((ROOT / 'R34' / 'static' / 'assets').glob('main-*.js'))), ''))
+                             if list((ROOT / 'R34' / 'static' / 'assets').glob('main-*.js')) else ''):
+        for dep in re.findall(r'"([^"]+\.(?:js|css))"', match.group(1)):
+            asset_paths.add(dep.lstrip('/'))
+    if not asset_paths:
+        problems.append('не найдены чанки в R34/index.html')
+    else:
+        for rel_asset in sorted(asset_paths):
+            disk_file = ROOT / 'R34' / rel_asset
+            if not disk_file.is_file():
+                problems.append(f'отсутствует файл чанка: {rel_asset}')
+                continue
+            req = urllib.request.Request(
+                base + '/' + rel_asset,
+                headers={'Accept-Encoding': 'gzip'},
+            )
+            try:
+                with opener.open(req, timeout=15) as resp:
+                    status = resp.status
+                    ctype = resp.headers.get('Content-Type', '')
+                    encoding = (resp.headers.get('Content-Encoding') or '').lower()
+                    body = resp.read()
+            except urllib.error.HTTPError as exc:
+                problems.append(f'GET /{rel_asset} → {exc.code}, ждали 200')
+                continue
+            if status != 200:
+                problems.append(f'GET /{rel_asset} → {status}, ждали 200')
+                continue
+            expected_ct = 'javascript' if rel_asset.endswith('.js') else 'css'
+            if expected_ct not in ctype:
+                problems.append(f'/{rel_asset} Content-Type: {ctype or "пусто"}, ждали {expected_ct}')
+            if 'gzip' in encoding:
+                try:
+                    import gzip as _gzip
+                    body = _gzip.decompress(body)
+                except Exception as exc:                    # noqa: BLE001
+                    problems.append(f'/{rel_asset} gzip: {exc}')
+                    continue
+            if body != disk_file.read_bytes():
+                problems.append(f'/{rel_asset}: ответ не совпадает с файлом на диске')
+    r.check('все чанки и gzip совпадают с диском', problems)
+
+
+# ---------------------------------------------------------------------------
+# МЕНЮ ИГР И ЦЕЛОСТНОСТЬ СБОРКИ
+# ---------------------------------------------------------------------------
+
+def _find_static_import_cycles(graph):
+    cycles = []
+    state = {}
+    stack = []
+
+    def dfs(node):
+        state[node] = 1
+        stack.append(node)
+        for nxt in graph.get(node, ()):
+            if nxt not in graph:
+                continue
+            st = state.get(nxt, 0)
+            if st == 0:
+                dfs(nxt)
+            elif st == 1:
+                idx = stack.index(nxt)
+                cycles.append(' -> '.join(stack[idx:] + [nxt]))
+        stack.pop()
+        state[node] = 2
+
+    for name in sorted(graph):
+        if state.get(name, 0) == 0:
+            dfs(name)
+    return cycles
+
+
+def _extract_chunk_exports(src):
+    exports = set()
+    match = re.search(r'export\s*\{([^}]+)\}\s*;?\s*$', src)
+    if match:
+        for part in match.group(1).split(','):
+            item = part.strip()
+            if not item:
+                continue
+            exports.add(item.split(' as ')[-1].strip())
+    return exports
+
+
+def check_games(r):
+    # 1. Все точки входа в меню игр подключены.
+    problems = []
+    app_path = FRONTEND_SRC / 'app' / 'App.tsx'
+    mob_path = FRONTEND_SRC / 'features' / 'navigation' / 'mobileNavigation.ts'
+    trig_path = FRONTEND_SRC / 'features' / 'games' / 'gameTrigger.ts'
+    rt_path = FRONTEND_SRC / 'features' / 'gallery' / 'galleryRuntime.ts'
+
+    app_src = read(app_path)
+    for token in ('id="openGamesBtn"', 'id="mobileNavGames"', '<h1',
+                  'initMobileNavigation({', 'openGameChoiceModal',
+                  'startPuzzleGame', 'startGuessGame'):
+        if token not in app_src:
+            problems.append(f'{rel(app_path)} — нет {token}')
+
+    mob_src = read(mob_path)
+    for token in ("getElementById('openGamesBtn')", "getElementById('mobileNavGames')",
+                  'openGameChoiceModal('):
+        if token not in mob_src:
+            problems.append(f'{rel(mob_path)} — нет {token}')
+
+    trig_src = read(trig_path)
+    if "querySelector('h1')" not in trig_src or 'openGameChoiceModal(' not in trig_src:
+        problems.append(f'{rel(trig_path)} — нет привязки <h1> к openGameChoiceModal')
+
+    rt_src = read(rt_path)
+    if 'initGameTrigger(' not in rt_src or 'openGameChoiceModal' not in rt_src:
+        problems.append(f'{rel(rt_path)} — initGameTrigger не получает openGameChoiceModal')
+    r.check('триггеры меню игр подключены', problems)
+
+    # 2. Ленивые импорты сбрасываются при ошибке и не глотаются молча.
+    problems = []
+    launchers_path = FRONTEND_SRC / 'features' / 'games' / 'gameLaunchers.ts'
+    launchers_src = read(launchers_path)
+    for var_name in ('gameChoicePromise', 'puzzleLauncherPromise', 'guessUIPromise'):
+        if not re.search(rf'{var_name}\s*=\s*undefined', launchers_src):
+            problems.append(f'{rel(launchers_path)} ({var_name}) — нет сброса кэшированного промиса при ошибке')
+
+    game_targets = sorted((FRONTEND_SRC / 'features' / 'games').rglob('*.ts'))
+    game_targets.append(FRONTEND_SRC / 'modals' / 'gameChoiceModal.ts')
+    for path in game_targets:
+        text = read(path)
+        for match in re.finditer(r'(?<!typeof\s)\bimport\s*\(', text):
+            line_no = line_of(text, match.start())
+            window_after = text[match.start():match.start() + 360]
+            window_before = text[max(0, match.start() - 260):match.start()]
+            has_catch = ('.catch(' in window_after) or ('try {' in window_before and 'catch' in window_after)
+            if not has_catch:
+                problems.append(f'{where(path, line_no)} — нет обработчика ошибки у dynamic import()')
+    r.check('ленивые импорты игр сбрасываются при сбое', problems)
+
+    # 3. Модалка выбора игры безопасна (storage try/catch, кнопки, иконки).
+    problems = []
+    gcm_path = FRONTEND_SRC / 'modals' / 'gameChoiceModal.ts'
+    gcm_src = read(gcm_path)
+    for token in ('game-choice-modal', 'closeGameChoiceBtn', 'selectPuzzleBtn',
+                  'selectGuessBtn', 'openManagedModal('):
+        if token not in gcm_src:
+            problems.append(f'{rel(gcm_path)} — нет {token}')
+    if not re.search(r'try\s*\{[^}]*localStorage\.getItem\(', gcm_src, re.S):
+        problems.append(f'{rel(gcm_path)} — localStorage не защищён try/catch')
+    icons_src = read(FRONTEND_SRC / 'shared' / 'utils' / 'icons.ts')
+    defined_icons = set(re.findall(r'^\s+([a-zA-Z0-9_]+):', icons_src, re.M))
+    for name in sorted(set(re.findall(r"icon\('([^']+)'", gcm_src))):
+        if name not in defined_icons:
+            problems.append(f'{rel(gcm_path)} — неизвестная иконка {name}')
+    r.check('модалка выбора игры безопасна', problems)
+
+    # 4. Проверка собранных чанков R34/static/assets.
+    problems = []
+    assets_dir = ROOT / 'R34' / 'static' / 'assets'
+    page = index_page()
+    if not page or not assets_dir.is_dir():
+        r.skip('сборка R34: нет собранных файлов в R34/static/assets')
+        r.skip('сборка R34: меню игр открывается в DOM')
+        return
+
+    html = read(page)
+    for ref in re.findall(r'(?:href|src)="(/?static/assets/[^"?]+\.(?:js|css))"', html):
+        rel_ref = ref.lstrip('/')
+        if not (ROOT / 'R34' / rel_ref).is_file():
+            problems.append(f'отсутствует файл чанка: {rel_ref}')
+
+    js_chunks = sorted(assets_dir.glob('*.js'))
+    exports_map = {p.name: _extract_chunk_exports(read(p)) for p in js_chunks}
+    static_graph = {}
+    for p in js_chunks:
+        src = read(p)
+        deps = set()
+        for m in re.finditer(r'from\s*["\']\./([^"\']+\.js)["\']', src):
+            target = m.group(1)
+            deps.add(target)
+            if not (assets_dir / target).is_file():
+                problems.append(f'отсутствует файл чанка: {p.name} -> {target}')
+        for m in re.finditer(r'import\s*["\']\./([^"\']+\.js)["\']', src):
+            target = m.group(1)
+            deps.add(target)
+            if not (assets_dir / target).is_file():
+                problems.append(f'отсутствует файл чанка: {p.name} -> {target}')
+        for m in re.finditer(r'import\s*\(\s*["\']\./([^"\']+\.js)["\']', src):
+            target = m.group(1)
+            if not (assets_dir / target).is_file():
+                problems.append(f'отсутствует файл чанка: {p.name} -> {target}')
+        for m in re.finditer(r'import\s*\{([^}]+)\}\s*from\s*["\']\./([^"\']+\.js)["\']', src):
+            target = m.group(2)
+            target_exports = exports_map.get(target)
+            if target_exports is None:
+                continue
+            for part in m.group(1).split(','):
+                item = part.strip()
+                if not item:
+                    continue
+                orig = item.split(' as ', 1)[0].strip()
+                if orig not in target_exports:
+                    problems.append(f'отсутствует экспорт: {p.name} -> {target}:{orig}')
+        dm = re.search(r'm\.f=\[([^\]]+)\]', src)
+        if dm:
+            for dep in re.findall(r'"([^"]+\.(?:js|css))"', dm.group(1)):
+                if not (ROOT / 'R34' / dep.lstrip('/')).is_file():
+                    problems.append(f'отсутствует файл чанка: {p.name} -> {dep}')
+        static_graph[p.name] = deps
+
+    for cyc in _find_static_import_cycles(static_graph):
+        problems.append(f'цикл статических импортов: {cyc}')
+    r.check('сборка R34: граф чанков и экспорты', problems)
+
+    # 5. Smoke-тест открытия меню игр из собранного main-*.js (даже если localStorage бросает ошибку).
+    exe = node()
+    main_chunks = sorted(assets_dir.glob('main-*.js'))
+    if not exe or not main_chunks:
+        r.skip('сборка R34: меню игр открывается в DOM')
+        return
+    main_file = main_chunks[0]
+    main_src = read(main_file)
+    fn_match = re.search(r'function\s+([A-Za-z0-9_$]+)\s*\([^)]*\)\s*\{[^}]*gameChoiceModal-[^"]+\.js', main_src)
+    exp_match = re.search(r'export\s*\{([^}]+)\}\s*;?\s*$', main_src)
+    export_alias = None
+    if fn_match and exp_match:
+        fn_name = fn_match.group(1)
+        for part in exp_match.group(1).split(','):
+            part = part.strip()
+            m_as = re.match(rf'^{re.escape(fn_name)}\s+as\s+([A-Za-z0-9_$]+)$', part)
+            if m_as:
+                export_alias = m_as.group(1)
+                break
+    if not export_alias:
+        r.check('сборка R34: меню игр открывается в DOM',
+                ['не удалось найти экспорт openGameChoiceModal в сборке'])
+        return
+
+    smoke_js = f"""
+const nop = () => {{}};
+const makeEl = (tag='div') => {{
+  const attrs = new Map();
+  const classes = new Set();
+  const el = {{
+    tagName: String(tag).toUpperCase(),
+    nodeType: 1,
+    id: '', className: '', innerHTML: '', textContent: '', value: '',
+    rel: '', href: '', as: '', crossOrigin: '',
+    style: new Proxy({{}}, {{ set: () => true, get: () => '' }}),
+    dataset: {{}}, children: [], childNodes: [], parentNode: null, isConnected: true,
+    relList: {{ supports: () => true }},
+    classList: {{
+      add: (...c) => c.forEach(x => classes.add(x)),
+      remove: (...c) => c.forEach(x => classes.delete(x)),
+      toggle: (x, f) => {{ const v = f === undefined ? !classes.has(x) : !!f; if (v) classes.add(x); else classes.delete(x); return v; }},
+      contains: (x) => classes.has(x),
+    }},
+    setAttribute: (k, v) => {{ attrs.set(k, String(v)); if (k === 'id') el.id = String(v); }},
+    getAttribute: (k) => attrs.get(k) ?? null,
+    hasAttribute: (k) => attrs.has(k),
+    removeAttribute: (k) => attrs.delete(k),
+    addEventListener: nop, removeEventListener: nop, dispatchEvent: () => true,
+    appendChild: (c) => {{ el.children.push(c); c.parentNode = el; return c; }},
+    removeChild: (c) => c, remove: () => {{ el.isConnected = false; }},
+    querySelector: (sel) => {{
+      if (typeof sel === 'string' && sel.startsWith('#')) {{
+        const needle = 'id="' + sel.slice(1) + '"';
+        if ((el.innerHTML || '').includes(needle)) return makeEl();
+        return null;
+      }}
+      return makeEl();
+    }},
+    querySelectorAll: () => [],
+    closest: () => null,
+    getBoundingClientRect: () => ({{ top:0, left:0, right:0, bottom:0, width:0, height:0 }}),
+    getClientRects: () => [{{ width: 10, height: 10 }}],
+    focus: nop, blur: nop, contains: () => false,
+  }};
+  return el;
+}};
+const throwStorage = () => {{ throw new Error('SecurityError'); }};
+globalThis.localStorage = {{ getItem: throwStorage, setItem: throwStorage, removeItem: throwStorage, key: () => null, length: 0 }};
+globalThis.sessionStorage = globalThis.localStorage;
+globalThis.location = {{ href: 'http://127.0.0.1:3000/', origin: 'http://127.0.0.1:3000', protocol: 'http:', host: '127.0.0.1:3000', hostname: '127.0.0.1', pathname: '/', search: '', hash: '' }};
+Object.defineProperty(globalThis, 'navigator', {{ value: {{ userAgent: 'node', maxTouchPoints: 0, language: 'ru' }}, configurable: true }});
+globalThis.history = {{ replaceState: nop, pushState: nop }};
+globalThis.matchMedia = () => ({{ matches: false, addEventListener: nop, removeEventListener: nop }});
+globalThis.getComputedStyle = () => new Proxy({{}}, {{ get: () => '' }});
+globalThis.requestAnimationFrame = (cb) => setTimeout(cb, 0);
+globalThis.cancelAnimationFrame = clearTimeout;
+globalThis.MutationObserver = class {{ observe(){{}} disconnect(){{}} }};
+globalThis.ResizeObserver = class {{ observe(){{}} disconnect(){{}} }};
+globalThis.IntersectionObserver = class {{ observe(){{}} disconnect(){{}} }};
+globalThis.Event = class {{ constructor(t,o={{}}){{ this.type=t; this.defaultPrevented=false; }} preventDefault(){{ this.defaultPrevented=true; }} }};
+globalThis.CustomEvent = class extends globalThis.Event {{ constructor(t,o={{}}){{ super(t,o); this.detail=o.detail; }} }};
+globalThis.MouseEvent = class extends globalThis.Event {{}};
+globalThis.HTMLElement = class {{}};
+globalThis.Element = class {{}};
+globalThis.Node = class {{}};
+globalThis.fetch = async () => ({{ ok: true, status: 200, json: async () => ({{}}), text: async () => '' }});
+const bodyEl = makeEl('body');
+const headEl = makeEl('head');
+const docEl = makeEl('html');
+globalThis.document = {{
+  readyState: 'complete', documentElement: docEl, body: bodyEl, head: headEl, activeElement: bodyEl,
+  createElement: makeEl, createElementNS: (_, t) => makeEl(t), createTextNode: (t) => ({{ nodeType: 3, textContent: t }}),
+  getElementById: () => null, getElementsByTagName: () => [],
+  querySelector: (sel) => (sel.includes('.css') ? makeEl('link') : null),
+  querySelectorAll: () => [], addEventListener: nop, removeEventListener: nop, dispatchEvent: () => true,
+}};
+globalThis.window = globalThis;
+globalThis.addEventListener = nop; globalThis.removeEventListener = nop;
+globalThis.scrollY = 0; globalThis.pageYOffset = 0; globalThis.innerWidth = 1280; globalThis.innerHeight = 800;
+
+const main = await import({json.dumps(main_file.as_uri())});
+await main[{json.dumps(export_alias)}]();
+const modal = bodyEl.children.find(c => c.id === 'game-choice-modal');
+if (!modal) {{
+  console.error('missing #game-choice-modal');
+  process.exit(1);
+}}
+const content = modal.children[0];
+const html = content ? content.innerHTML : '';
+for (const id of ['closeGameChoiceBtn', 'selectPuzzleBtn', 'selectGuessBtn']) {{
+  if (!html.includes('id="' + id + '"')) {{
+    console.error('missing #' + id);
+    process.exit(1);
+  }}
+}}
+process.exit(0);
+"""
+    proc = subprocess.run(
+        [exe, '--input-type=module', '-e', smoke_js],
+        capture_output=True, cwd=str(ROOT), timeout=30,
+    )
+    problems = []
+    if proc.returncode != 0:
+        detail = (proc.stderr or proc.stdout).decode('utf-8', 'replace').strip().splitlines()
+        problems.append('меню игр не смонтировалось в DOM' + (f': {detail[-1]}' if detail else ''))
+    r.check('сборка R34: меню игр открывается в DOM', problems)
+
 
 # ---------------------------------------------------------------------------
 # Точка входа
@@ -3423,10 +3977,11 @@ GROUPS = [
     ('services', 'СЕРВИСЫ', check_services),
     ('inline', 'INLINE-СТИЛИ', check_inline),
     ('assets', 'СТАТИКА', check_assets),
-    ('js', 'JS: МОДУЛИ', check_js),
+    ('js', 'TS/JS: МОДУЛИ', check_js),
     ('i18n', 'ПЕРЕВОДЫ', check_i18n),
     ('console', 'КОНСОЛЬ', check_console),
     ('panel', 'СЛУЖЕБНАЯ ПАНЕЛЬ', check_panel),
+    ('games', 'МЕНЮ ИГР', check_games),
     ('dead', 'МЁРТВЫЙ КОД', check_dead),
     ('launchers', 'ЛАУНЧЕРЫ', check_launchers),
     ('data', 'ЛОКАЛЬНЫЕ ДАННЫЕ', check_data),

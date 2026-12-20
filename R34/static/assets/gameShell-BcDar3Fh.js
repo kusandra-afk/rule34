@@ -1,0 +1,170 @@
+import{t,i as n}from"./main-CvEKebwq.js";function r(e,s,a,i=""){const l=document.createElement("div");l.id=e,l.className="game-overlay open gm-overlay gm-overlay--shell",l.setAttribute("role","dialog"),l.setAttribute("aria-modal","true"),l.setAttribute("aria-labelledby",s);const d=document.createElement("div");return d.className=`game-card gm-modal-shell gm-shell gm-shell--${a}${i?` ${i}`:""}`,{modal:l,card:d}}function c(e){const s=e.backBtnId?`<button type="button" class="gm-icon-btn" id="${e.backBtnId}" title="${t(e.backTitle||"Назад к выбору игр")}" aria-label="${t(e.backTitle||"Назад к выбору игр")}">
+                ${n("arrowLeft",{size:18})}
+            </button>`:"",a=e.closeBtnId?`<button type="button" class="gm-close-btn" id="${e.closeBtnId}" title="${t(e.closeTitle||"Закрыть")}" aria-label="${t(e.closeTitle||"Закрыть")}">
+                ${n("x",{size:18})}
+            </button>`:"";return`
+        <div class="gm-modal-header">
+            <div class="gm-modal-header-main">
+                ${s}
+                <div class="gm-hero-badge${e.onlineBadge?" gm-hero-badge--online":""}" aria-hidden="true">
+                    ${e.iconHtml}
+                </div>
+                <div class="gm-title-group">
+                    <h2 id="${e.titleId}" class="gm-modal-title">${e.titleHtml}</h2>
+                    <p class="gm-modal-subtitle">${t(e.subtitle)}</p>
+                </div>
+            </div>
+            ${a}
+        </div>
+    `}function m(e){const s=e.badge?`<span class="gm-mode-badge">${t(e.badge)}</span>`:"";return`
+        <button type="button" class="gm-mode gm-mode--${e.variant}" id="${e.id}">
+            <div class="gm-mode-head">
+                <span class="gm-mode-icon">${n(e.iconName,{size:22})}</span>
+                <span class="gm-mode-titles">
+                    <span class="gm-mode-head-line">
+                        <span class="gm-mode-title">${t(e.title)}</span>
+                        ${s}
+                    </span>
+                    <span class="gm-mode-sub">${t(e.sub)}</span>
+                </span>
+            </div>
+            <p class="gm-mode-desc">${t(e.desc)}</p>
+            <div class="gm-mode-foot">
+                <div class="gm-mode-meta">
+                    ${e.chipsHtml}
+                </div>
+                <span class="gm-mode-cta">
+                    <span class="gm-mode-cta-label">${t(e.ctaLabel)}</span>
+                    ${n("chevronRight",{size:16})}
+                </span>
+            </div>
+        </button>
+    `}function g(e){return`
+        <div ${e?`id="${e}" `:""}class="gm-warning-box">
+            <span class="gm-warning-icon" aria-hidden="true">${n("key",{size:15})}</span>
+            <span>Без ключа Metered онлайн работает только в одной сети; между разными сетями может не соединиться. Ключ вводится в меню игр.</span>
+        </div>
+    `}function u(e){return`
+        ${c({titleId:e.titleId,titleHtml:'Онлайн режим <span class="gm-beta">БЕТА</span>',subtitle:e.title,iconHtml:n("users",{size:22}),onlineBadge:!0})}
+        <div class="gm-modal-body custom-scroll">
+            <div class="gm-sync-card">
+                <div class="gm-sync-spinner" aria-hidden="true"></div>
+                <h3 class="gm-sync-title">${t(e.title)}</h3>
+                <p class="gm-sync-desc">${t(e.subtitle)}</p>
+                <div class="gm-logs">
+                    <div class="gm-logs-title">Статус подключения</div>
+                    <div id="${e.logId}" class="gm-logs-body">Подключение...</div>
+                </div>
+                <button type="button" id="${e.cancelBtnId}" class="game-btn-secondary gm-sync-cancel">Отмена</button>
+            </div>
+        </div>
+    `}function b(e){const s=e.hasTurnKey?"":`
+            <div class="gm-notice">
+                ${n("warning",{size:16})}
+                <div>
+                    <b>Ключ Metered не установлен.</b> Онлайн может работать нестабильно. Ключ вводится в главном меню игр — 5 кликов по заголовку.
+                </div>
+            </div>
+        `;return`
+        ${c({titleId:e.titleId,titleHtml:'Онлайн режим <span class="gm-beta">БЕТА</span>',subtitle:e.subtitle,iconHtml:n("users",{size:22}),onlineBadge:!0,closeBtnId:e.closeBtnId})}
+        <div class="gm-modal-body custom-scroll">
+            <div class="gm-nickbar">
+                <div class="gm-nickbar-text">
+                    <label class="gm-label" for="${e.nickInputId}">${n("user",{size:14})} Ваше имя</label>
+                    <span class="gm-hint">Так вас увидят остальные игроки.</span>
+                </div>
+                <input type="text" id="${e.nickInputId}" class="game-input gm-nick-input" value="${t(e.playerName)}" placeholder="Никнейм" maxlength="20">
+            </div>
+
+            ${e.rejoinBannerHtml||""}
+            ${s}
+
+            <div class="gm-setup-grid">
+                <section class="gm-panel">
+                    <div class="gm-panel-head">
+                        <h3 class="gm-panel-title">Присоединиться</h3>
+                        <p class="gm-panel-desc">Есть код от друга? Введите его — и вы в комнате.</p>
+                    </div>
+                    <input type="text" id="${e.joinCodeInputId}" class="game-input gm-code-input" placeholder="Код комнаты" maxlength="5" autocomplete="off" autocapitalize="characters">
+                    <input type="password" id="${e.joinPasswordInputId}" class="game-input" placeholder="Пароль, если он есть" autocomplete="new-password">
+                    <button type="button" class="game-btn-secondary gm-panel-btn" id="${e.joinBtnId}">
+                        ${n("arrowRight",{size:16})} Войти в комнату
+                    </button>
+                </section>
+
+                <section class="gm-panel gm-panel--accent">
+                    <div class="gm-panel-head">
+                        <h3 class="gm-panel-title">Создать комнату</h3>
+                        <p class="gm-panel-desc">${t(e.createDesc)}</p>
+                    </div>
+                    ${e.createExtraHtml}
+                    <input type="password" id="${e.createPasswordInputId}" class="game-input" placeholder="Пароль (необязательно)" autocomplete="new-password">
+                    <button type="button" class="game-btn-primary game-create-btn gm-panel-btn" id="${e.createBtnId}">
+                        ${n("sparkles",{size:16})} Создать комнату
+                    </button>
+                </section>
+            </div>
+        </div>
+
+        <div class="gm-modal-footer">
+            <button type="button" class="game-btn-secondary game-back-btn" id="${e.backBtnId}">
+                ${n("arrowLeft",{size:15})} Назад в меню
+            </button>
+        </div>
+    `}function v(e){const s=e.isHost?"":`
+            <div class="game-waiting-indicator gm-waiting">
+                ${n("hourglass",{size:16})} <span>Ждём, пока организатор начнёт игру</span>
+            </div>
+        `;return`
+        ${c({titleId:e.titleId,titleHtml:`${e.isHost?"Лобби Хоста":"Комната"} <span class="gm-beta">БЕТА</span>`,subtitle:e.subtitle,iconHtml:e.iconHtml,closeBtnId:e.closeBtnId})}
+        <div class="gm-modal-body custom-scroll">
+            <div class="gm-lobby">
+                <div class="gm-lobby-col">
+                    <div class="gm-room">
+                        <div class="gm-room-info">
+                            <span class="gm-label">Код комнаты</span>
+                            <strong class="gm-room-code">${t(e.roomId)}</strong>
+                        </div>
+                        <button type="button" id="${e.copyCodeBtnId}" class="game-btn-secondary gm-btn-sm">
+                            ${n("clipboard",{size:15})} <span>Копировать</span>
+                        </button>
+                    </div>
+
+                    ${e.mainSlotHtml}
+                </div>
+
+                <div class="gm-lobby-col gm-lobby-col--side">
+                    <div class="gm-card gm-card--players">
+                        <div class="gm-card-head">
+                            <span class="gm-label">Участники <b class="gm-player-count"><span id="${e.playerCountId}">1</span>/${e.maxPlayers}</b></span>
+                            <span class="gm-chip gm-chip--accent">${t(e.playersBadgeText)}</span>
+                        </div>
+                        <div id="${e.playerListId}" class="gm-players"></div>
+                    </div>
+
+                    ${s}
+
+                    <div class="gm-logs">
+                        <div class="gm-logs-title">Логи подключения</div>
+                        <div id="${e.logId}" class="gm-logs-body">Ожидание игроков...</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="gm-modal-footer gm-modal-footer--lobby">
+            ${e.footerPrimaryHtml}
+            <button type="button" class="game-btn-secondary gm-leave" id="${e.leaveBtnId}">
+                ${n("arrowLeft",{size:15})} Выйти из комнаты
+            </button>
+        </div>
+    `}function $(e,s){return e.map(a=>{const i=a.id===s,l=a.chipClass!==void 0?a.chipClass:a.isHost?" gm-chip--host":a.ready?" gm-chip--ready":"",d=a.chipText!==void 0?a.chipText:a.isHost?"Хост":a.ready?"Готов":"Не готов";return`
+                <div class="gm-player${i?" gm-player--me":""}">
+                    <div class="gm-player-name">
+                        ${a.isHost?n("crown",{size:16,className:"game-host-crown"}):n("user",{size:16})}
+                        <span>${t(a.name)}</span>
+                        ${i?'<small class="gm-you">(Вы)</small>':""}
+                    </div>
+                    <span class="gm-chip${l}">${t(d)}</span>
+                </div>
+            `}).join("")}const p={createTitle:"Создание комнаты...",createSubtitle:"Подключаемся к серверу комнат...",joinTitle:"Подключение...",joinSubtitle:e=>`Подключаемся к комнате ${e}...`,hostClosedToast:"Комната закрыта организатором. Соединение разорвано.",hostClosedModalTitle:"Комната закрыта",hostClosedModalBody:"Организатор закрыл комнату. Соединение отключено.",hostDisconnectedToast:"Соединение с организатором потеряно — можно переподключиться."};function y(e,s){const a=e&&e.message?e.message:"",i=e&&e.type?e.type:"";return s==="create"?a==="peer_broker_timeout"||i==="network"||i==="socket-error"||i==="server-error"?"Сервер комнат не отвечает. Проверьте интернет или VPN и попробуйте снова.":i==="unavailable-id"?"Свободный код комнаты занят, попробуйте ещё раз.":e instanceof TypeError?"Не удалось создать комнату. Проверьте соединение.":a||"Не удалось создать комнату. Проверьте соединение.":a==="password_required"?"Комната защищена паролем — введите его.":a==="invalid_password"?"Неверный пароль комнаты.":e instanceof TypeError?"Не удалось подключиться. Проверьте соединение.":a||"Комната не найдена или недоступна."}function h(e,s){return s?{message:`Комната ${e} закрыта. Соединение отключено.`,iconName:"ban"}:{message:`Вы покинули комнату ${e}. Соединение отключено.`,iconName:"logOut"}}function f(e,s,a){return s==="joined"?{message:`Игрок "${e}" ${a?"подключился к игре":"вошел в лобби"}`,type:"info",iconName:"user"}:s==="disconnected"?{message:`Игрок "${e}" отключился`,type:"danger",iconName:"logOut"}:{message:`Игрок "${e}" ${a?"вышел из игры":"покинул лобби"}`,type:"danger",iconName:"logOut"}}export{p as O,b as a,$ as b,r as c,u as d,y as e,f,h as g,c as h,m as i,g as j,v as r};

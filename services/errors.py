@@ -40,6 +40,6 @@ def register_error_handlers(app):
         traceback.print_exc()
         if request.path.startswith('/api/'):
             return error_response('internal_error', 500)
-        return 'Внутренняя ошибка сервера', 500
+        return 'Internal server error', 500
 
     return app

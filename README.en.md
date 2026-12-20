@@ -38,6 +38,7 @@ your keys and data never leave your machine.
 - [Themes and styling](#-themes-and-styling)
 - [Data and privacy](#-data-and-privacy)
 - [Project structure](#-project-structure)
+- [Building the frontend (for developers)](#-building-the-frontend-for-developers)
 - [Checks](#-checks)
 - [Troubleshooting](#-troubleshooting)
 - [Building the APK](#-building-the-apk)
@@ -97,8 +98,9 @@ your keys and data never leave your machine.
 
 ## 🚀 Quick start
 
-**Requirements:** Python 3.8+ (on Windows, tick *Add python.exe to PATH*),
-optionally `node` — it is only needed for the JS and dictionary checks in `tests/`.
+**Requirements:** Python 3.8+ (on Windows, tick *Add python.exe to PATH*).
+**Node.js is not required** if you just want to run the project — the built frontend is already
+inside `R34/`. You only need Node.js if you edit source files in `frontend/` and want to rebuild.
 
 ### Android (Termux)
 
@@ -202,9 +204,10 @@ synced settings and on the server, so it follows you to other devices.
 The server-side startup language lives in `R34/.secrets/language.json`. Delete that file if you
 want the server to ask again, or pass `--lang en`.
 
-English strings live in [R34/static/js/i18n/locales/en.js](R34/static/js/i18n/locales/en.js): the
+English strings live in [frontend/src/shared/i18n/locales/en.ts](frontend/src/shared/i18n/locales/en.ts): the
 dictionary is a list of "Russian text → English" pairs. Most of the interface is translated; if
-some hint is still Russian, add one line to that file — no markup changes needed.
+some hint is still Russian, add a line to that file and rebuild the frontend with `npm run build`
+(it updates `R34/` automatically).
 
 ---
 
@@ -236,7 +239,8 @@ expert style editor for detailed tweaks.
 
 ### Root
 - `server.py` — Flask app: network modes, API guard, HTTPS, startup.
-- `requirements.txt`, `requirements.lock` — Python dependencies.
+- `package.json` — frontend build, typecheck, and sync scripts.
+- `requirements.txt` — Python dependencies.
 - `run_termux.sh`, `run_windows.bat` — launchers (Android/Windows).
 - `LICENSE` — MIT.
 
@@ -244,45 +248,57 @@ expert style editor for detailed tweaks.
 - `handlers/` — `auth_routes.py` (login/session/pages), `proxy_routes.py` (Rule34 proxy), `user_routes.py` (settings/favorites/puzzles), `safescreen_routes.py`, `game_routes.py`, `room_routes.py`, `startup_sync.py`, `turso_handler.py`, plus `core_utils.py`, `storage_utils.py`, `crypto_utils.py`, `cache_utils.py`, `network_utils.py`, `console_ui.py`, `puzzle_store.py`.
 - `services/` — `favorites.py`, `puzzles.py`, `safe_screen.py`, `errors.py`.
 
-### Frontend — `R34/`
-- `index.html` — SPA shell (gallery, search, settings, games).
-- `login.html` — API key login.
-- `.secrets/` — keys and local data (do not publish).
-- `static/css/` — shared `base.css`, `primitives.css`, `search.css`, `gallery.css`, `fullscreen.css`, `controls.css`, `adaptive.css`, `ui.css`, `pagination.css`, `downloadButton.css`, `lobby.css`, `guess.css`, `devpanel.css`.
-  - `components/` — shared forms/confirm/fullscreen/media/toast modules.
-  - `features/` — settings shell/search/rows/duration/optimization/advanced/expert/PC modules, search effects/suggestions/modal, favorites toolbar, lobby menu/controls, gallery/puzzle/safe-screen modules.
-  - `responsive/` — mobile-screen overrides (`adaptiveScreens.css`) and responsive puzzle styles (`puzzle.css`).
-- `static/js/`
-  - root: `main.js`, `api.js`, `icons.js`, `utils.js`, `storage.js`, `scrollState.js`, `backgroundPause.js`, `clipboard.js`, `mediaDownload.js`, `multiplayer.js`, `tursoSync.js`, `login.js`.
-  - `config/constants.js`; `effects/ripple.js`; `vendor/peerjs.min.js`.
-  - `components/` — `gallery.js`, `cardComponent.js`, `tagSearch.js`, `videoPlayer.js`, `photoViewer.js`, `fullscreenViewer.js`, `favoritesManager.js`, `customDropdown.js`, `devPanel.js`, `expertStylesEditor.js`, `safeScreen.js`, `puzzleGame.js`, `puzzleLauncher.js`, `puzzleOnline.js`, `guessGame.js`, `guessUI.js`, `guessOnline.js`, `guessOnlineUI.js`.
-  - `components/expert/` — `expertVariableDefinitions.js`, `expertVariableUtils.js`, `expertEditorRenderer.js` (Expert Styles Editor data, helpers, rendering).
-  - `components/fullscreen/` — `fullscreenMedia.js`, `fullscreenVideoSlide.js`, `fullscreenImageSlide.js`, `fullscreenInfoPanel.js`, `fullscreenSlides.js`, `fullscreenGestures.js` (fullscreen slide assembly, video/photo slides, info panel, loading/end slides, gestures).
-  - `controllers/` — `galleryController.js`, `modeController.js`.
-  - `features/` — `galleryRuntime.js`, `gameLaunchers.js`, `gameTrigger.js`, `compactHeader.js`, `devPanel.js`, `expertStylesEditor.js`, `interactionEnhancements.js`, `mobileNavigation.js`, `rangeGradients.js`, `settingsRuntime.js`.
-  - `gallery/` — `galleryInspector.js`, `galleryLayout.js`, `galleryMediaLoader.js`, `galleryRender.js`, `galleryVideoState.js`, `galleryVirtualization.js`.
-  - `init/` — `initSafeScreen.js`, `initServerSync.js`.
-  - `modals/` — `modalManager.js`, `settingsModal.js`, `tutorialModal.js`, `gameChoiceModal.js`, `confirmModal.js`, `excludedTagsSync.js`.
-  - `puzzle/` — `puzzleDom.js`, `puzzleGrid.js`, `puzzleGeometry.js`, `puzzleUI.js`, `puzzleStyles.js`, `puzzleAudio.js`, `puzzleConfetti.js`, `puzzleDragLayout.js`, `puzzleSessionState.js`, `puzzleStorage.js`, `puzzleLoader.js`, `puzzleBoardSize.js`, `puzzleJigsaw.js`, `puzzleInit.js`, `puzzleBoardRender.js`, `puzzleBoardActions.js`, `puzzleCoop.js`, `puzzleWin.js`, `puzzleLibraryModal.js`, `puzzleStatsModal.js`, `puzzleFullImage.js`, `puzzleModalUtils.js`, `resume.js`, `session.js`, `onlineSync.js`, `onlineUI.js`.
-  - `state/` — `puzzleState.js` (active puzzle game, active flag, force-load flag and puzzle post loader) and `safeScreenState.js` (Safe Screen instance and active flag). The shared `appRefs` object is removed.
-  - Guess game gets the gallery through `getGallery`; i18n is read from `i18n.js` exports.
-  - `settings/` — `settingsTabs.js`, `apiSettings.js`, `appUpdate.js`, `appearanceSettings.js`, `backupSettings.js`, `demoScroll.js`, `languageSettings.js`, `systemSettings.js`.
-  - `settings/appearance/` — `appearanceAccent.js`, `appearanceLayoutControls.js`, `appearanceThemeControls.js`, `appearanceGalleryControls.js`, `appearanceBehaviorControls.js`, `appearanceTurso.js`, `appearancePreview.js`, `appearanceReset.js`.
-  - `theme/` — `themeManager.js`, `themePresets.js`, `adaptiveText.js`.
-  - `i18n/` — `i18n.js`, `locales/`.
-  - `utils/toast.js`.
+### Frontend source — `frontend/`
+- `index.html`, `login.html` — Vite multi-page entrypoints.
+- `scripts/sync-to-r34.mjs` — copies `frontend/dist/` into `R34/` (never touches `R34/.secrets/`).
+- `public/static/js/vendor/peerjs.min.js` — local PeerJS runtime.
+- `src/app/` — `App.tsx`, `main.tsx`, `login.tsx`, `init/`, `controllers/`, `state/`.
+- `src/pages/` — `LoginPage.tsx`.
+- `src/features/` — `gallery/` (cards, favorites, video/photo/fullscreen viewer, virtualization, inspector), `search/` (`tagSearch`, `customDropdown`), `navigation/` (compact header, mobile bottom nav, range gradients), `safeScreen/`, `settings/` (all tabs + `appearance/`), `games/` (`gameLaunchers`, `gameTrigger`, `gameShell`, `puzzle/` with 29 modules + `guess/` with 4 modules), `devtools/` (`devPanel` + `expertStylesEditor` + lazy loaders).
+- `src/modals/` — shared modal views and controllers.
+- `src/shared/` — `config/`, `services/` (`api`, `storage`, `tursoSync`, `multiplayer`, `androidBridge`), `i18n/`, `theme/`, `types/`, `utils/`, `effects/`.
+- `src/styles/` — all 51 CSS files (including `features/gameShell.css` for the shared game menu shell) + `login.css`, imported in original cascade order via `index.ts`.
+
+### Built web app — `R34/`
+- `index.html`, `login.html` — compiled entry pages served by Flask.
+- `.secrets/` — encrypted keys, session token, and local data (do not publish).
+- `static/assets/` — minified JS and CSS bundles generated by Vite.
+- `static/js/vendor/peerjs.min.js` — local PeerJS runtime.
 
 ### Other
-- `game_data/` — cached game data; `safe_screen/` — safe screen files; `android/` — Android shell (Chaquopy + WebView); `build/`, `dist/` — builds.
-- `docs/architecture/` — project map, audit rules, change register, completed fixes, inline baseline, `!important` justification.
-- `tests/` — self-checking suite (`run_tests.py`, `README.md`).
-- `.audit/`, `.cloud-attachments/`, `.freebuff/` — tooling.
+- `game_data/` — cached game data; `safe_screen/` — safe screen files; `android/` — Android shell (Chaquopy + WebView, packages `R34/`); `tests/` — self-checking suite (`run_tests.py`, `README.en.md`).
 
-Architecture and refactoring workflow:
-[project map](docs/architecture/PROJECT_MAP.md),
-[audit rules](docs/architecture/AUDIT_RULES.md),
-[change register](docs/architecture/CHANGE_REGISTER.md),
-[completed fixes](docs/architecture/COMPLETED_FIXES.md).
+---
+
+## 🛠 Building the frontend (for developers)
+
+> **Just want to use the app?** You can skip this section. `R34/` already contains the built
+> frontend — just start `server.py`, `run_windows.bat`, or `run_termux.sh`.
+
+Rebuilding is **only needed if you edit files inside `frontend/`** (React/TypeScript code, styles,
+or translations). It requires [Node.js](https://nodejs.org/).
+
+```bash
+# 1. Install frontend dependencies (once)
+npm --prefix frontend install
+
+# 2. Build React + TypeScript and update R34/ automatically
+npm run build
+```
+
+`npm run build` checks `server.py`, runs TypeScript (`tsc --noEmit`), builds the optimized Vite
+bundle into `frontend/dist/`, and syncs `index.html`, `login.html`, `static/assets/`, and
+`peerjs.min.js` into `R34/` via `frontend/scripts/sync-to-r34.mjs`. Your **`R34/.secrets/` folder
+is never touched**.
+
+Useful development commands:
+
+| Command | What it does |
+|---|---|
+| `npm run frontend:dev` | Starts the Vite dev server proxying `/api` and `/proxy` to Flask (`:3000`) |
+| `npm run lint` | Checks Python syntax and TypeScript types (`tsc --noEmit`) |
+| `npm run frontend:build` | Builds only `frontend/dist/` without syncing to `R34/` |
+| `npm run frontend:sync` | Copies the existing `frontend/dist/` build into `R34/` |
 
 ---
 
@@ -345,7 +361,7 @@ cd android
 gradlew.bat :app:assembleRelease --console=plain
 ```
 
-Before the build, the `copyAppFiles` task copies `server.py`, `handlers/`, `services/` and `R34/` into `android/app/src/main/assets/project`. The `R34/.secrets/` folder is not included in the APK. The first build downloads Gradle dependencies and Chaquopy Python packages, so it needs internet access.
+Before the build, the `copyAppFiles` task copies `server.py`, `handlers/`, `services/` and `R34/` (including the already built React frontend) into `android/app/src/main/assets/project`. The `R34/.secrets/` folder is not included in the APK. If you edited files in `frontend/`, run `npm run build` in the project root before building the APK. The first build downloads Gradle dependencies and Chaquopy Python packages, so it needs internet access.
 
 Output files:
 

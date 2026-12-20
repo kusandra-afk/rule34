@@ -1,0 +1,48 @@
+/* ── Пазлы: адаптив специфичных блоков (превью, инструменты, эмоции, продолжение) ──
+   Общие медиа-правила оболочки (.gm-*) живут в features/gameShell.css. */
+
+@media (max-width: 880px) {
+  .pz-preview {
+    height: 196px;
+  }
+}
+
+@media (max-width: 600px) {
+  .pz-resume-cta-text {
+    display: none;
+  }
+}
+
+@media (max-width: 520px) {
+  .pz-tools {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Гарантируем тап-зоны >=44px и font-size >=16px (без iOS-зума) */
+@media (hover: none), (pointer: coarse), (max-width: 720px) {
+  .gm-modal-body .pz-field-label {
+    font-size: 16px;
+  }
+  .pz-id-pill,
+  .pz-mini-btn,
+  .pz-emote-btn {
+    min-height: 44px;
+  }
+  .pz-emote-btn {
+    min-width: 44px;
+  }
+  .pz-id-row .game-input {
+    font-size: 16px;
+  }
+}
+
+@media (max-height: 540px) {
+  .pz-preview {
+    height: 118px;
+  }
+  .pz-resume {
+    padding: 10px 14px;
+    min-height: 50px;
+  }
+}

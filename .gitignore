@@ -2,6 +2,9 @@
 R34/.secrets/
 *.secrets
 
+# Node
+node_modules/
+
 # Python
 __pycache__/
 *.pyc
@@ -12,6 +15,7 @@ __pycache__/
 # Logs
 *.log
 /tmp/
+game_data/
 
 # Android
 # Ключ выпуска и его пароли: только локально, не в репозиторий.

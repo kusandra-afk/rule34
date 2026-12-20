@@ -1,0 +1,31 @@
+/* ═══════════════════════════════════════════════════════════════
+   ПАЗЛЫ: СПЕЦИФИЧНЫЕ УТИЛИТЫ МЕНЮ РЕЖИМОВ
+   Общая оболочка меню, настройки комнаты и лобби перенесена в
+   features/gameShell.css (.gm-*). Здесь остаются только классы,
+   специфичные для игры «Пазлы».
+   ═══════════════════════════════════════════════════════════════ */
+
+.pz-disabled {
+  opacity: 0.5;
+  filter: grayscale(1);
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
+.pz-svg-defs {
+  position: absolute;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+
+.pz-mode-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin: auto 0;
+  color: #fff;
+  font-weight: 700;
+  font-size: 0.92rem;
+}

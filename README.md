@@ -38,6 +38,7 @@
 - [Темы и оформление](#-темы-и-оформление)
 - [Данные и приватность](#-данные-и-приватность)
 - [Структура проекта](#-структура-проекта)
+- [Сборка фронтенда (для разработчиков)](#-сборка-фронтенда-для-разработчиков)
 - [Проверки](#-проверки)
 - [Решение проблем](#-решение-проблем)
 - [Сборка APK](#-сборка-apk)
@@ -97,8 +98,9 @@
 
 ## 🚀 Быстрый старт
 
-**Требования:** Python 3.8+ (на Windows — с галочкой *Add python.exe to PATH*),
-необязательно `node` — он нужен только для проверок JS и словарей в `tests/`.
+**Требования:** Python 3.8+ (на Windows — с галочкой *Add python.exe to PATH*).
+**Node.js не нужен**, если вы просто скачали проект и хотите его запустить — готовый интерфейс
+уже собран в папке `R34/`. Node.js понадобится только если вы сами правите исходники в `frontend/`.
 
 ### Android (Termux)
 
@@ -202,10 +204,10 @@ python server.py --mode lan --https --port 3000
 Язык старта сервера лежит в `R34/.secrets/language.json`. Удалите этот файл, если хотите,
 чтобы при следующем запуске сервер снова спросил язык; либо задайте его флагом `--lang en`.
 
-Английские строки живут в [R34/static/js/i18n/locales/en.js](R34/static/js/i18n/locales/en.js):
+Английские строки живут в [frontend/src/shared/i18n/locales/en.ts](frontend/src/shared/i18n/locales/en.ts):
 словарь — это пары «русский текст → английский». Основная часть интерфейса переведена;
-если какая-то подсказка осталась на русском — достаточно добавить одну строку в этот файл,
-менять разметку не нужно.
+если какая-то подсказка осталась на русском — добавьте строку в этот файл и пересоберите
+фронтенд командой `npm run build` (она автоматически обновит `R34/`).
 
 ---
 
@@ -244,10 +246,11 @@ python server.py --mode lan --https --port 3000
 | Папка / файл | Назначение |
 |---|---|
 | `server.py` | Точка входа Python-сервера, маршрутизация, режимы сети и запуск. |
-| `R34/` | Web SPA и статические assets приложения. |
+| `frontend/` | Исходный код интерфейса на React + TypeScript + Vite (здесь вносятся правки UI). |
+| `R34/` | Готовая собранная версия сайта (`index.html`, `login.html`, бандлы `static/assets/`, PeerJS) и локальные данные `R34/.secrets/`. |
 | `handlers/` | HTTP-слой и адаптеры backend-маршрутов. |
 | `services/` | Доменная логика избранного, пазлов и безопасного экрана. |
-| `android/` | Android shell на Chaquopy + WebView и packaging assets. |
+| `android/` | Android shell на Chaquopy + WebView и упаковка `R34/` в APK. |
 | `tests/` | Регрессионный набор и проверка целостности проекта. |
 
 ### Дерево проекта
@@ -255,23 +258,39 @@ python server.py --mode lan --https --port 3000
 ```text
 Rule34-WIP-main/
 ├── server.py                 # Flask-сервер и точка входа
+├── package.json              # скрипты сборки и проверки фронтенда
 ├── requirements.txt          # зависимости Python
-├── requirements.lock         # закрепленный набор зависимостей
 ├── run_windows.bat           # запуск сервера на Windows
 ├── run_termux.sh             # запуск сервера в Termux
-├── R34/                      # веб-клиент и локальные пользовательские данные
-│   ├── index.html            # основная SPA-оболочка
-│   ├── login.html            # форма входа по user_id/API key
+├── frontend/                 # исходники React + TypeScript (Vite)
+│   ├── index.html            # вход основного приложения
+│   ├── login.html            # вход страницы логина
+│   ├── scripts/
+│   │   └── sync-to-r34.mjs   # выгрузка frontend/dist → R34/ (не трогает .secrets/)
+│   ├── public/static/js/vendor/
+│   │   └── peerjs.min.js     # локальный PeerJS
+│   └── src/
+│       ├── app/              # App.tsx, main.tsx, login.tsx, init/, controllers/, state/
+│       ├── pages/            # LoginPage.tsx
+│       ├── features/         # gallery/, search/, navigation/, safeScreen/, settings/, games/, devtools/
+│       │   └── games/        # gameLaunchers.ts, gameTrigger.ts, gameShell.ts, puzzle/ (29), guess/ (4)
+│       ├── modals/           # общие модальные окна
+│       ├── shared/           # config/, effects/, i18n/, services/, theme/, types/, utils/
+│       └── styles/           # 51 CSS-файл (вкл. features/gameShell.css) + login.css + index.ts
+├── R34/                      # готовая сборка для Flask и APK
+│   ├── index.html            # собранная основная страница
+│   ├── login.html            # собранная страница входа
+│   ├── .secrets/             # локальные ключи и настройки (не публиковать!)
 │   └── static/
-│       ├── css/              # стили приложения и feature-модули
-│       └── js/               # ES-модули приложения
-├── handlers/                 # HTTP-маршруты и backend-adapters
+│       ├── assets/           # сжатые бандлы JS и CSS
+│       └── js/vendor/
+│           └── peerjs.min.js # локальный PeerJS
+├── handlers/                 # HTTP-маршруты и backend-адаптеры
 ├── services/                 # доменная логика backend
-├── android/                  # Android shell и asset sync
-├── tests/                    # проверки и baseline-тесты
+├── android/                  # Android shell и копирование R34/ в assets
+├── tests/                    # автопроверки проекта
 ├── game_data/                # кэш данных игр
 ├── safe_screen/              # файлы Safe Screen
-├── build/, dist/             # артефакты сборки
 └── LICENSE                   # лицензия проекта
 ```
 
@@ -279,9 +298,9 @@ Rule34-WIP-main/
 
 | Файл | Роль |
 |---|---|
-| `server.py` | Создает приложение, подключает routes/services и запускает сервер. |
+| `server.py` | Создаёт приложение, подключает routes/services и запускает сервер. |
 | `handlers/auth_routes.py` | Вход/выход, сессии, страницы и auth-cookie. |
-| `handlers/proxy_routes.py` | Ограниченный proxy к разрешенным Rule34 endpoint'ам. |
+| `handlers/proxy_routes.py` | Ограниченный proxy к разрешённым Rule34 endpoint'ам. |
 | `handlers/user_routes.py` | HTTP-интерфейс settings, избранного и данных пазлов. |
 | `handlers/safescreen_routes.py` | API и файлы режима Safe Screen. |
 | `handlers/game_routes.py` | Классификация персонажей и предзагрузка игровых данных. |
@@ -300,75 +319,22 @@ Rule34-WIP-main/
 | `services/safe_screen.py` | Расширения и политика Safe Screen. |
 | `services/errors.py` | Единые доменные ошибки backend. |
 
-### Frontend: точки входа и основные assets
+### Frontend (`frontend/src/`)
 
-| Путь | Роль |
+| Папка | Роль |
 |---|---|
-| `R34/index.html` | Основная SPA-оболочка галереи, поиска, settings и игр. |
-| `R34/login.html` | Login flow и ввод user_id/API key. |
-| `R34/.secrets/` | Локальные credentials/settings; не публиковать. |
-| `R34/static/js/main.js` | Bootstrap приложения, глобальный фасад и wiring интерфейса. |
-| `R34/static/js/api.js` | HTTP/proxy-клиент и API-ошибки. |
-| `R34/static/js/icons.js` | Общие SVG-иконки приложения. |
-| `R34/static/js/` | Корневые utilities и runtime-модули. |
-
-### Frontend: CSS-домены
-
-| Путь | Роль |
-|---|---|
-| `base.css` | Токены, reset, типографика, табы приложения и базовые keyframes. |
-| `primitives.css` | Общие кнопки, переключатели, loader/error, утилиты, эффекты и анимации. |
-| `search.css` | Панель поиска, компактная полоска, счётчик, активные теги и теги-чипсы. |
-| `gallery.css` | Core-сетка галереи, карточки и избранное. |
-| `fullscreen.css` | Shell и controls полноэкранного viewer. |
-| `controls.css` | Медиа-контролы, громкость и card-controls. |
-| `adaptive.css` | Базовые responsive-переопределения: планшеты, fullscreen, основная мобильная раскладка. |
-| `ui.css` | Небольшой остаток shared UI primitives после CH-014. |
-| `pagination.css` | Пагинация и кнопки страниц. |
-| `lobby.css` | Shared shell игровых лобби. |
-| `guess.css` | Единый feature-домен игры «Больше / Меньше». |
-| `devpanel.css` | Стили служебной developer-панели. |
-| `downloadButton.css` | Кольцо прогресса и состояния скачивания. |
-| `components/` | Shared UI-компоненты: forms/confirm/instruction/fullscreen/media metadata/details/source/toast. |
-| `features/settings*.css` | Shell, tabs, search, rows, duration, optimization, advanced, expert и PC-settings. |
-| `features/settingsModal.css` | Modal/scroll overrides settings, вынесенные из search.css. |
-| `features/settingsPreview.css` | Live preview оформления и mobile toolbar. |
-| `features/searchEffects.css` | Энергетические effects фокуса поиска и тегов. |
-| `features/searchSuggestions.css` | Выпадающие suggestions и keyboard-active states. |
-| `features/searchBar.css` | Строка поиска, кнопка режима тегов (+ / -), исключение и поведение компактной шапки. |
-| `features/lobbyMenu.css` | Меню и карточки игровых режимов. |
-| `features/lobbyControls.css` | Dropdown/toggle/checkbox controls lobby. |
-| `features/favoritesToolbar.css` | Toolbar избранного и selector колонок. |
-| `features/galleryCard.css` | Shell карточки галереи и grid states. |
-| `features/galleryInspector.css` | Multi-column inspector карточки. |
-| `features/safeScreen.css` | Overlay, settings и file list Safe Screen. |
-| `features/tutorial.css` | Tutorial badge и modal. |
-| `features/puzzle*.css` | Отдельные Puzzle feature-модули: setup/library/lobby/online/results/HUD. |
-| `responsive/adaptiveScreens.css` | Мобильная навигация, мультиколоночный режим, малые/большие экраны и low-power производительность (вынесено из adaptive.css). |
-| `responsive/puzzle.css` | Responsive Puzzle breakpoints/orientation. |
-
-### Frontend: JavaScript-домены
-
-| Папка / файл | Роль |
-|---|---|
-| Корневые модули `utils.js`, `storage.js`, `scrollState.js`, `backgroundPause.js`, `clipboard.js`, `mediaDownload.js`, `multiplayer.js`, `tursoSync.js`, `login.js` | Общие utilities верхнего уровня: storage и state, пауза фона (с явным resume-handler), clipboard/download, multiplayer, синхронизация и login. |
-| `components/` | Карточки, gallery/search/media, favorites, Safe Screen (получает галерею через `bindGallery`), puzzle/guess и dev-инструменты. `videoPlayer.js` хранит активные плееры в локальном реестре модуля. `guessGame.js` получает галерею через `getGallery`. |
-| `components/expert/` | Expert Styles Editor: `expertVariableDefinitions.js` (переменные и пресеты), `expertVariableUtils.js` (разбор значений и справка), `expertEditorRenderer.js` (рендер редактора). |
-| `components/fullscreen/` | Fullscreen viewer: `fullscreenMedia.js` (сборка и вход слайда), `fullscreenVideoSlide.js` (видео-слайд), `fullscreenImageSlide.js` (фото и слайдшоу), `fullscreenInfoPanel.js` (панель информации), `fullscreenSlides.js` (экраны загрузки/конца и loader), `fullscreenGestures.js` (жесты, клавиатура и колесо). |
-| `controllers/` | `galleryController.js` (загрузка и пагинация ленты) и `modeController.js` (режимы «Галерея»/«Избранное»; получает `gallery`, `tagSearch` и `galleryController` параметрами). |
-| `features/` | Feature runtime: `galleryRuntime.js`, `settingsRuntime.js`, `gameLaunchers.js` (`setGameServices` передаёт галерею и поиск тегов в ленивые игры), `gameTrigger.js`, `compactHeader.js`, `devPanel.js` (`getDevPanel`/`ensureDevPanel`, панель получает галерею колбэком), `expertStylesEditor.js`, `interactionEnhancements.js`, `mobileNavigation.js`, `rangeGradients.js`. |
-| `gallery/` | Layout, inspector, media loading, render/feed, video state и virtualization галереи. |
-| `init/` | Startup bootstrap: `initSafeScreen.js` создаёт и возвращает Safe Screen, `initServerSync.js` запускает серверную синхронизацию. |
-| `modals/` | `modalManager.js`, `settingsModal.js`, `tutorialModal.js`, `gameChoiceModal.js`, `confirmModal.js`, `excludedTagsSync.js`. |
-| `puzzle/` | DOM/grid/geometry/UI Puzzle, загрузка (`puzzleLoader.js`), размер поля (`puzzleBoardSize.js`), швы (`puzzleJigsaw.js`), инициализация (`puzzleInit.js`), рендер (`puzzleBoardRender.js`), действия поля (`puzzleBoardActions.js`), кооп (`puzzleCoop.js`), победа (`puzzleWin.js`), модалки (`puzzleLibraryModal.js`, `puzzleStatsModal.js`, `puzzleFullImage.js`, `puzzleModalUtils.js`), storage/session/audio/confetti и online sync. Online UI берёт галерею из `onlineMgr.game.gallery`. |
-| `state/` | Явные API состояния: `puzzleState.js` (активный пазл, флаг активности, force-load и загрузчик постов для пазла) и `safeScreenState.js` (экземпляр и активность Safe Screen). Общего `appRefs` больше нет. |
-| `settings/` | Settings tabs и интеграции API/appearance/app update/language/system. `settingsTabs.js` берёт перевод из `i18n.js`; `backupSettings.js` получает `tagSearch` и `galleryController` явными колбэками. |
-| `settings/appearance/` | Модули оформления: `appearanceAccent.js`, `appearanceLayoutControls.js`, `appearanceThemeControls.js`, `appearanceGalleryControls.js`, `appearanceBehaviorControls.js`, `appearanceTurso.js`, `appearancePreview.js`, `appearanceReset.js`. |
-| `theme/` | Theme presets, manager и adaptive text. |
-| `i18n/` | Локализация и словари RU/EN. |
-| `effects/ripple.js` | Ripple-эффект интерактивных элементов. |
-| `utils/toast.js` | Общие toast-уведомления. |
-| `vendor/peerjs.min.js` | PeerJS-клиент для multiplayer-сценариев. |
+| `app/` | Точки входа `main.tsx` и `login.tsx`, оболочка `App.tsx`, инициализация (`init/`), контроллеры (`controllers/`), состояние (`state/`). |
+| `pages/` | Полноценные страницы (`LoginPage.tsx`). |
+| `features/gallery/` | Галерея, карточки, избранное, видеоплеер, просмотр фото, полноэкранный вьюер (`fullscreen/`), виртуализация, инспектор. |
+| `features/search/` | Поиск по тегам (`tagSearch.ts`) и выпадающие списки (`customDropdown.ts`). |
+| `features/navigation/` | Компактная шапка, мобильная нижняя навигация, градиенты ползунков, улучшения отклика. |
+| `features/safeScreen/` | Безопасный экран (`safeScreen.ts`). |
+| `features/settings/` | Все вкладки настроек, API, бэкап, язык, обновления APK, система и оформление (`appearance/`). |
+| `features/games/` | Лаунчеры игр, триггеры, общая оболочка меню и сообщений (`gameShell.ts`), пазл (`puzzle/` — 29 модулей) и «Больше / Меньше» (`guess/` — 4 модуля). |
+| `features/devtools/` | Dev-панель (`devPanel.ts` + ленивый `devPanelLoader.ts`) и экспертный редактор CSS (`expertStylesEditor.ts` + `expertStylesEditorLoader.ts` + `expert/`). |
+| `modals/` | Модальные окна настроек, подтверждения, инструктажа, «Что нового», выбора игры, менеджер модалок и синхронизация исключённых тегов. |
+| `shared/` | Общая инфраструктура: `config/`, `services/` (`api`, `storage`, `tursoSync`, `multiplayer`, `androidBridge`), `i18n/`, `theme/`, `types/`, `utils/`, `effects/`. |
+| `styles/` | Все 51 CSS-файл (включая `features/gameShell.css` для общей оболочки меню игр) + `login.css`, подключаемые в строгом порядке через `styles/index.ts`. |
 
 ### Прочее
 
@@ -376,10 +342,41 @@ Rule34-WIP-main/
 |---|---|
 | `game_data/` | Локальный кэш игровых данных. |
 | `safe_screen/` | Файлы и assets режима Safe Screen. |
-| `android/` | Android shell: Chaquopy/WebView и sync web assets. |
-| `build/`, `dist/` | Служебные артефакты сборки и distribution output. |
-| `tests/run_tests.py` | Строгая самопроверка проекта и ownership guards. |
+| `android/` | Android shell: Chaquopy/WebView и копирование `R34/` в APK. |
+| `tests/run_tests.py` | Автопроверки Flask-сервера и живых маршрутов. |
 | `tests/README.md` | Описание режимов и сценариев тестового набора. |
+
+---
+
+## 🛠 Сборка фронтенда (для разработчиков)
+
+> **Просто хотите пользоваться сайтом?** Этот раздел можно пропустить. В `R34/` уже лежит
+> готовая собранная версия — просто запускайте `server.py`, `run_windows.bat` или `run_termux.sh`.
+
+Пересборка нужна **только если вы сами внесли изменения в `frontend/`** (код React/TypeScript,
+стили, переводы). Для неё потребуется [Node.js](https://nodejs.org/).
+
+```bash
+# 1. Поставить зависимости фронтенда (один раз)
+npm --prefix frontend install
+
+# 2. Собрать React + TypeScript и автоматически обновить R34/
+npm run build
+```
+
+Команда `npm run build` проверяет `server.py`, прогоняет TypeScript (`tsc --noEmit`), собирает
+оптимизированный бандл Vite в `frontend/dist/` и через `frontend/scripts/sync-to-r34.mjs`
+обновляет `R34/index.html`, `R34/login.html`, `R34/static/assets/` и `peerjs.min.js`.
+Ваша папка **`R34/.secrets/` не затрагивается**.
+
+Полезные команды для разработки:
+
+| Команда | Что делает |
+|---|---|
+| `npm run frontend:dev` | Запускает Vite dev-сервер с прокси `/api` и `/proxy` на локальный Flask (`:3000`) для быстрой правки UI |
+| `npm run lint` | Проверяет синтаксис Python и типы TypeScript (`tsc --noEmit`) |
+| `npm run frontend:build` | Собирает только `frontend/dist/` без копирования в `R34/` |
+| `npm run frontend:sync` | Повторно выгружает уже готовый `frontend/dist/` в `R34/` |
 
 ---
 
@@ -443,7 +440,7 @@ cd android
 gradlew.bat :app:assembleRelease --console=plain
 ```
 
-Перед сборкой задача `copyAppFiles` сама копирует `server.py`, `handlers/`, `services/` и `R34/` в `android/app/src/main/assets/project`. Папка `R34/.secrets/` в APK не попадает. Первая сборка скачивает зависимости Gradle и Python-пакеты Chaquopy — нужен интернет.
+Перед сборкой задача `copyAppFiles` сама копирует `server.py`, `handlers/`, `services/` и `R34/` (включая уже собранный React-фронтенд) в `android/app/src/main/assets/project`. Папка `R34/.secrets/` в APK не попадает. Если вы меняли исходники в `frontend/`, перед сборкой APK сначала выполните `npm run build` в корне проекта. Первая сборка скачивает зависимости Gradle и Python-пакеты Chaquopy — нужен интернет.
 
 Готовые файлы:
 

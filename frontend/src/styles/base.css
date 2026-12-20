@@ -1,0 +1,528 @@
+/* ============================================================
+   R34 GALLERY — BASE.CSS · GLASS REDESIGN 2026
+   Имена переменных сохранены ради настроек и «Режима разработчика»
+   ============================================================ */
+
+:root {
+  /* ============================================================
+     ДИЗАЙН-СИСТЕМА — ТОКЕНЫ
+     Все имена переменных, которые читает JS (themeManager.js,
+     expertStylesEditor.js, настройки), сохранены без изменений.
+     Добавлены шкалы отступов, длительностей, размеров шрифта и
+     недостающие токены кнопок/радиусов — единый источник истины
+     для всех примитивов интерфейса.
+     ============================================================ */
+
+  /* ── Палитра (холодный графит) ── */
+  --dark: #08090d;
+  --dark-2: #0e1016;                 /* вторичная поверхность */
+  --dark-3: #151821;                 /* приподнятая поверхность */
+  --accent: #ff3b6b;
+  --accent-rgb: 255, 59, 107;
+  --accent-alt: #ff5e8c;
+  --accent-glow: rgba(var(--accent-rgb), 0.35);
+  --light: #f4f6fb;
+  --text-muted: rgba(244, 246, 251, 0.6);
+  --error: #ff5c5c;
+  --error-rgb: 255, 92, 92;
+  --error-glow: rgba(var(--error-rgb), 0.35);
+  --success: #34e39a;
+  --warning: #f2c94c;
+
+  /* ── Градиенты заголовков ── */
+  --title-gradient: linear-gradient(120deg, #ffffff 10%, #ccd3e8 55%, var(--accent) 125%);
+  --modal-title-gradient: linear-gradient(120deg, #ffffff, #b9bfd4);
+  --end-title-gradient: linear-gradient(120deg, #ffffff, #9aa0b5);
+
+  /* ── Поверхности ── */
+  --modal-bg: rgba(8, 9, 13, 0.72);
+  /* Непрозрачная подложка модальных окон с лёгким акцентным уклоном.
+     Используется вместо стекла с backdrop-filter: размытие фона под
+     окном дорого по GPU, а видно его всё равно не было под плотным фоном. */
+  --modal-bg-solid: #14161f;
+  /* Поверхность карточек ВНУТРИ модального окна: чуть светлее подложки,
+     но непрозрачная — иначе сквозь карточку просвечивает фон окна
+     и всё снова выглядит «стеклянным». */
+  --modal-surface: #1c1f2b;
+  /* Вложенный слой внутри карточки модалки (превью, строки вариантов). */
+  --modal-surface-2: #232735;
+  --tag-bg: rgba(255, 255, 255, 0.05);
+  --suggestion-bg: rgba(14, 16, 23, 0.94);
+  --glass: rgba(255, 255, 255, 0.05);
+
+  /* ── Система стекла ── */
+  --glass-bg: rgba(255, 255, 255, 0.045);
+  --glass-bg-strong: rgba(255, 255, 255, 0.08);
+  --glass-border: rgba(255, 255, 255, 0.09);
+  --glass-border-strong: rgba(255, 255, 255, 0.18);
+  --glass-blur: 28px;
+  --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.07);
+
+  /* ── Шкала радиусов ── */
+  --radius-xs: 6px;
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 20px;
+  --radius-xl: 26px;
+  --button-radius: 10px;
+  --input-radius: 10px;
+
+  /* ── Шкала длительностей (анимации) ── */
+  --dur-fast: 120ms;
+  --dur: 200ms;
+  --dur-slow: 320ms;
+  --dur-enter: 450ms;    /* entrance анимации */
+  --transition-speed: 0.2s;          /* совместимость с экспертным режимом */
+
+  /* ── Типографика ── */
+  --site-font: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --base-font-size: 16px;
+
+  /* ── Геометрия ── */
+  --media-radius: 20px;
+  --media-gap: 24px;
+  --grid-col-width: 300px;
+  --container-max-width: 900px;
+  --gallery-max-width: 1400px;
+
+  /* ── Фон страницы (холодное амбиент-свечение) ── */
+  --body-bg:
+    radial-gradient(1200px 700px at 82% -18%, rgba(122, 92, 255, 0.11), transparent 60%),
+    radial-gradient(1000px 620px at -8% 18%, rgba(0, 170, 255, 0.08), transparent 55%),
+    radial-gradient(900px 560px at 55% 115%, rgba(var(--accent-rgb), 0.07), transparent 62%),
+    #08090d;
+
+  /* ── Hover-эффекты карточек ── */
+  --hover-transform: translateY(-6px);
+  --hover-border-color: rgba(var(--accent-rgb), 0.45);
+  --hover-box-shadow:
+    0 24px 48px rgba(0, 0, 0, 0.45),
+    0 0 0 1px rgba(var(--accent-rgb), 0.35),
+    0 0 32px rgba(var(--accent-rgb), 0.12);
+  --hover-border-glow: 0 0 20px rgba(var(--accent-rgb), 0.3);
+
+  /* ── Карточки (стеклянные по умолчанию) ── */
+  --card-bg-opacity: 0.55;
+  --card-bg-blur: 14px;
+  --card-tags-display: flex;
+  --card-border-width: 1px;
+  --card-border-color: rgba(255, 255, 255, 0.08);
+  --card-transition-speed: 0.3s;
+  --card-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+  --gradient-opacity: 0.5;
+  --tag-font-size: 11px;
+  --header-bg: rgba(10, 12, 18, 0.45);
+  --header-backdrop-filter: blur(24px) saturate(1.4);
+  --scrollbar-width: 8px;
+  --scrollbar-thumb-color: rgba(255, 255, 255, 0.14);
+
+  /* ── Кнопки ── */
+  --btn-primary-bg: var(--accent);
+  --btn-secondary-bg: var(--glass-bg-strong);
+  --btn-primary-backdrop-filter: none;
+  --btn-primary-border: none;
+  --btn-secondary-backdrop-filter: blur(10px);
+  --btn-secondary-border: 1px solid var(--glass-border);
+
+  /* ── Кривые анимации (easing) ── */
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);          /* expo-out — основная */
+  --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);    /* standard */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);     /* мягкий выход */
+  --ease-bounce: cubic-bezier(0.34, 1.56, 0.64, 1);/* пружина */
+  --ease-back: cubic-bezier(0.175, 0.885, 0.32, 1.275);/* back-out — мягкое появление с лёгким перелётом (модалки) */
+  --ease-elastic: cubic-bezier(0.68, -0.55, 0.265, 1.55); /* elastic — для entrance анимаций */
+
+  /* ── Тени (слоистые, реалистичные) ── */
+  --shadow-glow-sm: 0 0 15px rgba(var(--accent-rgb), 0.15);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4), 0 2px 8px rgba(0, 0, 0, 0.3);
+  --shadow-md: 0 4px 8px rgba(0, 0, 0, 0.3), 0 12px 32px rgba(0, 0, 0, 0.45);
+  --shadow-lg: 0 8px 16px rgba(0, 0, 0, 0.35), 0 32px 70px rgba(0, 0, 0, 0.55);
+  --focus-ring: 0 0 0 3px rgba(var(--accent-rgb), 0.22);
+
+  /* ── Нажатие кнопок: единый «press» для всех примитивов ── */
+  --press-transform: translateY(1px) scale(0.97);
+  --press-duration: 90ms;
+
+  /* ── Адаптивные цвета текста (вычисляются в JS на основе WCAG & YIQ) ── */
+  --btn-primary-color: #ffffff;
+  --btn-secondary-color: #ffffff;
+  --tag-text-color: #ffffff;
+  --card-text-color: #ffffff;
+  --card-text-muted: rgba(255, 255, 255, 0.72);
+  --modal-text-color: #ffffff;
+  --modal-text-muted: rgba(255, 255, 255, 0.72);
+  --suggestion-text-color: #ffffff;
+  --adaptive-text-main: #ffffff;
+  --adaptive-text-muted: rgba(255, 255, 255, 0.72);
+}
+
+/* Применяем адаптивный цвет к основным кнопкам.
+   Без !important: эти селекторы имеют более высокую специфичность, чем базовые
+   определения кнопок ниже, поэтому перекрывают их штатно через каскад. */
+.r34-btn-primary,
+.app-mode-btn.active,
+#toggleExpertBtn {
+  color: var(--btn-primary-color, #fff);
+}
+
+/* Применяем адаптивный цвет к вторичным кнопкам */
+.r34-btn-secondary,
+.apply-expert-btn {
+  color: var(--btn-secondary-color, #fff);
+}
+
+/* ============================================================
+   RESET & OPTIMIZATIONS
+   ============================================================ */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html {
+  font-size: var(--base-font-size, 16px);
+  scroll-behavior: smooth;
+  -webkit-text-size-adjust: 100%;
+}
+
+@media (min-width: 769px) and (hover: hover) and (pointer: fine) {
+  html {
+    scrollbar-gutter: stable;
+  }
+}
+
+html, body {
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+body {
+  font-family: var(--site-font);
+  background: var(--body-bg);
+  color: var(--adaptive-text-main, var(--light));
+  line-height: 1.5;
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+.settings-label {
+  color: var(--adaptive-text-main, var(--light));
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+.settings-section-title {
+  color: var(--adaptive-text-main, var(--light));
+  opacity: 0.9;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 1.1rem;
+}
+
+button {
+  font-family: inherit;
+}
+
+img, video {
+  display: block;
+  max-width: 100%;
+}
+
+svg {
+  display: inline-block;
+  vertical-align: middle;
+  flex-shrink: 0;
+  max-width: 100%;
+}/* ============================================================
+   GLOBAL BUTTON & ICON CENTERING RESET
+   ============================================================ */
+button,
+input[type="button"],
+input[type="submit"],
+input[type="reset"],
+.btn,
+.r34-btn-primary,
+.r34-btn-secondary,
+.r34-btn-danger,
+.col-btn,
+.fav-col-btn,
+.app-mode-btn,
+.settings-tab-btn,
+.settings-close-btn,
+.info-btn,
+.duration-preset-btn,
+.tutorial-badge-btn,
+.game-btn-primary,
+.game-btn-secondary,
+.game-cat-pill,
+.game-start-btn,
+.game-create-btn,
+.game-back-btn,
+.fav-refresh-btn,
+.video-btn,
+.sound-btn,
+.like-btn,
+.fullscreen-btn,
+.fullscreen-close-btn,
+.fullscreen-info-toggle-btn,
+.fullscreen-download-btn,
+.fullscreen-puzzle-btn,
+.scroll-to-top-btn,
+.r34-search-arrow-btn,
+.r34-tag-mode-btn,
+.r34-settings-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  vertical-align: middle;
+  box-sizing: border-box;
+}
+
+button svg,
+.btn svg,
+a svg,
+.tag svg,
+.media-tag svg,
+.badge svg,
+.chip svg,
+.pill svg {
+  display: inline-block;
+  vertical-align: middle;
+  flex-shrink: 0;
+  margin: 0;
+}
+
+::selection {
+  background: rgba(var(--accent-rgb), 0.4);
+  color: #fff;
+}
+
+/* Доступный фокус с клавиатуры для кнопок, ссылок, табов и чекбоксов.
+   Для текстовых полей, textarea и select браузер активирует :focus-visible
+   даже при клике мышью и вводе текста — поэтому внешняя квадратная рамка
+   outline для них отключена (у самих полей уже есть скруглённая подсветка
+   бордера и box-shadow, а у #tagInput — подсветка на .r34-search-row). */
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+button:focus-visible,
+a:focus-visible,
+[role="button"]:focus-visible,
+[tabindex]:not([tabindex="-1"]):not(input):not(select):not(textarea):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  box-shadow: var(--focus-ring);
+}
+
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: none;
+}
+
+input[type="checkbox"]:focus-visible,
+input[type="radio"]:focus-visible,
+input[type="color"]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.r34-toggle-switch input:focus-visible {
+  outline: none;
+}
+
+input:focus:not(:focus-visible), textarea:focus:not(:focus-visible), select:focus:not(:focus-visible), button:focus:not(:focus-visible),
+.r34-input:focus:not(:focus-visible), .r34-input-mini:focus:not(:focus-visible), .r34-search-input:focus:not(:focus-visible) {
+  outline: none;
+}
+
+.r34-input:focus, .r34-input-mini:focus, .r34-search-row:focus-within {
+  border-color: var(--accent);
+}
+
+/* ============================================================
+   SCROLLBAR
+   ============================================================ */
+::-webkit-scrollbar {
+  width: var(--scrollbar-width, 8px);
+  height: var(--scrollbar-width, 8px);
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--scrollbar-thumb-color, rgba(255, 255, 255, 0.14));
+  border-radius: 99px;
+  transition: background var(--transition-speed, 0.2s) var(--ease);
+}
+
+body.can-hover ::-webkit-scrollbar-thumb:hover, body:not(.can-hover) ::-webkit-scrollbar-thumb:active {
+  background: var(--accent);
+}
+
+/* ============================================================
+   TYPOGRAPHY
+   ============================================================ */
+h1 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  padding: 0 20px;
+  margin: 44px auto 26px;
+  text-align: center;
+  font-size: clamp(1.9rem, 4.5vw, 2.9rem);
+  font-weight: 800;
+  letter-spacing: -0.035em;
+  line-height: 1.1;
+  word-break: break-word;
+  background: var(--title-gradient);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: transparent;
+  filter: drop-shadow(0 10px 30px rgba(var(--accent-rgb), 0.16));
+  animation: fadeInDown 0.8s var(--ease);
+}
+
+/* ============================================================
+   KEYFRAMES
+   ============================================================ */
+@keyframes fadeInDown {
+  0%   { opacity: 0; transform: translateY(-18px) scale(0.97); }
+  60%  { opacity: 1; transform: translateY(3px) scale(1.006); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+@keyframes zoomIn {
+  0%   { transform: scale(0.9); opacity: 0; }
+  65%  { transform: scale(1.025); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+@keyframes spin {
+  0%   { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+@keyframes errorShake {
+  10%, 90%      { transform: translateX(-2px); }
+  20%, 80%      { transform: translateX(4px); }
+  30%, 50%, 70% { transform: translateX(-6px); }
+  40%, 60%      { transform: translateX(6px); }
+}
+
+/* Тост #error центрируется через translate(-50%, 0) — обычный errorShake
+   перезаписал бы этот сдвиг чистым translateX() и тост прыгнул бы влево
+   при каждой тряске, поэтому у него своя версия с сохранённым -50%. */
+@keyframes errorToastShake {
+  10%, 90%      { transform: translate(calc(-50% - 2px), 0); }
+  20%, 80%      { transform: translate(calc(-50% + 4px), 0); }
+  30%, 50%, 70% { transform: translate(calc(-50% - 6px), 0); }
+  40%, 60%      { transform: translate(calc(-50% + 6px), 0); }
+}
+
+@keyframes errorToastIn {
+  from { transform: translate(-50%, 16px); opacity: 0; }
+  to   { transform: translate(-50%, 0); opacity: 1; }
+}
+
+/* ============================================================
+   APP MODE TABS (Галерея / Избранное / Настройки)
+   ============================================================ */
+.app-mode-tabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: calc(100% - 32px);
+  max-width: 420px;
+  margin: 24px auto 16px;
+  padding: 5px;
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-md);
+  backdrop-filter: blur(var(--glass-blur)) saturate(1.4);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(1.4);
+  box-shadow: var(--shadow-md), var(--glass-highlight);
+  animation: fadeInDown 0.7s var(--ease);
+}
+
+.app-mode-btn {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 16px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: rgba(255, 255, 255, 0.6);
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.22s var(--ease), color 0.22s var(--ease), box-shadow 0.22s var(--ease), transform 0.15s var(--ease);
+  will-change: transform, background-color;
+  transform: translateZ(0);
+}
+
+.app-mode-btn svg {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  stroke: currentColor;
+  stroke-width: 2;
+  fill: none;
+  transition: transform 0.2s var(--ease);
+}
+
+/* :not(.active) — иначе наведение на уже активную вкладку (выше по
+   специфичности, чем .app-mode-btn.active ниже) перекрашивало её обратно в
+   серый неактивный цвет, пока раньше это маскировал инлайн-style из
+   modeController.js с наивысшим приоритетом в каскаде. */
+body.can-hover .app-mode-btn:hover:not(.active), body:not(.can-hover) .app-mode-btn:active:not(.active) {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.06);
+  transform: translateY(-1px) translateZ(0);
+}
+
+.app-mode-btn:active {
+  transform: var(--press-transform) translateZ(0);
+  transition-duration: var(--press-duration);
+}
+
+/* Активная вкладка — «капсула» с мягким подъёмом и свечением.
+   Градиент вместо плоской заливки читается как «выбранный» элемент,
+   а внутренний блик (inset) даёт ощущение стекла поверх акцента. */
+.app-mode-btn.active {
+  background: linear-gradient(135deg, var(--accent) 0%, var(--accent-alt) 100%);
+  color: var(--btn-primary-color, #fff);
+  box-shadow:
+    0 4px 14px rgba(var(--accent-rgb), 0.42),
+    inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  transform: translateZ(0);
+}
+
+.app-mode-btn.active svg {
+  transform: scale(1.06);
+}

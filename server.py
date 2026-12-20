@@ -6,6 +6,7 @@ except ImportError:
 
 import os
 import sys
+import gzip
 import time
 import logging
 import argparse
@@ -328,10 +329,80 @@ def add_cors_headers(response):
     is_static = request.path.startswith('/static/')
     # В APK файлы меняются вместе с версией приложения, поэтому статику
     # всегда перепроверяем: иначе WebView год держит старые скрипты.
-    if is_static and request.args.get('v') and not app.config.get('NO_STATIC_CACHE'):
+    is_hashed_vite_asset = request.path.startswith('/static/assets/')
+    if is_hashed_vite_asset or (is_static and request.args.get('v') and not app.config.get('NO_STATIC_CACHE')):
         response.headers['Cache-Control'] = 'public, max-age=31536000, immutable'
     elif is_static or request.path.endswith(('.html', '.css', '.js', '/')) or request.path == '/':
         response.headers['Cache-Control'] = 'no-cache, must-revalidate'
+    return _maybe_gzip_response(response, is_hashed_vite_asset)
+
+
+_GZIP_MIN_BYTES = 1024
+_GZIP_TYPES = (
+    'text/',
+    'application/javascript',
+    'application/json',
+    'application/xml',
+    'image/svg+xml',
+)
+_GZIP_ASSET_CACHE = {}
+_GZIP_ASSET_CACHE_MAX = 64
+
+
+def _add_vary(response, value):
+    existing = response.headers.get('Vary', '')
+    parts = [p.strip() for p in existing.split(',') if p.strip()]
+    if value.lower() not in {p.lower() for p in parts}:
+        parts.append(value)
+        response.headers['Vary'] = ', '.join(parts)
+
+
+def _maybe_gzip_response(response, is_immutable_asset=False):
+    if request.method == 'HEAD' or response.status_code != 200:
+        return response
+    if request.path.startswith(('/proxy', '/safe_screen')):
+        return response
+    if 'Content-Encoding' in response.headers or 'Content-Range' in response.headers:
+        return response
+    mimetype = (response.mimetype or '').lower()
+    if not any(mimetype.startswith(prefix) for prefix in _GZIP_TYPES):
+        return response
+    accept = request.headers.get('Accept-Encoding', '')
+    if 'gzip' not in accept.lower():
+        _add_vary(response, 'Accept-Encoding')
+        return response
+
+    cache_key = None
+    if is_immutable_asset:
+        cache_key = (request.path, response.headers.get('ETag', ''))
+        cached = _GZIP_ASSET_CACHE.get(cache_key)
+        if cached is not None:
+            response.direct_passthrough = False
+            response.set_data(cached)
+            response.headers['Content-Encoding'] = 'gzip'
+            response.headers['Content-Length'] = str(len(cached))
+            _add_vary(response, 'Accept-Encoding')
+            return response
+
+    try:
+        length = response.content_length
+        if length is not None and length < _GZIP_MIN_BYTES:
+            return response
+        response.direct_passthrough = False
+        raw = response.get_data()
+        if len(raw) < _GZIP_MIN_BYTES:
+            return response
+        compressed = gzip.compress(raw, compresslevel=5)
+        if len(compressed) >= len(raw):
+            return response
+        if cache_key is not None and len(_GZIP_ASSET_CACHE) < _GZIP_ASSET_CACHE_MAX:
+            _GZIP_ASSET_CACHE[cache_key] = compressed
+        response.set_data(compressed)
+        response.headers['Content-Encoding'] = 'gzip'
+        response.headers['Content-Length'] = str(len(compressed))
+        _add_vary(response, 'Accept-Encoding')
+    except Exception:
+        return response
     return response
 
 

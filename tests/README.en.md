@@ -28,7 +28,7 @@ AI also wrote this README: DeepSeek, Beam 1.0, Claude, GitHub Copilot, ChatGPT, 
 
 ```bash
 python tests/run_tests.py             # everything (~11 s), app language
-python tests/run_tests.py --fast      # skip the HTTP run and node --check
+python tests/run_tests.py --fast      # skip the HTTP run and tsc --noEmit
 python tests/run_tests.py --only js,live
 python tests/run_tests.py --list      # list groups
 python tests/run_tests.py --strict    # count skips as failures (CI)
@@ -37,7 +37,7 @@ python tests/run_tests.py --lang en   # English output
 
 | Flag | What it does |
 |---|---|
-| `--fast` | skips the live server and `node --check` |
+| `--fast` | skips the live server and `tsc --noEmit` |
 | `--only js,live` | only these groups, comma separated |
 | `--list` | prints the group keys |
 | `--strict` | a skipped check counts as a failure |
@@ -45,9 +45,10 @@ python tests/run_tests.py --lang en   # English output
 | `--lang ru\|en`, `-l` | output language; without it, the one picked in the app |
 | `--pause` / `--no-pause` | wait for Enter at the end or not |
 
-No dependencies — Python standard library only. `node` is needed for the JS and
-dictionary checks; without it those checks are reported as skipped (a failure
-under `--strict`).
+No Python dependencies — standard library only. `node`, `typescript`, and
+`esbuild` from `frontend/node_modules` are used for `tsc --noEmit`, dictionary
+checks, and `initServerSync.ts`; without them those checks are reported as
+skipped (a failure under `--strict`).
 
 Exit code: `0` — clean, `1` — failures, `2` — unknown group. In a terminal it
 waits for Enter at the end, in a pipe and in CI it does not.
@@ -56,11 +57,12 @@ waits for Enter at the end, in a pipe and in CI it does not.
 
 ## 🧭 How it works
 
-Not a list of files but the project itself: pages (`*.html`), Python, JS, CSS and
-JSON are discovered by walking the tree at any depth. A new folder, page, module
-or dictionary joins the checks without editing the test. Only foreign
-directories are skipped: `node_modules`, `vendor`, `__pycache__`, `venv`,
-`dist`, `build`.
+Not a list of files but the project itself: pages (`*.html`), Python, TS/TSX/JS
+(from `frontend/src`), CSS and JSON are discovered by walking the tree at any
+depth. A new folder, page, module or dictionary joins the checks without editing
+the test. Only foreign and compiled directories are skipped: `node_modules`,
+`vendor`, `__pycache__`, `.pw-browsers`, `venv`, `dist`, `build`,
+`R34/static/assets`.
 
 Entry points for dead-code detection are discovered too: a file with
 `if __name__ == '__main__'` or one mentioned in a launcher (`.bat`, `.sh`,
@@ -143,15 +145,16 @@ The console shows the first 6 problems per check and collapses the rest into
 | `PYTHON` | `python` | every `.py` compiles, `server` imports, routes, protected `/api` prefixes, `/api` calls from JS/HTML, session login |
 | `ASSETS` | `assets` | static links on every page, duplicate `id`s per page, HTML tag pairing, CSS braces, undefined `var(--x)`, `url()`/`@import` |
 | `SERVICES` | `services` | routes without direct file work, favorites and puzzle rules, Safe Screen, storage fault → JSON error, Android host class split |
-| `INLINE-СТИЛИ` | `inline` | inline styles and `!important` stay within the `INLINE_BASELINE.json` baseline |
-| `JS: MODULES` | `js` | relative imports, shorthand properties without declaration (`{ name }`), `node --check` |
-| `TRANSLATIONS` | `i18n` | ru→en pairs, the `EN` dictionary, translations with no matching text in the UI, console strings in both languages |
+| `INLINE-СТИЛИ` | `inline` | inline styles and `!important` stay within `INLINE_BASELINE.json` (skipped cleanly when the file is absent) |
+| `TS/JS: MODULES` | `js` | relative TS/TSX/JS imports and exports, remote nickname XSS escaping, module contracts, `tsc --noEmit` |
+| `TRANSLATIONS` | `i18n` | ru→en pairs from `locales/*.ts` (bundled via `esbuild`), the `EN` dictionary, translations with no matching text in markup/TS/JS/Python (with HTML entity unescaping and JSX space normalization), console strings in both languages |
 | `CONSOLE` | `console` | duration format, log filter, startup report |
-| `DEV PANEL` | `panel` | wiring, visibility inside mini-games, dragging with saved position, phone styles, labels; if the build has no panel at all the group is skipped, not failed |
-| `DEAD CODE` | `dead` | modules with no imports/`<script>`, functions and classes with no calls, unused `export`s, CSS with no `<link>`, dead CSS variables |
+| `DEV PANEL` | `panel` | wiring (`App.tsx`, `devPanelLoader.ts`, `styles/index.ts`), visibility inside mini-games, dragging with saved position, phone styles, labels; if the build has no panel at all the group is skipped, not failed |
+| `GAMES MENU` | `games` | games menu triggers, lazy `import()` cache reset and error handling, `#game-choice-modal` resilience to blocked `localStorage` and valid icons, `R34` chunk/export graph, DOM smoke check opening the menu from the built bundle |
+| `DEAD CODE` | `dead` | modules with no imports/`<script>`, functions and classes with no calls, unused `export`s, CSS with no `<link>` or TS/JS import, dead CSS variables |
 | `LAUNCHERS` | `launchers` | `.bat` in UTF-8/CRLF with `chcp 65001`, the termux script |
 | `LOCAL DATA` | `data` | every JSON in the project (`game_data`, `.secrets`, new configs) |
-| `LIVE SERVER` | `live` | statuses and Content-Types of a real server, `.secrets` unreachable, `nosniff` on static, `no-store` on `/api` |
+| `LIVE SERVER` | `live` | statuses and Content-Types of a real server, `.secrets` unreachable, `nosniff` on static, `no-store` on `/api`, all chunks and gzip responses match disk |
 
 ---
 
@@ -168,7 +171,7 @@ The checks are deliberately conservative so they do not shout at live code:
 - A JS export counts as live when its name appears anywhere else: in another
   module, on a page or inside its own file. That keeps normal internal exports
   alive; only names that never appear again stay dead.
-- `login.js` lives in `login.html`: any `*.html` counts as a page.
+- `login.tsx` lives in `login.html`: any `*.html` counts as a page.
 - A CSS variable counts as live when it is read through `var(--x)` or mentioned
   in JS/HTML (`style.setProperty('--x', …)`). A read with no definition and no
   `var(--x, fallback)` is a separate `ASSETS` check: the browser silently drops

@@ -1,0 +1,115 @@
+/* ═══════════════════════════════════════════════════════════════
+   ПАЗЛЫ: СПЕЦИФИЧНЫЙ БЛОК ЛОББИ (ПРЕВЬЮ, ID, ДЕТАЛИ)
+   Общая сетка лобби, код комнаты, список игроков и логи живут в
+   features/gameShell.css (.gm-*).
+   ═══════════════════════════════════════════════════════════════ */
+
+.pz-id-pill {
+  appearance: none;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 0.76rem;
+  font-weight: 700;
+  min-height: 36px;
+  padding: 6px 11px;
+  border-radius: 10px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #fbbf24;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease);
+}
+
+body.can-hover .pz-id-pill:hover {
+  background: rgba(255, 255, 255, 0.13);
+  border-color: rgba(251, 191, 36, 0.45);
+}
+
+.pz-id-pill:active {
+  background: rgba(251, 191, 36, 0.18);
+  transform: scale(0.96);
+}
+
+.pz-mini-btn {
+  appearance: none;
+  font: inherit;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  color: rgba(255, 255, 255, 0.88);
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease);
+  white-space: nowrap;
+}
+
+body.can-hover .pz-mini-btn:hover {
+  background: rgba(255, 255, 255, 0.13);
+  border-color: rgba(255, 255, 255, 0.25);
+  color: #fff;
+}
+
+.pz-mini-btn:active {
+  background: rgba(255, 255, 255, 0.18);
+  transform: scale(0.96);
+}
+
+.pz-mini-btn--solid {
+  min-height: 44px;
+  padding: 8px 16px;
+  font-size: 0.84rem;
+  background: rgba(var(--accent-rgb), 0.22);
+  border-color: rgba(var(--accent-rgb), 0.48);
+  color: #fff;
+}
+
+body.can-hover .pz-mini-btn--solid:hover {
+  background: rgba(var(--accent-rgb), 0.32);
+  border-color: var(--accent, #ff3b6b);
+}
+
+.pz-mini-btn:disabled { opacity: 0.5; cursor: default; transform: none; }
+
+.pz-preview {
+  width: 100%;
+  height: clamp(200px, 30dvh, 340px);
+  border-radius: 12px;
+  background-color: rgba(0, 0, 0, 0.38);
+  background-size: contain;
+  background-position: center;
+  background-repeat: no-repeat;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.pz-tools {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  text-align: left;
+}
+
+.pz-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+
+.pz-field-label {
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.54);
+}
+
+.pz-select { font-weight: 700; cursor: pointer; font-size: 0.88rem; }
+.pz-id-row { display: flex; gap: 8px; align-items: stretch; }
+.pz-id-row .game-input { flex: 1 1 auto; min-width: 0; min-height: 44px; padding: 10px 12px; font-size: 0.9rem; }

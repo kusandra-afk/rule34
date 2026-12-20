@@ -45,8 +45,8 @@ def start(project_dir, port, lang):
         sys.path.insert(0, project_dir)
 
     language = _saved_language(project_dir, lang)
-    # --no-static-cache: файлы проекта меняются вместе с версией APK, а
-    # WebView иначе держит старые скрипты в кэше на год.
+    # --no-static-cache: HTML и нехэшированные скрипты перепроверяются при каждом
+    # обновлении APK; хэшированные бандлы /static/assets/* остаются в immutable-кэше.
     sys.argv = ['server.py', '--mode', 'local', '--port', str(int(port)),
                 '--lang', language, '--no-static-cache']
 
