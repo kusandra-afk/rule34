@@ -13,6 +13,8 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import android.util.Log;
 
 /**
@@ -25,6 +27,7 @@ final class AppUpdate {
     private static final String API = "https://api.github.com/repos/" + REPO + "/releases/latest";
     private static final String TAGS_API = "https://api.github.com/repos/" + REPO + "/releases/tags/";
     private static final String WEB_LATEST = "https://github.com/" + REPO + "/releases/latest";
+    private static final String ATOM = "https://github.com/" + REPO + "/releases.atom";
     private static final String APK_NAME = "Rule34-Gallery.apk";
 
     interface Progress {
@@ -99,7 +102,111 @@ final class AppUpdate {
         info.apkSize = 0;
         info.apkUrl = "https://github.com/" + REPO + "/releases/download/"
                 + tag + "/" + APK_NAME;
+        // Описание релиза — из Atom-ленты: у неё нет лимита запросов.
+        try {
+            Info feed = fromAtom(tag);
+            if (feed != null && feed.notes != null) {
+                info.notes = feed.notes;
+            }
+        } catch (Exception ignored) {
+            // Без описания обновление всё равно можно скачать.
+        }
         return info;
+    }
+
+    /** Находит релиз по тегу в Atom-ленте релизов GitHub. null — нет такого. */
+    private static Info fromAtom(String tag) throws Exception {
+        if (tag == null || tag.isEmpty()) {
+            return null;
+        }
+        String feed = fetchRaw(ATOM);
+        Matcher entries = Pattern.compile("(?s)<entry>(.*?)</entry>").matcher(feed);
+        while (entries.find()) {
+            String entry = entries.group(1);
+            String id = firstGroup(entry, "<id>([^<]*)</id>");
+            if (id == null || !id.trim().endsWith("/" + tag)) {
+                continue;
+            }
+            Info info = new Info();
+            info.tag = tag;
+            info.version = parse(tag);
+            info.notes = extractNotes(entry);
+            info.apkSize = 0;
+            info.apkUrl = "https://github.com/" + REPO + "/releases/download/"
+                    + tag + "/" + APK_NAME;
+            return info;
+        }
+        return null;
+    }
+
+    private static String extractNotes(String entry) {
+        Matcher content = Pattern.compile("(?s)<content[^>]*>(.*?)</content>").matcher(entry);
+        if (!content.find()) {
+            return "";
+        }
+        return htmlToText(unescapeEntities(content.group(1).trim()));
+    }
+
+    private static String firstGroup(String text, String regex) {
+        Matcher matcher = Pattern.compile(regex, Pattern.DOTALL).matcher(text);
+        return matcher.find() ? matcher.group(1) : null;
+    }
+
+    /** Простой HTML описания релиза -> текст, который понимает окно «Что нового». */
+    private static String htmlToText(String html) {
+        String s = html.replace("\r\n", "\n").replace("\r", "\n");
+        s = s.replaceAll("(?is)<h[1-6][^>]*>(.*?)</h[1-6]>", "\n## $1\n");
+        s = s.replaceAll("(?i)<li[^>]*>", "\n- ");
+        s = s.replaceAll("(?i)</li>", "");
+        s = s.replaceAll("(?i)<(?:/?p|br|/?ul|/?ol|/?div|/?blockquote|/?pre|/?table|/?tr)[^>]*>", "\n");
+        s = s.replaceAll("(?is)<strong[^>]*>(.*?)</strong>", "**$1**");
+        s = s.replaceAll("(?is)<b[^>]*>(.*?)</b>", "**$1**");
+        s = s.replaceAll("(?is)<em[^>]*>(.*?)</em>", "*$1*");
+        s = s.replaceAll("(?is)<code[^>]*>(.*?)</code>", "`$1`");
+        s = s.replaceAll("(?is)<a[^>]*href=\"([^\"]+)\"[^>]*>(.*?)</a>", "[$2]($1)");
+        s = s.replaceAll("(?s)<[^>]+>", "");
+        s = unescapeEntities(s);
+        s = s.replaceAll("[ \\t]+\\n", "\n");
+        s = s.replaceAll("\\n{3,}", "\n\n");
+        return s.trim();
+    }
+
+    private static String unescapeEntities(String text) {
+        String s = text;
+        Matcher numeric = Pattern.compile("&#(x?)([0-9a-fA-F]+);").matcher(s);
+        StringBuffer out = new StringBuffer();
+        while (numeric.find()) {
+            String replacement;
+            try {
+                int code = Integer.parseInt(numeric.group(2),
+                        numeric.group(1).isEmpty() ? 10 : 16);
+                replacement = new String(Character.toChars(code));
+            } catch (Exception error) {
+                replacement = "";
+            }
+            numeric.appendReplacement(out, Matcher.quoteReplacement(replacement));
+        }
+        numeric.appendTail(out);
+        s = out.toString();
+        s = s.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"")
+                .replace("&#39;", "'").replace("&apos;", "'").replace("&nbsp;", " ")
+                .replace("&amp;", "&");
+        return s;
+    }
+
+    private static String fetchRaw(String apiUrl) throws IOException {
+        HttpURLConnection connection = (HttpURLConnection) new URL(apiUrl).openConnection();
+        connection.setRequestProperty("User-Agent", "R34Gallery-Android");
+        connection.setConnectTimeout(15000);
+        connection.setReadTimeout(20000);
+        int code = connection.getResponseCode();
+        if (code != 200) {
+            connection.disconnect();
+            throw new IOException("GitHub ответил " + code);
+        }
+        String body = readAll(connection.getInputStream());
+        connection.disconnect();
+        return body;
     }
 
     /**
@@ -125,6 +232,17 @@ final class AppUpdate {
             try {
                 return fetchRelease(TAGS_API + clean);
             } catch (IOException withoutV) {
+                // API мог ответить 403 (лимит запросов). Atom-лента релизов
+                // без лимита и содержит то же описание.
+                try {
+                    Info fromFeed = fromAtom("v" + clean);
+                    if (fromFeed != null && fromFeed.notes != null
+                            && !fromFeed.notes.isEmpty()) {
+                        return fromFeed;
+                    }
+                } catch (Exception ignored) {
+                    // Нет сети — попробуем последний релиз ниже.
+                }
                 Info latest = latest();
                 if (latest != null && latest.version != null
                         && compare(latest.version, parse(clean)) == 0) {
