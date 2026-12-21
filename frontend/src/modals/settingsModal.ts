@@ -13,6 +13,7 @@ import { initSettingsTabs } from '../features/settings/settingsTabs';
 import { initSystemSettings } from '../features/settings/systemSettings';
 import { initAppearanceSettings, type AppearanceGalleryServices } from '../features/settings/appearanceSettings';
 import { initDemoScroll } from '../features/settings/demoScroll';
+import { applyDbSyncFieldsDisabled, applyDbSyncProviderHints } from '../features/settings/appearance/appearanceDbSync';
 import type { BackupGalleryControllerLike, BackupTagSearchLike } from '../features/settings/backupSettings';
 
 export type SettingsGalleryServices = AppearanceGalleryServices & {
@@ -151,9 +152,9 @@ export function initSettingsModal(options: SettingsModalOptions = {}): void {
         });
     }
 
-    function updateDurationContainerUI(enabled: boolean): void {
+    function updateDurationContainerUI(_enabled: boolean): void {
         if (settingsMinDurationContainer) {
-            settingsMinDurationContainer.classList.toggle('settings-control-disabled', !enabled);
+            settingsMinDurationContainer.classList.remove('settings-control-disabled', 'is-inactive');
         }
     }
 
@@ -166,6 +167,7 @@ export function initSettingsModal(options: SettingsModalOptions = {}): void {
 
     function handleDurationChange(val: number): void {
         if (isNaN(val) || val < 0) val = 0;
+        if (val > 3600) val = 3600;
         if (settingsMinDurationInput) {
             settingsMinDurationInput.value = String(val);
             setRangeGradient(settingsMinDurationInput);
@@ -173,12 +175,14 @@ export function initSettingsModal(options: SettingsModalOptions = {}): void {
         localStorage.setItem('r34_min_duration', val.toString());
         updateDurationPresetUI(val);
 
-        const gallery = galleryServices.gallery;
-        if (gallery && typeof gallery.applyDurationFilter === 'function') {
-            gallery.applyDurationFilter();
-        }
-        if (gallery && typeof gallery.updateCountDisplay === 'function') {
-            gallery.updateCountDisplay();
+        if (localStorage.getItem('r34_min_duration_enabled') === 'true') {
+            const gallery = galleryServices.gallery;
+            if (gallery && typeof gallery.applyDurationFilter === 'function') {
+                gallery.applyDurationFilter();
+            }
+            if (gallery && typeof gallery.updateCountDisplay === 'function') {
+                gallery.updateCountDisplay();
+            }
         }
     }
 
@@ -353,18 +357,36 @@ export function initSettingsModal(options: SettingsModalOptions = {}): void {
                 settingsDeveloperModeCheckbox.checked = localStorage.getItem('r34_dev_mode') === 'true';
             }
 
-            // Turso sync settings
-            const settingsTursoSyncCheckbox = document.getElementById('settingsTursoSyncCheckbox') as HTMLInputElement | null;
-            const settingsTursoUrl = document.getElementById('settingsTursoUrl') as HTMLInputElement | null;
-            const settingsTursoToken = document.getElementById('settingsTursoToken') as HTMLInputElement | null;
-            if (settingsTursoSyncCheckbox) {
-                settingsTursoSyncCheckbox.checked = localStorage.getItem('r34_turso_sync_enabled') === 'true';
+            // External DB sync settings (libSQL / sqld / custom REST)
+            const settingsDbSyncCheckbox = document.getElementById('settingsDbSyncCheckbox') as HTMLInputElement | null;
+            const settingsDbProvider = document.getElementById('settingsDbProvider') as HTMLSelectElement | null;
+            const settingsDbUrl = document.getElementById('settingsDbUrl') as HTMLInputElement | null;
+            const settingsDbToken = document.getElementById('settingsDbToken') as HTMLInputElement | null;
+            const rawDbEnabled =
+                localStorage.getItem('r34_db_sync_enabled') ??
+                localStorage.getItem('r34_turso_sync_enabled');
+            const dbEnabled = rawDbEnabled === 'true';
+            const dbProvider =
+                localStorage.getItem('r34_db_provider') === 'custom_rest' ? 'custom_rest' : 'libsql';
+            if (settingsDbSyncCheckbox) {
+                settingsDbSyncCheckbox.checked = dbEnabled;
             }
-            if (settingsTursoUrl) {
-                settingsTursoUrl.value = localStorage.getItem('r34_turso_url') || '';
+            if (settingsDbProvider) {
+                settingsDbProvider.value = dbProvider;
             }
-            if (settingsTursoToken) {
-                settingsTursoToken.value = localStorage.getItem('r34_turso_token') || '';
+            applyDbSyncFieldsDisabled(dbEnabled);
+            applyDbSyncProviderHints(dbProvider);
+            if (settingsDbUrl) {
+                settingsDbUrl.value =
+                    localStorage.getItem('r34_db_url') ??
+                    localStorage.getItem('r34_turso_url') ??
+                    '';
+            }
+            if (settingsDbToken) {
+                settingsDbToken.value =
+                    localStorage.getItem('r34_db_token') ??
+                    localStorage.getItem('r34_turso_token') ??
+                    '';
             }
 
             resetSettingsSearch?.();

@@ -375,10 +375,16 @@ async function importExpertCssFromText(text: string): Promise<void> {
     }
 }
 
+let backupSettingsAbort: AbortController | null = null;
+
 export function initBackupSettings({
     getTagSearch: tagSearchProvider,
     getGalleryController: galleryControllerProvider
 }: BackupSettingsOptions = {}): void {
+    backupSettingsAbort?.abort();
+    backupSettingsAbort = new AbortController();
+    const { signal } = backupSettingsAbort;
+
     if (typeof tagSearchProvider === 'function') getTagSearch = tagSearchProvider;
     if (typeof galleryControllerProvider === 'function') getGalleryController = galleryControllerProvider;
     const exportTagsBtn = document.getElementById('settingsExportExcludedTagsBtn');
@@ -389,23 +395,23 @@ export function initBackupSettings({
     if (exportTagsBtn) {
         exportTagsBtn.addEventListener('click', () => {
             void exportExcludedTags();
-        });
+        }, { signal });
     }
     if (importTagsBtn) {
         importTagsBtn.addEventListener('click', async () => {
             const text = await pickTextFile();
             if (text !== null) await importExcludedTagsFromText(text);
-        });
+        }, { signal });
     }
     if (exportCssBtn) {
         exportCssBtn.addEventListener('click', () => {
             void exportExpertCss();
-        });
+        }, { signal });
     }
     if (importCssBtn) {
         importCssBtn.addEventListener('click', async () => {
             const text = await pickTextFile();
             if (text !== null) await importExpertCssFromText(text);
-        });
+        }, { signal });
     }
 }

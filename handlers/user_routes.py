@@ -1,4 +1,4 @@
-"""Маршруты данных пользователя: избранное, теги, настройки, Turso, пазлы.
+"""Маршруты данных пользователя: избранное, теги, настройки, синхронизация БД, пазлы.
 
 Здесь только разбор HTTP-запроса и ответ JSON. Правила и работу с хранилищем
 выполняют services/favorites.py и services/puzzles.py; ошибки домена
@@ -6,16 +6,18 @@
 """
 from flask import Blueprint, request, jsonify
 
+from handlers import sync_handler
 from handlers.core_utils import (
     enrich_favorites_with_post_data,
     get_saved_api_key,
     load_excluded_tags,
     load_settings,
-    load_turso_config,
+    load_sync_config,
     sanitize_settings,
     save_excluded_tags,
     save_settings,
-    save_turso_config,
+    save_sync_config,
+    session as http_session,
 )
 from services import favorites as favorites_service
 from services import puzzles as puzzles_service
@@ -52,21 +54,43 @@ def api_excluded_tags_handler():
     return jsonify({'ok': True, 'tags': tags})
 
 
-@user_bp.route('/api/turso-config', methods=['GET', 'POST', 'OPTIONS'])
-def api_turso_config_handler():
+@user_bp.route('/api/sync-config', methods=['GET', 'POST', 'OPTIONS'])
+def api_sync_config_handler():
     if request.method == 'OPTIONS':
         return jsonify({'ok': True})
     if request.method == 'GET':
-        return jsonify({'ok': True, 'config': load_turso_config()})
+        return jsonify({'ok': True, 'config': load_sync_config()})
 
     data = request.json or {}
+    existing = load_sync_config() or {}
+    if isinstance(data.get('enabled'), bool):
+        enabled = data.get('enabled')
+    elif isinstance(existing.get('enabled'), bool):
+        enabled = existing.get('enabled')
+    else:
+        enabled = None
     config = {
-        'turso_url': str(data.get('turso_url', '')).strip(),
-        'turso_token': str(data.get('turso_token', '')).strip(),
+        'provider': sync_handler.normalize_provider(data.get('provider')),
+        'url': str(data.get('url') or data.get('turso_url') or '').strip(),
+        'token': str(data.get('token') or data.get('turso_token') or '').strip(),
+        'enabled': enabled,
     }
-    if not save_turso_config(config):
-        return jsonify({'ok': False, 'error': 'turso_config_not_saved'}), 500
+    if not save_sync_config(config):
+        return jsonify({'ok': False, 'error': 'sync_config_not_saved'}), 500
     return jsonify({'ok': True, 'config': config})
+
+
+@user_bp.route('/api/sync-test', methods=['POST', 'OPTIONS'])
+def api_sync_test_handler():
+    if request.method == 'OPTIONS':
+        return jsonify({'ok': True})
+    data = request.json or {}
+    url = str(data.get('url') or data.get('turso_url') or '').strip()
+    token = str(data.get('token') or data.get('turso_token') or '').strip()
+    provider = sync_handler.normalize_provider(data.get('provider'))
+    result = sync_handler.test_sync_connection(url, token, provider=provider, session=http_session)
+    status = 200 if result.get('ok') else 400
+    return jsonify(result), status
 
 
 @user_bp.route('/api/settings', methods=['GET', 'POST', 'OPTIONS'])

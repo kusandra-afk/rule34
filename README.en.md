@@ -34,6 +34,7 @@ your keys and data never leave your machine.
 - [Quick start](#-quick-start)
 - [CLI options](#️-cli-options)
 - [Games](#-games)
+- [DB sync (cloud or self-hosted)](#-db-sync-cloud-or-self-hosted)
 - [Interface language](#-interface-language)
 - [Themes and styling](#-themes-and-styling)
 - [Data and privacy](#-data-and-privacy)
@@ -85,14 +86,14 @@ your keys and data never leave your machine.
 | | Section | Features |
 |---|---|---|
 | 🔎 | **Search** | Tag search with suggestions, excluded tags, score filter, GIF-only, random search, endless feed, autocomplete |
-| 🖼 | **Gallery** | Grid with configurable columns, card rounding and borders, hover effects, preloading, fullscreen viewer, video player, 360°/180° VR mode |
+| 🖼 | **Gallery** | Grid with configurable columns, card rounding and borders, hover effects, preloading, fullscreen viewer, built-in video player |
 | ⭐ | **Favorites** | Saved posts, filtering, a dedicated mode for quick access |
 | 🎨 | **Appearance** | Ready-made theme presets, custom accent color, font and scale, header style, custom logo, expert style editor |
 | 📖 | **Tutorial** | Built-in cheat sheet in settings: how tags, filters and the key options work |
 | 🎮 | **Games** | Puzzle with offline and online modes, "Higher/Lower" (experimental) |
 | 📱 | **Mobile** | Bottom navigation, responsive settings, low-end device mode, traffic saving |
 | 🔐 | **Privacy** | API keys encrypted on disk, session cookie, "safe screen" hotkey, no telemetry |
-| ☁️ | **Sync** | Optional sync of favorites and solved puzzles via Turso (SQLite in the cloud) |
+| ☁️ | **Sync** | Optional sync of favorites and solved puzzles via self-hosted libSQL/sqld, compatible cloud DB, or a custom JSON REST server |
 
 ---
 
@@ -160,7 +161,7 @@ keys, open `/logout`.
 | `--host`, `-H` | Bind address; overrides the selected mode |
 | `--mode`, `-m` | `local` — this computer only (`127.0.0.1`), `lan` — reachable from the local network (`0.0.0.0`) |
 | `--lang`, `-l` | Interface language: `ru` or `en`. Saved and reused on the next starts |
-| `--https` | HTTPS with a self-signed certificate. Needed for the phone gyroscope and WebXR: browsers expose them only in a secure context |
+| `--https` | HTTPS with a self-signed certificate — helpful when opening the site from another device on your network over a secure `https://` context |
 
 On the very first start the server asks for the language (`1` — Russian, `2` — English) and then
 for the access mode (`1` — this computer only, `2` — the whole local network). The language is
@@ -181,17 +182,57 @@ python server.py --mode lan --https --port 3000
 An image from the gallery is split into pieces; there are several difficulty levels, a timer,
 shuffling and saved progress. Works offline and with two to four players over the network.
 
-### 🌐 Online
+### 🌐 How online mode works (TURN & signaling)
 
-- **Transport** is WebRTC, so across different networks (behind NAT) you may need a TURN relay:
-  a Metered key is entered in the online game window, with instructions right there.
-- **Signaling** uses the public PeerJS broker (`0.peerjs.com`). If your provider blocks it, a
-  room can't be created and the app shows `Lost connection`. A VPN works around it.
+By default **no setup is required** — if you and a friend are on the same Wi-Fi or a direct connection succeeds on its own, **STUN only** works out of the box.
+
+You only need to adjust network settings in the game choice modal if connecting across different networks gets stuck:
+
+1. **Easiest method — paste JSON ("Custom TURN / STUN" tab):**
+   Open any free TURN generator (such as `rstream.io/tools/turn-server`, Cloudflare TURN, or ExpressTURN), copy the JSON block it gives you, and paste it straight into the top field — URLs, username, and password fill in automatically. Then click **Verify and save TURN**.
+   > If the JSON contains a lifetime field (like `"ttl": 3600`), those credentials are temporary and expire in about an hour — generate a fresh pair before your next session. You can also enter your own `coturn` server URLs, username, and credential manually.
+2. **STUN only (default):** no keys or accounts — works well on the same Wi-Fi / home network and simple NAT.
+3. **Relay preset (optional):** quick setup using a `username.password` key (for example, an existing Metered.ca account).
+4. **Custom PeerJS signaling server (for advanced users):** usually no need to change, as rooms use the public `0.peerjs.com` broker. If it is unreachable or you want full self-hosting:
+   ```bash
+   npx peerjs --port 9000 --path /myapp
+   ```
+   then enter its host, port, and path at the bottom of the game choice modal. For a local HTTP/WS server, uncheck **TLS**.
 
 ### 🎲 Higher/Lower
 
 An experimental game inside the same window. Development has stopped — it is unstable; anyone
 who wants to finish it is welcome to.
+
+---
+
+## ☁️ DB sync (cloud or self-hosted)
+
+By default, favorites and solved puzzles are stored **only on your device** — setting up a database is completely optional. An external DB is only needed if you want to sync favorites and puzzles between your phone and PC or keep a cloud backup.
+
+Configure it under **Settings → System and data → External DB sync**:
+
+### Simple 3-step setup (free cloud database)
+
+1. Sign up for any **libSQL**-compatible host (for example **Turso** or **Layerbase**) and create a database.
+2. Copy your **Database URL** (usually starts with `https://...` or `libsql://...`) and **Auth Token** from the dashboard.
+3. Turn on **External DB sync**, paste both values, and click **Verify and save**. If everything works, the status immediately shows sync is active along with live favorite and puzzle counts in the database.
+
+> **What will NOT work directly:** regular online spreadsheets (Google Sheets, Notion, Airtable, SeaTable), direct `postgres://` / `mysql://` URLs, or local `.sqlite` file paths. Look specifically for services labeled `libSQL` or `sqld`.
+
+### For advanced users (self-hosted server)
+
+1. **Self-hosted `libsql-server (sqld)`:**
+   ```bash
+   docker run -p 8080:8080 ghcr.io/tursodatabase/libsql-server:latest
+   ```
+   Set the URL to `http://<ip-or-host>:8080/v2/pipeline`. Both **Hrana (`/v2/pipeline`)** and legacy HTTP (`/statements`) endpoints are supported; no token is needed when auth is disabled.
+2. **Custom REST server (JSON API):** pick "Custom REST server (JSON API)".
+   - `GET <url>` returns `{"favorites": [...], "puzzles": [...]}`
+   - `POST <url>` accepts `{"type": "favorites", "favorites": [...]}` or `{"type": "puzzles", "puzzles": [...]}`
+   - If set, the token is sent in `Authorization: Bearer <token>`.
+
+Connectivity tests run through your local backend (`/api/sync-test`), so even home network addresses work without CORS setup. Sync settings live in `R34/.secrets/sync_config.json`; the token is encrypted on disk and excluded from general settings sync.
 
 ---
 
@@ -204,9 +245,10 @@ synced settings and on the server, so it follows you to other devices.
 The server-side startup language lives in `R34/.secrets/language.json`. Delete that file if you
 want the server to ask again, or pass `--lang en`.
 
-English strings live in [frontend/src/shared/i18n/locales/en.ts](frontend/src/shared/i18n/locales/en.ts): the
-dictionary is a list of "Russian text → English" pairs. Most of the interface is translated; if
-some hint is still Russian, add a line to that file and rebuild the frontend with `npm run build`
+English strings live in `frontend/src/shared/i18n/locales/` ([`en.ts`](frontend/src/shared/i18n/locales/en.ts),
+[`en-ui.ts`](frontend/src/shared/i18n/locales/en-ui.ts), [`en-dynamic.ts`](frontend/src/shared/i18n/locales/en-dynamic.ts)):
+the dictionaries are lists of "Russian text → English" pairs. If some hint is still Russian, add a
+line to the matching dictionary and rebuild the frontend with `npm run build`
 (it updates `R34/` automatically).
 
 ---
@@ -227,9 +269,9 @@ expert style editor for detailed tweaks.
 - Your rule34 API key is stored encrypted in `R34/.secrets/` and never sent to the browser.
 - User endpoints under `/api/*` are guarded by a session cookie: another computer on the same
   network can't read your settings and favorites without passing the login page.
-- No telemetry, no analytics. Turso is opt-in and works only with your own token.
-- Outbound connections happen only where they are unavoidable: requests to rule34.xxx, the
-  PeerJS signaling broker and the Metered TURN relay (if you provide a key).
+- No telemetry, no analytics. External DB sync is opt-in; tokens are optional for auth-less self-hosted servers and encrypted on disk.
+- Outbound connections happen only where they are unavoidable: requests to rule34.xxx,
+  PeerJS signaling (public or self-hosted), and your configured TURN relay (if set).
 
 > **Never commit `R34/.secrets/`** — it holds your keys, favorites and settings.
 
@@ -245,7 +287,7 @@ expert style editor for detailed tweaks.
 - `LICENSE` — MIT.
 
 ### Backend
-- `handlers/` — `auth_routes.py` (login/session/pages), `proxy_routes.py` (Rule34 proxy), `user_routes.py` (settings/favorites/puzzles), `safescreen_routes.py`, `game_routes.py`, `room_routes.py`, `startup_sync.py`, `turso_handler.py`, plus `core_utils.py`, `storage_utils.py`, `crypto_utils.py`, `cache_utils.py`, `network_utils.py`, `console_ui.py`, `puzzle_store.py`.
+- `handlers/` — `auth_routes.py` (login/session/pages), `proxy_routes.py` (Rule34 proxy), `user_routes.py` (settings/favorites/puzzles), `safescreen_routes.py`, `game_routes.py`, `room_routes.py`, `startup_sync.py`, `sync_handler.py`, plus `core_utils.py`, `storage_utils.py`, `crypto_utils.py`, `cache_utils.py`, `network_utils.py`, `console_ui.py`, `puzzle_store.py`.
 - `services/` — `favorites.py`, `puzzles.py`, `safe_screen.py`, `errors.py`.
 
 ### Frontend source — `frontend/`
@@ -256,7 +298,7 @@ expert style editor for detailed tweaks.
 - `src/pages/` — `LoginPage.tsx`.
 - `src/features/` — `gallery/` (cards, favorites, video/photo/fullscreen viewer, virtualization, inspector), `search/` (`tagSearch`, `customDropdown`), `navigation/` (compact header, mobile bottom nav, range gradients), `safeScreen/`, `settings/` (all tabs + `appearance/`), `games/` (`gameLaunchers`, `gameTrigger`, `gameShell`, `puzzle/` with 29 modules + `guess/` with 4 modules), `devtools/` (`devPanel` + `expertStylesEditor` + lazy loaders).
 - `src/modals/` — shared modal views and controllers.
-- `src/shared/` — `config/`, `services/` (`api`, `storage`, `tursoSync`, `multiplayer`, `androidBridge`), `i18n/`, `theme/`, `types/`, `utils/`, `effects/`.
+- `src/shared/` — `config/` (incl. `networkConfig.ts`), `services/` (`api`, `storage`, `dbSync`, `multiplayer`, `androidBridge`), `i18n/`, `theme/`, `types/`, `utils/`, `effects/`.
 - `src/styles/` — all 51 CSS files (including `features/gameShell.css` for the shared game menu shell) + `login.css`, imported in original cascade order via `index.ts`.
 
 ### Built web app — `R34/`
@@ -306,12 +348,11 @@ Useful development commands:
 
 | Problem | Fix |
 |---|---|
-| `Lost connection to server` when creating a room | The PeerJS broker is unreachable (provider/Cloudflare block). Use a VPN or retry later |
-| Online play fails between different networks | You need a Metered TURN key — enter it in the online game window |
+| `Lost connection to server` when creating a room | The PeerJS broker is unreachable. Use a VPN, retry later, or configure your own `peerjs-server` in the game choice modal |
+| Online play fails between different networks | Paste ready-made JSON from a TURN service (e.g. `rstream.io/tools/turn-server`) or your own `coturn` details under "Custom TURN / STUN" |
 | Port already in use | `python server.py --port 3001` |
 | A phone can't reach `192.168.*` | The server is in `local` mode. Start it with `--mode lan` |
 | The browser warns about the certificate | It is self-signed and local: "Advanced" → "Proceed". The warning is accepted once |
-| Gyroscope and VR don't work on a phone | Use `--https`, or open the site via `localhost` |
 | It asks you to log in again | Open `/logout` and enter your `user_id` and API key again |
 | Slow on a low-end phone | Enable "Low-end device mode", reduce columns and card preloading |
 
@@ -325,7 +366,7 @@ JSON, translations), finds entry points on its own and names the file, line and
 reason for every failure.
 
 ```bash
-python tests/run_tests.py             # everything (~6 s)
+python tests/run_tests.py             # everything (~11 s)
 python tests/run_tests.py --fast      # skip the HTTP run and node --check
 python tests/run_tests.py --lang en   # English output
 ```

@@ -2,6 +2,7 @@ import { proxyUrl } from '../../../shared/services/api';
 import { copyText } from '../../../shared/utils/clipboard';
 import { icon } from '../../../shared/utils/icons';
 import { rememberScroll } from '../../../shared/utils/scrollState';
+import { isFavoritesModeActive } from './puzzleGalleryPool';
 
 export async function loadResource(game: any, url: string): Promise<void> {
     if (!url) return;
@@ -220,16 +221,53 @@ export async function loadPostAndStart(game: any, post: any, targetPieces: numbe
     game.initPuzzle();
 }
 
-export async function start(game: any): Promise<void> {
+export function hideGalleryForPuzzle(gallery?: any): void {
+    const inFavorites = isFavoritesModeActive(gallery);
     const resultsDiv = document.getElementById('results');
-    if (resultsDiv) {
-        if (resultsDiv.style.display !== 'none') rememberScroll('page');
-        resultsDiv.style.display = 'none';
+    const profileResultsDiv = document.getElementById('profile-results');
+    const activeContainer = inFavorites ? profileResultsDiv : resultsDiv;
+
+    if (activeContainer && getComputedStyle(activeContainer).display !== 'none') {
+        rememberScroll('page');
     }
+
+    if (resultsDiv) resultsDiv.style.display = 'none';
+    if (profileResultsDiv) profileResultsDiv.style.display = 'none';
     document.body.style.overflow = 'hidden';
-    if (game.gallery && game.gallery.observer) {
-        game.gallery.observer.disconnect();
+
+    if (gallery && gallery.observer) {
+        gallery.observer.disconnect();
     }
+}
+
+export function restoreGalleryAfterPuzzle(gallery?: any): void {
+    const inFavorites = isFavoritesModeActive(gallery);
+    const resultsDiv = document.getElementById('results');
+    const profileResultsDiv = document.getElementById('profile-results');
+
+    if (inFavorites) {
+        if (resultsDiv) resultsDiv.style.display = 'none';
+        if (profileResultsDiv) profileResultsDiv.style.display = 'block';
+    } else {
+        if (profileResultsDiv) profileResultsDiv.style.display = 'none';
+        if (resultsDiv) resultsDiv.style.display = 'grid';
+    }
+
+    document.body.style.overflow = '';
+
+    if (gallery && gallery.observer) {
+        const targetContainer = inFavorites ? profileResultsDiv : resultsDiv;
+        const containers = targetContainer
+            ? targetContainer.querySelectorAll('.media-container')
+            : document.querySelectorAll('.media-container');
+        containers.forEach((container) => {
+            gallery.observer.observe(container);
+        });
+    }
+}
+
+export async function start(game: any): Promise<void> {
+    hideGalleryForPuzzle(game.gallery);
     game.createUI();
     await game.loadPostAndStart(game.post, game.targetPieces, game.imgUrl);
 }

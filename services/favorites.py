@@ -7,11 +7,11 @@ from handlers.core_utils import (
     are_favorites_equal,
     check_is_favorited,
     get_saved_api_key,
-    get_turso_favorites,
+    get_remote_favorites,
     invalidate_caches,
     load_my_favorites,
     save_my_favorites_optimized,
-    save_turso_favorites,
+    save_remote_favorites,
     session,
 )
 from services.errors import ApiError
@@ -31,12 +31,12 @@ def merge_favorites(local, remote):
     if remote is None:
         return list(local or [])
     merged = list(remote)
-    remote_changes = {str(f.get('id')): f.get('change', 0) for f in remote}
+    remote_changes = {str(f.get('id')): int(f.get('change') or 0) for f in remote}
     for local_fav in local or []:
         fid = str(local_fav.get('id'))
         if fid not in remote_changes:
             merged.append(local_fav)
-        elif local_fav.get('change', 0) > remote_changes[fid]:
+        elif int(local_fav.get('change') or 0) > remote_changes[fid]:
             merged = [f for f in merged if str(f.get('id')) != fid]
             merged.append(local_fav)
     return merged
@@ -50,7 +50,7 @@ def load_local():
 def load_favorites():
     """Активные избранные; при расхождении с облаком обе копии обновляются."""
     local = load_my_favorites()
-    remote = get_turso_favorites()
+    remote = get_remote_favorites()
     if remote is None:
         return active_only(local)
     merged = merge_favorites(local, remote)
@@ -58,7 +58,7 @@ def load_favorites():
         if not save_my_favorites_optimized(merged):
             raise ApiError('favorites_not_saved', 500)
     if not are_favorites_equal(merged, remote):
-        save_turso_favorites(merged)
+        save_remote_favorites(merged)
     return active_only(merged)
 
 
@@ -89,7 +89,7 @@ def set_favorite(post_id, action):
     favorites = apply_action(load_my_favorites(), post_id, action, int(time.time() * 1000))
     if not save_my_favorites_optimized(favorites):
         raise ApiError('favorites_not_saved', 500)
-    save_turso_favorites(favorites)
+    save_remote_favorites(favorites)
     return len(active_only(favorites))
 
 

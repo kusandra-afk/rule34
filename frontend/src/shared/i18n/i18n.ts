@@ -197,6 +197,9 @@ const PATTERNS: PatternRule[] = [
   [/^Файл обновления повреждён\. Попробуйте ещё раз\.$/, () => 'The update file is corrupted. Please try again.'],
   [/^Файл принадлежит другому приложению\.$/, () => 'The file belongs to a different application.'],
   [/^В релизе нет версии новее установленной\.$/, () => 'No version newer than the installed one was found in the release.'],
+  [/^✅ JSON распознан \((\d+) URL\)\. Нажмите «Проверить и сохранить TURN»\.$/, (m) => `✅ JSON parsed (${m[1]} URLs). Click "Verify and save TURN".`],
+  [/^✅ JSON распознан \((\d+) URL\)\. Временный ключ действует ~(\d+) мин — нажмите «Проверить и сохранить TURN»\.$/, (m) => `✅ JSON parsed (${m[1]} URLs). Temporary credentials expire in ~${m[2]} min — click "Verify and save TURN".`],
+  [/^✅ TURN-сервер проверен и сохранён \(временный ключ ~(\d+) мин\)\.$/, (m) => `✅ TURN server verified and saved (temporary key ~${m[1]} min).`],
 ];
 
 function translateString(text: string): string | null {

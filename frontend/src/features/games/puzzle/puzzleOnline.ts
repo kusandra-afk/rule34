@@ -5,7 +5,9 @@
 import { BaseOnlineEngine } from '../../../shared/services/multiplayer';
 import { OnlineSync } from './onlineSync';
 import { OnlineUI } from './onlineUI';
-import { rememberScroll } from '../../../shared/utils/scrollState';
+import { getLoadMorePostsForPuzzle } from '../../../app/state/puzzleState';
+import { filterEligiblePuzzlePosts, getPuzzleGalleryPosts } from './puzzleGalleryPool';
+import { hideGalleryForPuzzle } from './puzzleLoader';
 import { saveRoomSession, loadRoomSession, clearRoomSession } from './session';
 import { showConfirmModal } from '../../../modals/confirmModal';
 import type { ToastType } from '../../../shared/utils/toast';
@@ -139,19 +141,14 @@ export class PuzzleOnlineManager extends BaseOnlineEngine {
 
             if (!initialPost) {
                 if (this.gallery) {
-                    const isFavActive = this.gallery.isFavoritesActive;
-                    const posts: any[] = Array.isArray(isFavActive ? this.gallery.favoritesPosts : this.gallery.currentPosts)
-                        ? isFavActive
-                            ? this.gallery.favoritesPosts
-                            : this.gallery.currentPosts
-                        : [];
-                    const isVideo = (p: any) => p.file_url && (p.file_url.endsWith('.webm') || p.file_url.endsWith('.mp4'));
-                    const allowLong = localStorage.getItem('r34_puzzle_allow_long_images') === 'true';
-                    const isTooTall = (p: any) => {
-                        if (allowLong) return false;
-                        return p.width && p.height && p.height / p.width > 2.8;
-                    };
-                    const eligible = posts.filter((p) => !isVideo(p) && !isTooTall(p));
+                    let eligible = filterEligiblePuzzlePosts(getPuzzleGalleryPosts(this.gallery));
+                    if (eligible.length === 0) {
+                        const loadMore = getLoadMorePostsForPuzzle();
+                        if (typeof loadMore === 'function') {
+                            await loadMore(true);
+                            eligible = filterEligiblePuzzlePosts(getPuzzleGalleryPosts(this.gallery));
+                        }
+                    }
                     let solvedIds: any[] = [];
                     try {
                         solvedIds = JSON.parse(localStorage.getItem('r34_solved_puzzles') || '[]');
@@ -318,13 +315,7 @@ export class PuzzleOnlineManager extends BaseOnlineEngine {
             this.game.targetPieces = roomData.targetPieces;
 
             if (!this.game.card) {
-                const resultsDiv = document.getElementById('results');
-                if (resultsDiv && resultsDiv.style.display !== 'none') rememberScroll('page');
-                if (resultsDiv) resultsDiv.style.display = 'none';
-                document.body.style.overflow = 'hidden';
-                if (this.gallery && this.gallery.observer) {
-                    this.gallery.observer.disconnect();
-                }
+                hideGalleryForPuzzle(this.gallery);
                 this.game.createUI();
             } else {
                 this.game.card.style.display = '';
@@ -451,13 +442,9 @@ export class PuzzleOnlineManager extends BaseOnlineEngine {
 
         let nextPost: any = null;
         if (this.gallery) {
-            const isFav = this.gallery.isFavoritesActive;
-            const posts: any[] = (isFav ? this.gallery.favoritesPosts : this.gallery.currentPosts) || [];
-            const isVideo = (p: any) => p && p.file_url && (p.file_url.endsWith('.webm') || p.file_url.endsWith('.mp4'));
-            const allowLong = localStorage.getItem('r34_puzzle_allow_long_images') === 'true';
-            const isTooTall = (p: any) => !allowLong && p && p.width && p.height && p.height / p.width > 2.8;
             const currentId = this.roomData.post ? this.roomData.post.id : null;
-            const candidates = posts.filter((p) => p && p.file_url && p.id !== currentId && !isVideo(p) && !isTooTall(p));
+            const eligible = filterEligiblePuzzlePosts(getPuzzleGalleryPosts(this.gallery));
+            const candidates = eligible.filter((p) => p && p.id !== currentId);
             if (candidates.length > 0) {
                 const pick = candidates[Math.floor(Math.random() * candidates.length)];
                 nextPost = {

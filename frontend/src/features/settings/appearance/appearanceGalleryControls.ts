@@ -229,14 +229,17 @@ export function initAppearanceGalleryControls({
 
     if (settingsMinDurationInput) {
         settingsMinDurationInput.addEventListener('input', () => {
-            let val = parseInt(settingsMinDurationInput.value, 10);
-            if (isNaN(val)) val = 0;
-            handleDurationChange(val);
+            const raw = settingsMinDurationInput.value.trim();
+            if (!raw) return;
+            const val = parseInt(raw, 10);
+            if (isNaN(val)) return;
+            handleDurationChange(Math.max(0, Math.min(3600, val)));
         });
 
         settingsMinDurationInput.addEventListener('change', () => {
             let val = parseInt(settingsMinDurationInput.value, 10);
-            if (isNaN(val)) val = 0;
+            if (isNaN(val) || val < 0) val = 0;
+            if (val > 3600) val = 3600;
             handleDurationChange(val);
         });
     }

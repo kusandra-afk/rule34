@@ -312,8 +312,8 @@ TRANSLATIONS = [
     (' — не запускает server.py', ' — does not run server.py'),
     ('режим --fast', '--fast mode'),
     ('сервер упал: ', 'server crashed: '),
-    ('Turso ругается на пустой URL — синхронизация включена без адреса',
-     'Turso complains about an empty URL: sync is on without an address'),
+    ('Синхронизация БД ругается на пустой URL — включена без адреса',
+     'DB sync complains about an empty URL: sync is on without an address'),
     ('в логе нет стартового отчёта', 'no startup report in the log'),
     ('не ответил за 30 с', 'no response in 30 s'),
     (' — не закрыт блок «{»', ' — unclosed block "{"'),
@@ -1057,7 +1057,7 @@ def check_python(r):
             if saved_key_reads:
                 problems.append('GET / без сессии прочитал сохранённые ключи')
 
-            response = client.get('/api/turso-config')
+            response = client.get('/api/sync-config')
             if response.status_code != 401:
                 problems.append(f'защищённый API без сессии вернул {response.status_code}')
 
@@ -1253,7 +1253,7 @@ def check_services(r):
     with patch.object(puzzles, 'load_puzzle_completed', lambda: [dict(source[0])]), \
             patch.object(puzzles, 'optimize_puzzles', lambda data: data), \
             patch.object(puzzles, 'save_puzzle_completed_optimized', keep_local), \
-            patch.object(puzzles, 'save_turso_puzzles', lambda data: True):
+            patch.object(puzzles, 'save_remote_puzzles', lambda data: True):
         result = puzzles.set_puzzle_flag('restore', '42')
     restored_item = (saved.get('local') or [{}])[0]
     if restored_item.get('is_deleted') != 0 or 'deleted_at' in restored_item:
@@ -1298,7 +1298,7 @@ def check_services(r):
                 patch('services.errors.traceback.print_exc', lambda: None):
             with patch.object(favorites, 'save_my_favorites_optimized',
                               lambda data: False), \
-                    patch.object(favorites, 'save_turso_favorites', lambda data: True), \
+                    patch.object(favorites, 'save_remote_favorites', lambda data: True), \
                     patch.object(favorites, 'load_my_favorites', lambda: []):
                 resp = client.post('/api/my-favorites',
                                    json={'postId': '1', 'action': 'add'})
@@ -1317,7 +1317,7 @@ def check_services(r):
                               lambda data: False), \
                     patch.object(puzzles, 'load_puzzle_completed', lambda: []), \
                     patch.object(puzzles, 'optimize_puzzles', lambda data: data), \
-                    patch.object(puzzles, 'save_turso_puzzles', lambda data: True):
+                    patch.object(puzzles, 'save_remote_puzzles', lambda data: True):
                 resp = client.post('/api/puzzle-completed', json={'puzzles': []})
                 body = resp.get_json(silent=True) or {}
                 if (resp.status_code != 500 or body.get('ok') is not False
@@ -1349,8 +1349,8 @@ def check_services(r):
         if token not in sync_text:
             problems.append(f'{rel(sync_path)} — {hint}')
     choice_path = FRONTEND_SRC / 'modals' / 'gameChoiceModal.ts'
-    if "localStorage.setItem('r34_metered_key'" not in read(choice_path):
-        problems.append(f'{rel(choice_path)} — ключ Metered не в r34_metered_key')
+    if "localStorage.setItem('r34_relay_key'" not in read(choice_path):
+        problems.append(f'{rel(choice_path)} — ключ TURN-релея не в r34_relay_key')
     for path in JS_FILES:
         text = read(path)
         for key in ('gameMeteredKey', 'hlMeteredKey', 'puzzleTrayCols'):
@@ -2205,7 +2205,7 @@ def check_assets(r):
         for required in ('.advanced-options-col', '.settings-option--divided',
                          '.settings-row--wrap', '.color-picker',
                          '.theme-color-dot', '.settings-perf-block',
-                         '.info-btn--turso', '.turso-link'):
+                         '.info-btn--sync', '.sync-link'):
             if required not in text:
                 problems.append(f'{where(settings_advanced, 1)} — нет {required}')
         if 'features/settingsAdvanced.css' not in styles_index_text:
@@ -2217,8 +2217,8 @@ def check_assets(r):
                                  r'^\.settings-row--wrap|'
                                  r'^\.theme-color-dot|'
                                  r'^\.settings-perf-block|'
-                                 r'^\.info-btn--(?:warn|turso)|'
-                                 r'^\.turso-link', text):
+                                 r'^\.info-btn--(?:warn|sync)|'
+                                 r'^\.sync-link', text):
             problems.append(f'{where(ui, line_of(text, match.start()))} — '
                             'settings advanced styles must live in settingsAdvanced.css')
     r.check('CSS ownership: settings advanced feature', problems)
@@ -3069,7 +3069,7 @@ def check_console(r):
             cui.startup_report('ru', {
                 'mode': 'local', 'https': False,
                 'local_url': 'http://127.0.0.1:1234', 'lan_urls': [],
-                'user_id': '1', 'turso': 'off', 'secrets_dir': 'x',
+                'user_id': '1', 'sync': 'off', 'secrets_dir': 'x',
                 'cache_dir': '', 'verbose': False, 'python': '3.13.0',
                 'deps': [('Flask', True, False)],
             })
@@ -3493,7 +3493,7 @@ def check_live(r):
                 item.strip() for item in tail))
             break
     if 'Invalid URL' in log:
-        problems.append('Turso ругается на пустой URL — синхронизация включена '
+        problems.append('Синхронизация БД ругается на пустой URL — включена '
                         'без адреса')
     if 'RULE34 GALLERY' not in log.upper():
         problems.append('в логе нет стартового отчёта')

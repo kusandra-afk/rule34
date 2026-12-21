@@ -13,7 +13,8 @@ MY_FAVORITES_FILE = os.path.join(BASE_DIR, 'R34', '.secrets', 'my_favorites.json
 EXCLUDED_TAGS_FILE = os.path.join(BASE_DIR, 'R34', '.secrets', 'excluded_tags.json')
 SETTINGS_FILE = os.path.join(BASE_DIR, 'R34', '.secrets', 'settings.json')
 PUZZLE_COMPLETED_FILE = os.path.join(BASE_DIR, 'R34', '.secrets', 'puzzle_completed.json')
-TURSO_CONFIG_FILE = os.path.join(BASE_DIR, 'R34', '.secrets', 'turso_config.json')
+SYNC_CONFIG_FILE = os.path.join(BASE_DIR, 'R34', '.secrets', 'sync_config.json')
+LEGACY_TURSO_CONFIG_FILE = os.path.join(BASE_DIR, 'R34', '.secrets', 'turso_config.json')
 SESSION_TOKEN_FILE = os.path.join(BASE_DIR, 'R34', '.secrets', 'session_token')
 
 SAFE_SCREEN_DIR = os.path.join(BASE_DIR, 'safe_screen')
@@ -133,48 +134,88 @@ def save_excluded_tags(tags):
         return False
 
 
+ALLOWED_DB_PROVIDERS = ('libsql', 'custom_rest')
+
+
+def _normalize_db_provider(value):
+    provider = str(value or '').strip().lower()
+    return provider if provider in ALLOWED_DB_PROVIDERS else 'libsql'
+
+
+def _read_sync_config_file(path):
+    with open(path, 'r', encoding='utf-8') as handle:
+        content = handle.read().strip()
+        if not content:
+            return None
+        data = json.loads(content)
+        provider = _normalize_db_provider(data.get('provider'))
+        url = str(data.get('url') or data.get('turso_url') or '').strip()
+        raw_enabled = data.get('enabled')
+        enabled = bool(raw_enabled) if isinstance(raw_enabled, bool) else None
+        result = {
+            'provider': provider,
+            'url': url,
+            'token': '',
+            'enabled': enabled,
+        }
+        enc_token = data.get('encrypted_token') or data.get('encrypted_turso_token')
+        if enc_token:
+            try:
+                key = get_encryption_key()
+                result['token'] = aes_decrypt(key, enc_token)
+            except Exception as error:
+                print('Error decrypting sync token:', error)
+                return {'provider': provider, 'url': url, 'token': '', 'enabled': enabled}
+        elif data.get('token') or data.get('turso_token'):
+            result['token'] = str(data.get('token') or data.get('turso_token') or '')
+        return result
+
+
 @with_file_lock
-def load_turso_config():
+def load_sync_config():
     try:
-        if os.path.exists(TURSO_CONFIG_FILE):
-            with open(TURSO_CONFIG_FILE, 'r', encoding='utf-8') as handle:
-                content = handle.read().strip()
-                if content:
-                    data = json.loads(content)
-                    if data.get('encrypted_turso_token'):
-                        try:
-                            key = get_encryption_key()
-                            data['turso_token'] = aes_decrypt(key, data['encrypted_turso_token'])
-                        except Exception as error:
-                            print('Error decrypting turso token:', error)
-                            return {'turso_url': '', 'turso_token': ''}
-                    return data
+        if os.path.exists(SYNC_CONFIG_FILE):
+            cfg = _read_sync_config_file(SYNC_CONFIG_FILE)
+            if cfg is not None:
+                return cfg
+        elif os.path.exists(LEGACY_TURSO_CONFIG_FILE):
+            cfg = _read_sync_config_file(LEGACY_TURSO_CONFIG_FILE)
+            if cfg is not None:
+                return cfg
     except Exception as error:
-        print('Error loading turso_config.json:', error)
-    return {'turso_url': '', 'turso_token': ''}
+        print('Error loading sync_config.json:', error)
+    return {'provider': 'libsql', 'url': '', 'token': '', 'enabled': None}
 
 
 @with_file_lock
-def save_turso_config(config):
+def save_sync_config(config):
     try:
-        os.makedirs(os.path.dirname(TURSO_CONFIG_FILE), exist_ok=True)
-        if config.get('turso_token'):
+        os.makedirs(os.path.dirname(SYNC_CONFIG_FILE), exist_ok=True)
+        provider = _normalize_db_provider(config.get('provider'))
+        url = str(config.get('url') or config.get('turso_url') or '').strip()
+        token = str(config.get('token') or config.get('turso_token') or '').strip()
+        raw_enabled = config.get('enabled')
+        if token:
             key = get_encryption_key()
             config_to_save = {
-                'turso_url': config.get('turso_url', ''),
-                'encrypted_turso_token': aes_encrypt(key, config['turso_token'])
+                'provider': provider,
+                'url': url,
+                'encrypted_token': aes_encrypt(key, token),
             }
         else:
             config_to_save = {
-                'turso_url': config.get('turso_url', ''),
-                'encrypted_turso_token': ''
+                'provider': provider,
+                'url': url,
+                'encrypted_token': '',
             }
+        if isinstance(raw_enabled, bool):
+            config_to_save['enabled'] = raw_enabled
 
         _atomic_write_text(
-            TURSO_CONFIG_FILE, json.dumps(config_to_save, ensure_ascii=False, indent=2))
+            SYNC_CONFIG_FILE, json.dumps(config_to_save, ensure_ascii=False, indent=2))
         return True
     except Exception as error:
-        print('Error saving turso_config.json:', error)
+        print('Error saving sync_config.json:', error)
         return False
 
 

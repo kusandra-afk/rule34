@@ -1,7 +1,7 @@
 import { initAppearanceAccent } from './appearance/appearanceAccent';
 import { initAppearanceLayoutControls } from './appearance/appearanceLayoutControls';
 import { initAppearanceThemeControls, type ThemeControlsTagSearch } from './appearance/appearanceThemeControls';
-import { initAppearanceTurso } from './appearance/appearanceTurso';
+import { initAppearanceDbSync } from './appearance/appearanceDbSync';
 import {
     initAppearanceGalleryControls,
     type GalleryControlsController,
@@ -78,7 +78,7 @@ export function initAppearanceSettings({
 
     initAppearanceLayoutControls(themeDeps);
     initAppearanceThemeControls({ ...themeDeps, tagSearch: galleryServices.tagSearch });
-    initAppearanceTurso();
+    initAppearanceDbSync();
     initAppearanceGalleryControls({
         gallery: galleryServices.gallery,
         galleryController: galleryServices.galleryController,

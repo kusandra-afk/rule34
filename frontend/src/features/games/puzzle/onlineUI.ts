@@ -1,6 +1,8 @@
 import { getLoadMorePostsForPuzzle } from '../../../app/state/puzzleState';
+import { filterEligiblePuzzlePosts, getPuzzleGalleryPosts } from './puzzleGalleryPool';
 import { lockPageScroll, releasePageScroll } from '../../../shared/utils/backgroundPause';
 import { icon } from '../../../shared/utils/icons';
+import { hasCustomTurnConfigured } from '../../../shared/config/networkConfig';
 import { makeCustomDropdown } from '../../search/customDropdown';
 import { fetchPostById } from '../../../shared/services/api';
 import { loadRoomSession, clearRoomSession } from './session';
@@ -261,20 +263,8 @@ export class OnlineUI {
             if (skipBtn) {
                 skipBtn.onclick = async () => {
                     if (!gallery) return;
-                    const isFavActive = gallery.isFavoritesActive;
-                    const allPosts = Array.isArray(isFavActive ? gallery.favoritesPosts : gallery.currentPosts)
-                        ? isFavActive
-                            ? gallery.favoritesPosts
-                            : gallery.currentPosts
-                        : [];
-
-                    const isVideo = (p: any) => p.file_url && (p.file_url.endsWith('.webm') || p.file_url.endsWith('.mp4'));
                     const allowLong = localStorage.getItem('r34_puzzle_allow_long_images') === 'true';
-                    const isTooTall = (p: any) => {
-                        if (allowLong) return false;
-                        return p.width && p.height && p.height / p.width > 2.8;
-                    };
-                    let eligible = allPosts.filter((p: any) => !isVideo(p) && !isTooTall(p));
+                    let eligible = filterEligiblePuzzlePosts(getPuzzleGalleryPosts(gallery));
 
                     let solvedIds: any[] = [];
                     try {
@@ -298,12 +288,7 @@ export class OnlineUI {
                         OnlineUI.showToast('Загружаем новые картинки...', 'info');
                         const loadedMore = await loadMoreForPuzzle(true);
                         if (loadedMore) {
-                            const freshPosts = Array.isArray(isFavActive ? gallery.favoritesPosts : gallery.currentPosts)
-                                ? isFavActive
-                                    ? gallery.favoritesPosts
-                                    : gallery.currentPosts
-                                : [];
-                            eligible = freshPosts.filter((p: any) => !isVideo(p) && !isTooTall(p));
+                            eligible = filterEligiblePuzzlePosts(getPuzzleGalleryPosts(gallery));
                             unsolved = eligible.filter(
                                 (p: any) =>
                                     p &&
@@ -456,11 +441,7 @@ export class OnlineUI {
 
         const { modal, card } = createGameShellElements('puzzle-online-modal', 'pzSetupModalTitle', 'setup');
 
-        const hasTurnKey = !!(
-            localStorage.getItem('r34_metered_key') ||
-            localStorage.getItem('gameMeteredKey') ||
-            localStorage.getItem('hlMeteredKey')
-        );
+        const hasTurnKey = hasCustomTurnConfigured();
 
         // Комната из прошлой сессии вкладки: после случайной перезагрузки
         // (или возврата на страницу) предлагаем вернуться одним нажатием.

@@ -54,13 +54,13 @@
   gap: 10px;
   flex-wrap: wrap;
 }
-.col-btn.settings-turso-save-btn {
+.col-btn.settings-sync-save-btn {
   padding: 6px 16px;
   font-size: 0.85rem;
   height: 36px;
   border-radius: 8px;
 }
-.col-btn.settings-turso-save-btn:disabled { opacity: 0.6; }
+.col-btn.settings-sync-save-btn:disabled { opacity: 0.6; }
 .settings-control-disabled { opacity: 0.62; pointer-events: none; }
 .settings-combine-disabled { opacity: 0.6; pointer-events: none; }
 .settings-row--wrap.settings-update-row {

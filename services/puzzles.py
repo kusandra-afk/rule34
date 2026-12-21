@@ -4,12 +4,12 @@ import time
 from handlers import console_ui as ui
 from handlers.core_utils import (
     enrich_puzzles_with_post_data,
-    get_turso_puzzles,
+    get_remote_puzzles,
     load_puzzle_completed,
     merge_puzzle_lists,
     optimize_puzzles,
     save_puzzle_completed_optimized,
-    save_turso_puzzles,
+    save_remote_puzzles,
 )
 from services.errors import ApiError
 
@@ -27,24 +27,44 @@ def _save_local(puzzles):
 def _save_remote(puzzles):
     """Облако необязательно: локально уже сохранено, сбой пишем в консоль."""
     try:
-        save_turso_puzzles(puzzles)
+        save_remote_puzzles(puzzles)
     except Exception as exc:                        # noqa: BLE001
-        ui.warn(f'puzzles: Turso save failed: {exc}')
+        ui.warn(f'puzzles: remote sync save failed: {exc}')
+
+
+def _puzzle_key(puzzle):
+    return str(puzzle.get('postId', puzzle.get('id', '')))
+
+
+def _are_puzzles_equal(list_a, list_b):
+    if len(list_a or []) != len(list_b or []):
+        return False
+    map_a = {_puzzle_key(p): p for p in (list_a or []) if isinstance(p, dict)}
+    map_b = {_puzzle_key(p): p for p in (list_b or []) if isinstance(p, dict)}
+    if map_a.keys() != map_b.keys():
+        return False
+    for key, pa in map_a.items():
+        pb = map_b[key]
+        if (
+            pa.get('lastUpdated', '') != pb.get('lastUpdated', '')
+            or int(pa.get('change', 0) or 0) != int(pb.get('change', 0) or 0)
+            or int(pa.get('is_deleted', 0) or 0) != int(pb.get('is_deleted', 0) or 0)
+            or pa.get('variants') != pb.get('variants')
+        ):
+            return False
+    return True
 
 
 def get_puzzles(include_deleted=False):
-    """Сливает локальную и облачную библиотеку, возвращает записи с постами."""
-    turso = get_turso_puzzles()
+    """Сливает локальную и удалённую библиотеку, возвращает записи с постами."""
+    remote = get_remote_puzzles()
     local = load_puzzle_completed()
-    if turso and local:
-        # Общий мердж учитывает и lastUpdated, и change, поэтому отметка
-        # удаления не проигрывает старой живой копии.
-        optimized = optimize_puzzles(merge_puzzle_lists(turso, local))
-        _save_local(optimized)
-        _save_remote(optimized)
-    elif turso:
-        optimized = optimize_puzzles(turso)
-        _save_local(optimized)
+    if remote is not None:
+        optimized = optimize_puzzles(merge_puzzle_lists(remote, local))
+        if not _are_puzzles_equal(optimized, local):
+            _save_local(optimized)
+        if not _are_puzzles_equal(optimized, remote):
+            _save_remote(optimized)
     else:
         optimized = optimize_puzzles(local)
     enriched = enrich_puzzles_with_post_data(optimized)
@@ -55,7 +75,7 @@ def set_puzzle_flag(action, post_id):
     """Помечает запись удалённой или возвращает её из корзины.
 
     Физически запись не стирается: томбстон живёт PURGE дней, чтобы удаление
-    доехало до других устройств через Turso. Ключ записи — postId.
+    доехало до других устройств через синхронизацию. Ключ записи — postId.
     """
     pid = str(post_id or '').strip()
     if not pid:

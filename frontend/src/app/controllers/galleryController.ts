@@ -58,6 +58,7 @@ export class GalleryController {
     _scrollObserver: IntersectionObserver | null = null;
     _scrollSentinel: HTMLDivElement | null = null;
     private _sentinelObserver: MutationObserver | null = null;
+    private _destroyed = false;
 
     constructor(options: GalleryControllerOptions = {}) {
         this.gallery = options.gallery || null;
@@ -77,6 +78,8 @@ export class GalleryController {
     }
 
     destroy(): void {
+        this._destroyed = true;
+        this._pendingQuery = null;
         if (this.debounceTimeout) {
             clearTimeout(this.debounceTimeout);
             this.debounceTimeout = null;
@@ -104,6 +107,7 @@ export class GalleryController {
     }
 
     debouncedLoadPosts(tagsQuery: string, append: boolean): void {
+        if (this._destroyed) return;
         if (this.debounceTimeout) clearTimeout(this.debounceTimeout);
         this.debounceTimeout = setTimeout(() => {
             void this.loadPosts(tagsQuery, append);
@@ -111,6 +115,7 @@ export class GalleryController {
     }
 
     immediateLoadPosts(tagsQuery: string, append: boolean): void {
+        if (this._destroyed) return;
         if (this.debounceTimeout) {
             clearTimeout(this.debounceTimeout);
             this.debounceTimeout = null;
@@ -119,6 +124,7 @@ export class GalleryController {
     }
 
     resetAndLoad(tagsQuery: string): void {
+        if (this._destroyed) return;
         this.page = 0;
         this.reachedEnd = false;
         this.lastTagsQuery = tagsQuery;
@@ -128,6 +134,9 @@ export class GalleryController {
     }
 
     async loadPosts(tagsQuery = '', append = false): Promise<void> {
+        if (this._destroyed) {
+            return;
+        }
         if (isPuzzleGameActive() && !isForceLoadPosts()) {
             return;
         }
@@ -197,6 +206,7 @@ export class GalleryController {
             }
 
             const data = (await fetchPosts(query, false, this.page)) as unknown as Post[] | RawPostsPayload;
+            if (this._destroyed) return;
             let posts: Post[] = [];
 
             if (Array.isArray(data)) {
@@ -251,7 +261,11 @@ export class GalleryController {
             }
 
             let totalCount = this.gallery?.realCount || 0;
-            if (!append && (this.isInitialLoad || !totalCount)) {
+            if (!append && this.page === 0 && originalLength === 0) {
+                totalCount = 0;
+                if (this.gallery) this.gallery.realCount = 0;
+                this.isInitialLoad = false;
+            } else if (!append && (this.isInitialLoad || !totalCount)) {
                 try {
                     const xmlUrl = `https://api.rule34.xxx/index.php?page=dapi&s=post&q=index&tags=${encodeURIComponent(query)}&limit=1`;
                     const xmlResp = await fetch(proxyUrl(xmlUrl));
@@ -261,28 +275,21 @@ export class GalleryController {
                         throw authError;
                     }
                     if (xmlResp.status === 403 || xmlResp.status === 429 || xmlResp.status >= 500) {
-                        const rateLimitError: Rule34ApiError = new Error('RATE_LIMIT');
-                        rateLimitError.isRateLimit = true;
-                        throw rateLimitError;
-                    }
-                    const xmlStr = await xmlResp.text();
-                    if (!xmlStr.trim()) {
-                        const rateLimitError: Rule34ApiError = new Error('RATE_LIMIT');
-                        rateLimitError.isRateLimit = true;
-                        rateLimitError.originalError = new Error('Empty count response');
-                        throw rateLimitError;
-                    }
-                    const match = xmlStr.match(/<posts\s+count="(\d+)"/i);
-                    if (match) {
-                        totalCount = parseInt(match[1], 10);
-                        if (this.gallery) this.gallery.realCount = totalCount;
+                        console.warn(`[GalleryController] Rate limit (${xmlResp.status}) while fetching total count; falling back to batch size`);
+                    } else {
+                        const xmlStr = await xmlResp.text();
+                        const match = xmlStr.match(/<posts\s+count="(\d+)"/i);
+                        if (match) {
+                            totalCount = parseInt(match[1], 10);
+                            if (this.gallery) this.gallery.realCount = totalCount;
+                        }
                     }
                 } catch (rawErr) {
                     const e = rawErr as Rule34ApiError;
-                    console.error('[GalleryController] Error fetching total count:', e);
-                    if (e?.message === 'RATE_LIMIT' || e?.isRateLimit === true) {
-                        this.handleLoadError(e, true, () => this.resetAndLoad(tagsQuery));
+                    if (e?.message === 'AUTH_REQUIRED' || e?.isAuth === true) {
+                        throw e;
                     }
+                    console.warn('[GalleryController] Error fetching total count:', e);
                 }
                 this.isInitialLoad = false;
             }
@@ -310,13 +317,25 @@ export class GalleryController {
                 }
             }
 
+            const totalRenderedPosts = this.gallery?.currentPosts?.length ?? posts.length;
+            const isEmptyInitialResult = !append && isLastBatch && totalRenderedPosts === 0;
+            if (isEmptyInitialResult && this.resultsDiv) {
+                this.resultsDiv.innerHTML = `
+                    <div class="gallery-empty-msg">
+                        По этому запросу ничего не найдено. Попробуйте изменить или убрать часть тегов.
+                    </div>
+                `;
+            }
+
             const endOfResults = document.getElementById('end-of-results');
             const paginationContainer = document.getElementById('pagination-container');
             const scrollMode = localStorage.getItem('r34_scroll_mode') || 'infinite';
 
             if (isLastBatch) {
                 this.reachedEnd = true;
-                if (endOfResults) endOfResults.style.display = 'flex';
+                if (endOfResults) {
+                    endOfResults.style.display = totalRenderedPosts > 0 ? 'flex' : 'none';
+                }
                 if (paginationContainer && scrollMode === 'pagination') {
                     paginationContainer.style.display = 'flex';
                     this.renderPagination(realCount, limit);

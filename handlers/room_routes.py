@@ -1,7 +1,7 @@
 import time
 from flask import Blueprint, request, jsonify
 from handlers.core_utils import (
-    ROOM_LOCK, execute_turso_query
+    ROOM_LOCK, execute_sync_query
 )
 
 room_bp = Blueprint('room_bp', __name__)
@@ -22,17 +22,15 @@ def _prune_room_directory(now):
             ROOM_DIRECTORY.pop(rid, None)
 
 
-# Витрина комнат в Turso.
+# Общая витрина комнат во внешней БД синхронизации (libSQL/sqld).
 #
 # Словарь ROOM_DIRECTORY живёт в процессе одного сервера, а у каждого игрока
 # свой локальный сервер (комнаты P2P, общего бэкенда нет). Поэтому комната,
-# созданная на другом устройстве, в памяти этого процесса просто не появлялась,
-# и «Открытые комнаты» показывали только хостов с этой же машины.
+# созданная на другом устройстве, в памяти этого процесса не появлялась.
 #
-# Чтобы витрина была общей, те же записи пишутся в Turso — он уже используется
-# проектом для синхронизации избранного и пазлов. Если синхронизация
-# выключена/не настроена, execute_turso_query вернёт None, и всё работает
-# ровно как раньше — по памяти процесса.
+# Если настроена внешняя БД с поддержкой SQL, записи дублируются туда.
+# Если синхронизация выключена или используется REST-провайдер,
+# execute_sync_query вернёт None, и всё работает по памяти процесса.
 _ROOMS_DB_READY = False
 
 
@@ -40,7 +38,7 @@ def _rooms_table_ready():
     global _ROOMS_DB_READY
     if _ROOMS_DB_READY:
         return True
-    result = execute_turso_query(
+    result = execute_sync_query(
         "CREATE TABLE IF NOT EXISTS puzzle_rooms ("
         "room_id TEXT PRIMARY KEY, host_id TEXT NOT NULL, host_name TEXT, "
         "game_type TEXT, mode TEXT, players INTEGER, max_players INTEGER, "
@@ -69,7 +67,7 @@ def _rooms_db_rows(result):
 def _db_announce(entry):
     if not _rooms_table_ready():
         return False
-    result = execute_turso_query(
+    result = execute_sync_query(
         "INSERT INTO puzzle_rooms (room_id, host_id, host_name, game_type, mode, "
         "players, max_players, has_password, updated_at) "
         "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) "
@@ -97,7 +95,7 @@ def _db_list(game_type):
     if game_type:
         sql += " AND game_type = ?"
         params.append(game_type)
-    rows = _rooms_db_rows(execute_turso_query(sql, params=params))
+    rows = _rooms_db_rows(execute_sync_query(sql, params=params))
     if rows is None:
         return None
     rooms = []
@@ -123,12 +121,12 @@ def _db_unannounce(room_id, host_id):
     if not _rooms_table_ready():
         return
     if host_id:
-        execute_turso_query(
+        execute_sync_query(
             "DELETE FROM puzzle_rooms WHERE room_id = ? AND host_id = ?",
             params=[room_id, host_id]
         )
     else:
-        execute_turso_query(
+        execute_sync_query(
             "DELETE FROM puzzle_rooms WHERE room_id = ?",
             params=[room_id]
         )
@@ -160,10 +158,10 @@ def api_rooms_announce():
         with ROOM_LOCK:
             _prune_room_directory(now)
             ROOM_DIRECTORY[room_id] = entry
-        # Общая витрина (Turso) — чтобы комнату видели и на других устройствах.
+        # Общая витрина (внешняя БД) — чтобы комнату видели и на других устройствах.
         # Заодно подчищаем там записи пропавших хостов.
         if _db_announce(entry):
-            execute_turso_query(
+            execute_sync_query(
                 "DELETE FROM puzzle_rooms WHERE updated_at < ?",
                 params=[now - ROOM_DIRECTORY_TTL]
             )
@@ -179,7 +177,7 @@ def api_rooms_list():
     game_type = str(request.args.get('gameType') or '').strip()
     now = time.time()
     # Сначала общая витрина: комнаты, созданные на других устройствах, есть
-    # только там. Если Turso недоступен — падаем на память этого процесса.
+    # только там. Если внешняя БД недоступна — падаем на память этого процесса.
     rooms = _db_list(game_type)
     if rooms is None:
         with ROOM_LOCK:

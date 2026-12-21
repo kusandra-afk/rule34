@@ -1,11 +1,16 @@
 import {
     setActivePuzzleGame,
     setPuzzleGameActive,
-    setForceLoadPosts,
     setLoadMorePostsForPuzzle,
 } from '../../../app/state/puzzleState';
+import {
+    filterEligiblePuzzlePosts,
+    getPuzzleGalleryPosts,
+    loadMorePuzzleGalleryPosts,
+} from './puzzleGalleryPool';
 import { lockPageScroll, releasePageScroll } from '../../../shared/utils/backgroundPause';
 import { rememberScrollAt, restoreScroll } from '../../../shared/utils/scrollState';
+import { hasCustomTurnConfigured, NETWORK_CONFIG_CHANGED_EVENT } from '../../../shared/config/networkConfig';
 /**
  * Puzzle Game Launcher & Menu Component
  */
@@ -113,20 +118,8 @@ export function startPuzzleGame(options: PuzzleServices = {}): void {
     }
 
     const getEligiblePosts = (): any[] => {
-        const isFavActive = gallery && gallery.isFavoritesActive;
-        const allPosts: any[] =
-            gallery && Array.isArray(isFavActive ? gallery.favoritesPosts : gallery.currentPosts)
-                ? isFavActive
-                    ? gallery.favoritesPosts
-                    : gallery.currentPosts
-                : [];
-        const isVideo = (p: any) => p.file_url && (p.file_url.endsWith('.webm') || p.file_url.endsWith('.mp4'));
-        const allowLong = localStorage.getItem('r34_puzzle_allow_long_images') === 'true';
-        const isTooTall = (p: any) => {
-            if (allowLong) return false;
-            return p.width && p.height && p.height / p.width > 2.8;
-        };
-
+        const currentQuery = tagSearch ? tagSearch.getTagsQuery() : '';
+        const allPosts = getPuzzleGalleryPosts(gallery, currentQuery);
         const inactiveTags: string[] = tagSearch
             ? tagSearch.activeTags.filter((t: any) => !t.active).map((t: any) => t.value.toLowerCase())
             : [];
@@ -135,56 +128,27 @@ export function startPuzzleGame(options: PuzzleServices = {}): void {
             ...inactiveTags,
         ]);
 
-        return allPosts.filter((p) => {
-            if (!p || !p.file_url || isVideo(p) || isTooTall(p)) return false;
-
-            if (p.tags) {
-                const postTags = String(p.tags)
-                    .split(' ')
-                    .filter(Boolean)
-                    .map((t) => t.toLowerCase());
-                const postTagsSet = new Set(postTags);
-
-                for (const t of activeTags) {
-                    if (!postTagsSet.has(t)) {
-                        return false;
-                    }
-                }
-
-                for (const t of postTags) {
-                    if (excludedTagsSet.has(t)) {
-                        return false;
-                    }
-                }
-            } else if (activeTags.length > 0) {
-                return false;
-            }
-
-            return true;
+        return filterEligiblePuzzlePosts(allPosts, {
+            activeTags,
+            excludedTags: excludedTagsSet,
         });
     };
 
     const loadMorePostsForPuzzle = async (forceLoad = false): Promise<boolean> => {
-        if (!galleryController) return false;
-        if (galleryController.loading || galleryController.reachedEnd) return false;
-        const modeGalleryBtn = document.getElementById('modeGalleryBtn');
-        if (modeGalleryBtn && !modeGalleryBtn.classList.contains('active')) {
-            return false;
+        return loadMorePuzzleGalleryPosts({
+            gallery,
+            galleryController,
+            tagSearch,
+            forceLoad,
+        });
+    };
+    const ensureInitialPostsForPuzzle = async (): Promise<boolean> => {
+        for (let attempt = 0; attempt < 2; attempt++) {
+            const loaded = await loadMorePostsForPuzzle(true);
+            if (getEligiblePosts().length > 0) return true;
+            if (!loaded) break;
         }
-        if (forceLoad) {
-            setForceLoadPosts(true);
-        }
-        galleryController.page++;
-        try {
-            const currentQuery = tagSearch ? tagSearch.getTagsQuery() : '';
-            await galleryController.loadPosts(currentQuery, true);
-            setForceLoadPosts(false);
-            return true;
-        } catch (e) {
-            console.error('Failed to load more posts for puzzle:', e);
-            setForceLoadPosts(false);
-            return false;
-        }
+        return getEligiblePosts().length > 0;
     };
     setLoadMorePostsForPuzzle(loadMorePostsForPuzzle);
 
@@ -411,13 +375,13 @@ export function startPuzzleGame(options: PuzzleServices = {}): void {
         };
         document.addEventListener('keydown', onEscClose);
 
-        let cleanupMeteredListeners: (() => void) | null = null;
+        let cleanupNetworkListeners: (() => void) | null = null;
         const closeMenu = (afterClose?: (() => void) | null, immediate = false) => {
             if (isClosing) return;
             isClosing = true;
             document.removeEventListener('keydown', onEscClose);
-            cleanupMeteredListeners?.();
-            cleanupMeteredListeners = null;
+            cleanupNetworkListeners?.();
+            cleanupNetworkListeners = null;
             const finish = () => {
                 menuModal.remove();
                 releasePageScroll();
@@ -468,10 +432,7 @@ export function startPuzzleGame(options: PuzzleServices = {}): void {
                 showPuzzleToast('В галерее пусто, автоматически подгружаем картинки для пазла...', 4000);
                 (async () => {
                     try {
-                        const currentQuery = tagSearch ? tagSearch.getTagsQuery() : '';
-                        if (galleryController) {
-                            await galleryController.immediateLoadPosts(currentQuery, false);
-                        }
+                        await ensureInitialPostsForPuzzle();
                         const loadedEligible = getEligiblePosts();
                         if (loadedEligible.length > 0) {
                             launch(getUnsolvedPost(null));
@@ -509,20 +470,17 @@ export function startPuzzleGame(options: PuzzleServices = {}): void {
         const multiBtn = menuModal.querySelector('#pzStartMultiplayerBtn') as HTMLButtonElement;
         const warningTag = menuModal.querySelector('#pzKeyWarningTag') as HTMLElement | null;
         const updateMultiBtnState = () => {
-            const key =
-                localStorage.getItem('r34_metered_key') ||
-                localStorage.getItem('gameMeteredKey') ||
-                localStorage.getItem('hlMeteredKey');
+            const hasRelay = hasCustomTurnConfigured();
             multiBtn.classList.remove('is-disabled');
             multiBtn.removeAttribute('aria-disabled');
             multiBtn.title = '';
-            if (warningTag) warningTag.style.display = key ? 'none' : 'flex';
+            if (warningTag) warningTag.style.display = hasRelay ? 'none' : 'flex';
         };
         updateMultiBtnState();
-        window.addEventListener('r34:metered-key-changed', updateMultiBtnState);
+        window.addEventListener(NETWORK_CONFIG_CHANGED_EVENT, updateMultiBtnState);
         window.addEventListener('storage', updateMultiBtnState);
-        cleanupMeteredListeners = () => {
-            window.removeEventListener('r34:metered-key-changed', updateMultiBtnState);
+        cleanupNetworkListeners = () => {
+            window.removeEventListener(NETWORK_CONFIG_CHANGED_EVENT, updateMultiBtnState);
             window.removeEventListener('storage', updateMultiBtnState);
         };
 
@@ -579,10 +537,7 @@ export function startPuzzleGame(options: PuzzleServices = {}): void {
                 showPuzzleToast('В галерее пусто, автоматически подгружаем картинки для пазла...', 4000);
                 (async () => {
                     try {
-                        const currentQuery = tagSearch ? tagSearch.getTagsQuery() : '';
-                        if (galleryController) {
-                            await galleryController.immediateLoadPosts(currentQuery, false);
-                        }
+                        await ensureInitialPostsForPuzzle();
                         const loadedEligible = getEligiblePosts();
                         if (loadedEligible.length > 0) {
                             launch(getUnsolvedPost(null));

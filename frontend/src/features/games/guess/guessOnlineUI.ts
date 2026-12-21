@@ -4,6 +4,7 @@
 import { showToast, type ToastType } from '../../../shared/utils/toast';
 import { prettifyTag } from './guessGame';
 import { icon } from '../../../shared/utils/icons';
+import { hasCustomTurnConfigured } from '../../../shared/config/networkConfig';
 import { localeTag } from '../../../shared/i18n/i18n';
 import { copyText } from '../../../shared/utils/clipboard';
 import { lockPageScroll, releasePageScroll } from '../../../shared/utils/backgroundPause';
@@ -107,11 +108,7 @@ export class GuessOnlineUI {
     }
 
     static _hasTurnKey(): boolean {
-        return !!(
-            localStorage.getItem('r34_metered_key') ||
-            localStorage.getItem('gameMeteredKey') ||
-            localStorage.getItem('hlMeteredKey')
-        );
+        return hasCustomTurnConfigured();
     }
 
     static _scalesIcon(size = 21): string {

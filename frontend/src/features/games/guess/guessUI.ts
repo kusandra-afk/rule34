@@ -3,6 +3,7 @@
  */
 import { GuessGame, prettifyTag, postImageUrl, normalizeTag, MAX_ARTS_PER_ENTRY, type GuessEntry, type GuessResult } from './guessGame';
 import { icon } from '../../../shared/utils/icons';
+import { hasCustomTurnConfigured } from '../../../shared/config/networkConfig';
 import { localeTag } from '../../../shared/i18n/i18n';
 import { lockPageScroll, releasePageScroll } from '../../../shared/utils/backgroundPause';
 import { openGameChoiceModal, startPuzzleGame, startGuessGame } from '../gameLaunchers';
@@ -89,11 +90,7 @@ export class GuessUI {
         if (existing) existing.remove();
 
         const bestScore = parseInt(localStorage.getItem('r34_guess_best_score') || '0', 10) || 0;
-        const hasTurnKey = !!(
-            localStorage.getItem('r34_metered_key') ||
-            localStorage.getItem('gameMeteredKey') ||
-            localStorage.getItem('hlMeteredKey')
-        );
+        const hasTurnKey = hasCustomTurnConfigured();
 
         const { modal: rawModal, card } = createGameShellElements('guess-mode-modal', 'gzMenuModalTitle', 'menu');
         const modal = rawModal as GuessModalEl;

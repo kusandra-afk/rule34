@@ -33,7 +33,7 @@ from handlers.storage_utils import (
     EXCLUDED_TAGS_FILE,
     SETTINGS_FILE,
     PUZZLE_COMPLETED_FILE,
-    TURSO_CONFIG_FILE,
+    SYNC_CONFIG_FILE,
     SAFE_SCREEN_DIR,
     GAME_DATA_DIR,
     CHARACTER_FRANCHISE_CACHE_FILE,
@@ -44,8 +44,8 @@ from handlers.storage_utils import (
     get_encryption_key,
     load_excluded_tags,
     save_excluded_tags,
-    load_turso_config,
-    save_turso_config,
+    load_sync_config,
+    save_sync_config,
     load_settings,
     is_valid_settings_key,
     sanitize_settings,
@@ -63,14 +63,13 @@ from handlers.puzzle_store import (
     save_puzzle_completed_optimized,
 )
 
-# Import turso_handler
-from handlers import turso_handler
+from handlers import sync_handler
 
 REAL_USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36'
 
 # How many days a tombstoned favorite (is_deleted=1) stays around before being
 # permanently purged (physically removed from both my_favorites.json and the
-# Turso 'favorites' table), instead of lingering forever as a hidden row.
+# remote sync 'favorites' table), instead of lingering forever as a hidden row.
 FAVORITES_PURGE_DAYS = 20
 # Locks
 # Room multiplayer directory lock (used by /api/rooms/*)
@@ -609,24 +608,24 @@ def check_is_favorited(user_id, post_id, api_key=None, use_cache=True):
     set_favorite_cache(cache_key, False)
     return False
 
-def get_turso_settings():
-    return turso_handler.get_turso_settings(load_settings, load_turso_config)
+def get_sync_settings():
+    return sync_handler.get_sync_settings(load_settings, load_sync_config)
 
-def execute_turso_query(sql, params=None):
-    return turso_handler.execute_turso_query(sql, params, session, load_settings, load_turso_config)
+def execute_sync_query(sql, params=None):
+    return sync_handler.execute_sync_query(sql, params, session, load_settings, load_sync_config)
 
-def initialize_turso_tables():
-    return turso_handler.initialize_turso_tables(session, load_settings, load_turso_config)
+def initialize_sync_tables():
+    return sync_handler.initialize_sync_tables(session, load_settings, load_sync_config)
 
-def get_turso_favorites():
-    return turso_handler.get_turso_favorites(session, load_settings, load_turso_config, purge_days=FAVORITES_PURGE_DAYS)
+def get_remote_favorites():
+    return sync_handler.get_remote_favorites(session, load_settings, load_sync_config, purge_days=FAVORITES_PURGE_DAYS)
 
-def save_turso_favorites(favorites):
-    return turso_handler.save_turso_favorites(favorites, session, load_settings, load_turso_config)
+def save_remote_favorites(favorites):
+    return sync_handler.save_remote_favorites(favorites, session, load_settings, load_sync_config)
 
-def get_turso_puzzles():
-    return turso_handler.get_turso_puzzles(session, load_settings, load_turso_config, purge_days=PUZZLES_PURGE_DAYS)
+def get_remote_puzzles():
+    return sync_handler.get_remote_puzzles(session, load_settings, load_sync_config, purge_days=PUZZLES_PURGE_DAYS)
 
-def save_turso_puzzles(puzzles):
-    return turso_handler.save_turso_puzzles(puzzles, session, load_settings, load_turso_config)
+def save_remote_puzzles(puzzles):
+    return sync_handler.save_remote_puzzles(puzzles, session, load_settings, load_sync_config)
 

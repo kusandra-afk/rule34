@@ -42,7 +42,7 @@ public class MainActivity extends Activity {
 
     private static final String TAG = "Rule34";
     // Меняйте при обновлении файлов проекта: тогда они копируются заново.
-    private static final String ASSET_VERSION = "30";
+    private static final String ASSET_VERSION = "31";
     private static final long EXIT_BACK_INTERVAL_MS = 2000;
     private long lastBackPressAt = 0;
 

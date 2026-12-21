@@ -70,7 +70,9 @@ function rememberVideoMutePreference(video: EnhancedVideo): void {
     }
 }
 
-function installMobileSettingsFixes(): void {
+let languageSettingsAbort: AbortController | null = null;
+
+function installMobileSettingsFixes(signal: AbortSignal): void {
     if (!document.getElementById('r34-mobile-advanced-settings-fix')) {
         const style = document.createElement('style');
         style.id = 'r34-mobile-advanced-settings-fix';
@@ -139,20 +141,24 @@ function installMobileSettingsFixes(): void {
     document.getElementById('settingsBtn')?.addEventListener('click', () => {
         resetSettingsScroll();
         requestAnimationFrame(() => requestAnimationFrame(resetSettingsScroll));
-    });
+    }, { signal });
     settingsModal?.querySelectorAll('.settings-tab-btn').forEach((button) => {
         button.addEventListener('click', () => {
             resetSettingsScroll();
             requestAnimationFrame(resetSettingsScroll);
-        });
+        }, { signal });
     });
 
     if (getLanguage() === 'en') applyLanguage(document.body);
 }
 
 export function initLanguageSettings(): void {
+    languageSettingsAbort?.abort();
+    languageSettingsAbort = new AbortController();
+    const { signal } = languageSettingsAbort;
+
     const container = document.getElementById('settingsLanguageSwitch');
-    installMobileSettingsFixes();
+    installMobileSettingsFixes(signal);
     if (!container) return;
 
     const buttons = Array.from(container.querySelectorAll<HTMLElement>('.settings-lang-btn'));
@@ -174,10 +180,10 @@ export function initLanguageSettings(): void {
             paint(typedLang);
             await setLanguage(typedLang);
             saveSettingsToServer();
-        });
+        }, { signal });
     });
     document.addEventListener('r34:language-changed', (event: Event) => {
         const detail = (event as CustomEvent<{ lang?: string }>).detail;
         if (detail?.lang) paint(detail.lang);
-    });
+    }, { signal });
 }

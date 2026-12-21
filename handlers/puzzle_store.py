@@ -129,16 +129,14 @@ def _puzzle_touch_ms(puzzle):
     return max(change, updated)
 
 
-def merge_puzzle_lists(turso_puzzles, local_puzzles):
+def merge_puzzle_lists(remote_puzzles, local_puzzles):
     """Сливает списки пазлов по ключу записи, оставляя более свежую версию.
 
-    Раньше это сравнение было скопировано в startup_sync и в GET
-    /api/puzzle-completed и смотрело только на lastUpdated. Томбстон
-    (is_deleted=1) lastUpdated не меняет — по этой логике он проигрывал живой
-    копии, и удаление не доезжало до других устройств.
+    Сравнивает lastUpdated и change, чтобы отметка удаления (is_deleted=1)
+    не проигрывала более старой живой копии с другого устройства.
     """
     merged = {}
-    for puzzle in (turso_puzzles or []):
+    for puzzle in (remote_puzzles or []):
         key = _puzzle_key(puzzle)
         if key:
             merged[key] = puzzle

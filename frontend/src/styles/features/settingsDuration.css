@@ -2,7 +2,6 @@
 
 .settings-duration-container {
   margin-top: 12px;
-  transition: opacity var(--dur) var(--ease);
 }
 .duration-label-row {
   display: flex;

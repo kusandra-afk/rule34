@@ -50,6 +50,7 @@ import {
     loadPostAndStart,
     start,
     closeLibraryModals,
+    restoreGalleryAfterPuzzle,
 } from './puzzleLoader';
 import { updateBoardSize } from './puzzleBoardSize';
 import { generateJigsawSeams, getJunction, getTileJigsawShape } from './puzzleJigsaw';
@@ -820,14 +821,7 @@ export class PuzzleGame {
             this.card.remove();
             this.card = null;
         }
-        const resultsDiv = document.getElementById('results');
-        if (resultsDiv) resultsDiv.style.display = 'grid';
-        document.body.style.overflow = '';
-        if (this.gallery && this.gallery.observer) {
-            document.querySelectorAll('.media-container').forEach((container) => {
-                this.gallery.observer.observe(container);
-            });
-        }
+        restoreGalleryAfterPuzzle(this.gallery);
         setPuzzleGameActive(false);
         if (getActivePuzzleGame() === this) {
             setActivePuzzleGame(null);

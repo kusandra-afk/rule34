@@ -418,13 +418,29 @@ export const SettingsModalView = React.memo(function SettingsModalView() {
 
               {/* Сортировка медиа */}
               <div className="settings-option settings-option--divided">
-                <label className="settings-label">Сортировка медиа</label>
-                <select id="settingsSortSelect" className="r34-select">
-                  <option value="new">Новое</option>
-                  <option value="popular">Популярное</option>
-                  <option value="likes">По лайкам...</option>
-                  <option value="random">Случайное</option>
-                </select>
+                <div className="settings-row settings-row--wrap">
+                  <div className="settings-label-group">
+                    <label className="settings-label" htmlFor="settingsSortSelect">
+                      Сортировка медиа
+                    </label>
+                    <button className="info-btn" data-info="sort-mode" title="Инструкция">
+                      !
+                    </button>
+                  </div>
+                  <select id="settingsSortSelect" className="r34-select select-min-150">
+                    <option value="new">Новое</option>
+                    <option value="popular">Популярное</option>
+                    <option value="likes">По лайкам...</option>
+                    <option value="random">Случайное</option>
+                  </select>
+                </div>
+                <div className="info-help-box r34-hidden" id="info-sort-mode">
+                  <strong>Сортировка медиа:</strong>
+                  <br />• <b>Новое:</b> Посты выводятся в порядке публикации — от самых свежих к старым.
+                  <br />• <b>Популярное:</b> Сортирует результаты по рейтингу score от самых высокооценённых.
+                  <br />• <b>По лайкам:</b> Отображает посты с рейтингом score выше выбранного порога (открывает поле настройки минимального score).
+                  <br />• <b>Случайное:</b> Случайный порядок выдачи постов. Опция ниже позволяет совместить случайную выборку с минимальным порогом лайков.
+                </div>
               </div>
 
               {/* Порог лайков */}
@@ -2331,7 +2347,7 @@ export const SettingsModalView = React.memo(function SettingsModalView() {
                       акцент, тему фона, стиль шапки, шрифт и его масштаб, радиус, зазор, ширину и
                       принудительные размеры карточек, эффекты наведения, рамки, теги карточек,
                       параметры полосы прокрутки и все переопределения из CSS-редактора. Настройки
-                      поиска, API, избранное и Turso не затрагиваются.
+                      поиска, API, избранное и синхронизация БД не затрагиваются.
                     </div>
                   </div>
                 </div>
@@ -2622,107 +2638,141 @@ export const SettingsModalView = React.memo(function SettingsModalView() {
                 </div>
               </div>
 
-              {/* Синхронизация через Turso */}
+              {/* Синхронизация с внешней БД */}
               <div className="settings-option settings-option--divided-top">
                 <div className="settings-row">
                   <div className="settings-row-container">
                     <div className="settings-label-group">
                       <label
                         className="settings-label"
-                        title="Синхронизировать избранное и пазлы через Turso (SQLite в облаке)"
+                        title="Синхронизировать избранное и пазлы с внешней базой данных (свой libSQL/sqld, облако libSQL или свой REST-сервер)"
                       >
-                        Синхронизация через Turso
+                        Внешняя синхронизация БД
                       </label>
                       <button
-                        className="info-btn info-btn--turso"
-                        data-info="turso-sync"
+                        className="info-btn info-btn--sync"
+                        data-info="db-sync"
                         title="Инструкция"
                       >
                         !
                       </button>
                     </div>
                     <label className="r34-toggle-switch">
-                      <input type="checkbox" id="settingsTursoSyncCheckbox" />
+                      <input type="checkbox" id="settingsDbSyncCheckbox" />
                       <span className="r34-slider" />
                     </label>
                   </div>
                 </div>
-                <div className="info-help-box info-help-box--turso r34-hidden" id="info-turso-sync">
-                  <strong>Turso синхронизация:</strong>
-                  <br />• Синхронизирует избранное и пройденные пазлы между устройствами
-                  <br />• Использует SQLite в облаке (Turso) для хранения данных
-                  <br />• Данные доступны с любого устройства
-                  <br />• Если не настроено - используется локальное хранилище
+                <div className="info-help-box info-help-box--sync r34-hidden" id="info-db-sync">
+                  <strong>Зачем это нужно:</strong>
+                  <br />По умолчанию избранное и собранные пазлы хранятся только на этом устройстве.
+                  Внешняя база нужна, если вы хотите автоматически переносить их между телефоном и ПК
+                  или иметь резервную копию в облаке. Если это не нужно — просто оставьте
+                  переключатель выключенным.
                   <br />
                   <br />
-                  <strong>Инструкция по настройке:</strong>
-                  <br />
-                  1. Перейди на{' '}
-                  <a href="https://turso.tech" target="_blank" rel="noreferrer" className="turso-link">
-                    turso.tech
+                  <strong>Как подключить за 3 шага (облачная база):</strong>
+                  <br />1. Зарегистрируйтесь в любом бесплатном сервисе с поддержкой <b>libSQL</b>{' '}
+                  (например{' '}
+                  <a href="https://turso.tech" target="_blank" rel="noreferrer" className="sync-link">
+                    Turso
                   </a>{' '}
-                  и создай бесплатный аккаунт
+                  или Layerbase) и создайте базу данных.
+                  <br />2. Скопируйте в панели сервиса <b>URL базы</b> (обычно начинается с{' '}
+                  <code>https://...</code> или <code>libsql://...</code>) и <b>токен доступа</b>.
+                  <br />3. Включите переключатель выше, вставьте эти два поля и нажмите{' '}
+                  <b>«Проверить и сохранить»</b>. Если всё верно, статус сразу покажет живое число
+                  избранных постов и пазлов в базе.
                   <br />
-                  2. Создай новую базу данных (Create Database)
                   <br />
-                  3. Получи Database URL и Auth Token в настройках базы
+                  <strong>Что НЕ подойдёт:</strong>
+                  <br />• Обычные онлайн-таблицы (Google Таблицы, Notion, Airtable, SeaTable),
+                  ссылки вида <code>postgres://</code> / <code>mysql://</code> и путь к файлу{' '}
+                  <code>.sqlite</code> на диске — нужен именно сервис с пометкой <code>libSQL</code>{' '}
+                  или <code>sqld</code>.
                   <br />
-                  4. Введи URL в поле &quot;Turso Database URL&quot;
                   <br />
-                  5. Введи токен в поле &quot;Turso Auth Token&quot;
-                  <br />
-                  6. Включи переключатель &quot;Синхронизация через Turso&quot;
+                  <strong>Для продвинутых (свой сервер):</strong>
+                  <br />• <b>Свой libSQL / sqld:</b> запустите{' '}
+                  <a
+                    href="https://github.com/tursodatabase/libsql"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="sync-link"
+                  >
+                    libsql-server (sqld)
+                  </a>{' '}
+                  (например{' '}
+                  <code>docker run -p 8080:8080 ghcr.io/tursodatabase/libsql-server:latest</code>) и
+                  укажите адрес вида <code>http://192.168.1.10:8080/v2/pipeline</code> (токен не
+                  нужен, если авторизация выключена).
+                  <br />• <b>Свой REST-сервер (JSON):</b> переключите тип ниже на «Свой REST-сервер».{' '}
+                  <code>GET</code> должен отдавать <code>{'{"favorites": [...], "puzzles": [...]}'}</code>,{' '}
+                  а <code>POST</code> — принимать <code>{'{"type": "favorites"|"puzzles", ...}'}</code>{' '}
+                  (токен передаётся через <code>Authorization: Bearer ...</code>).
                   <br />
                   <br />
                   <em>
-                    Актуальные условия бесплатного тарифа смотри на{' '}
-                    <a
-                      href="https://turso.tech/pricing"
-                      target="_blank"
-                      rel="noreferrer"
-                      className="turso-link"
-                    >
-                      странице тарифов Turso
-                    </a>
-                    . После настройки данные будут автоматически синхронизироваться между всеми
-                    устройствами с этими же настройками.
+                    Проверка идёт через ваш локальный сервер, поэтому работают даже адреса домашней
+                    сети. Токен шифруется на диске и не попадает в общие настройки.
                   </em>
                 </div>
               </div>
 
-              {/* Turso URL */}
-              <div className="settings-option settings-option--divided-top">
-                <label className="settings-label" title="URL базы данных Turso">
-                  Turso Database URL
-                </label>
-                <input
-                  type="text"
-                  id="settingsTursoUrl"
-                  className="r34-input-mini input-mini-full"
-                  placeholder="https://xxx.turso.io"
-                />
-              </div>
-
-              {/* Turso Auth Token */}
-              <div className="settings-option settings-option--divided-top">
-                <label className="settings-label" title="Токен авторизации Turso">
-                  Turso Auth Token
-                </label>
-                <input
-                  type="password"
-                  id="settingsTursoToken"
-                  className="r34-input-mini input-mini-full"
-                  placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
-                />
-                <div className="settings-status-row">
-                  <button
-                    type="button"
-                    id="settingsTursoSaveBtn"
-                    className="col-btn settings-turso-save-btn"
+              <div id="settingsDbFieldsContainer">
+                {/* Тип сервера синхронизации */}
+                <div className="settings-option settings-option--divided-top">
+                  <label className="settings-label" htmlFor="settingsDbProvider">
+                    Тип сервера синхронизации
+                  </label>
+                  <select
+                    id="settingsDbProvider"
+                    className="r34-input-mini input-mini-full"
+                    defaultValue="libsql"
                   >
-                    Проверить и сохранить Turso
-                  </button>
-                  <span id="settingsTursoStatusMsg" className="settings-status-msg" />
+                    <option value="libsql">libSQL / свой sqld (или совместимое облако)</option>
+                    <option value="custom_rest">Свой REST-сервер (JSON API)</option>
+                  </select>
+                  <p id="settingsDbProviderHint" className="settings-sync-hint">
+                    Подходит для облачных баз libSQL (например Layerbase или Turso) и своего
+                    сервера sqld. Вставьте адрес базы и (если требуется) токен доступа.
+                  </p>
+                </div>
+
+                {/* URL сервера БД */}
+                <div className="settings-option settings-option--divided-top">
+                  <label className="settings-label" title="URL базы данных или REST-сервера">
+                    URL сервера БД
+                  </label>
+                  <input
+                    type="text"
+                    id="settingsDbUrl"
+                    className="r34-input-mini input-mini-full"
+                    placeholder="http://192.168.1.10:8080/v2/pipeline или https://db.example.com"
+                  />
+                </div>
+
+                {/* Токен авторизации (необязательно) */}
+                <div className="settings-option settings-option--divided-top">
+                  <label className="settings-label" title="Токен авторизации (необязательно для своего сервера без auth)">
+                    Токен авторизации (необязательно)
+                  </label>
+                  <input
+                    type="password"
+                    id="settingsDbToken"
+                    className="r34-input-mini input-mini-full"
+                    placeholder="Bearer-токен (оставьте пустым, если сервер без авторизации)"
+                  />
+                  <div className="settings-status-row">
+                    <button
+                      type="button"
+                      id="settingsDbSaveBtn"
+                      className="col-btn settings-sync-save-btn"
+                    >
+                      Проверить и сохранить
+                    </button>
+                    <span id="settingsDbStatusMsg" className="settings-status-msg" />
+                  </div>
                 </div>
               </div>
 

@@ -1,14 +1,20 @@
 /**
  * BaseOnlineEngine - Centralized P2P Multiplayer Engine
- * Uses PeerJS (public 0.peerjs.com broker) for WebRTC signaling and Metered.ca
- * (optional, user-provided key) for TURN relay. No backend of our own is
- * involved: every player runs their own local server, so the only way two
- * separate browsers/devices can find each other is through this shared
- * public broker.
+ * Uses PeerJS (public 0.peerjs.com or a user-configured self-hosted server) for
+ * WebRTC signaling, and configurable ICE/STUN/TURN (STUN-only, custom coturn /
+ * any TURN server, or an optional legacy relay preset).
  * Designed as a reusable base class for online games (Puzzle, Memory, Quiz, Arcade, etc.).
  */
 
 import { t } from '../i18n/i18n';
+import {
+    buildIceServersFromConfig,
+    buildPeerOptions,
+    emitNetworkConfigChanged,
+    getSignalingConfig,
+    RELAY_KEY_STORAGE_KEY,
+    saveTurnConfig,
+} from '../config/networkConfig';
 
 declare global {
     interface Window {
@@ -140,18 +146,6 @@ export class BaseOnlineEngine {
         this.syncLogs = [];
         this.processedPacketIds = new Set();
 
-        // Default ICE/STUN Servers
-        this.iceServers = [
-            { urls: 'stun:stun.l.google.com:19302' },
-            { urls: 'stun:stun1.l.google.com:19302' },
-            { urls: 'stun:stun2.l.google.com:19302' },
-            { urls: 'stun:stun3.l.google.com:19302' },
-            { urls: 'stun:stun4.l.google.com:19302' },
-            { urls: 'stun:stun.cloudflare.com:3478' },
-            { urls: 'stun:stun.services.mozilla.com' },
-            { urls: 'stun:stun.sipgate.net:3478' }
-        ];
-
         this.listeners = {
             message: [],               // (packet) => {}
             roomUpdate: [],            // (roomData) => {}
@@ -167,11 +161,13 @@ export class BaseOnlineEngine {
             quality: []                // (type) => {}
         };
 
-        // Metered TURN key check. Без сохранённого ключа остаёмся на
-        // дефолтном публичном STUN-наборе, объявленном выше.
-        const savedKey = localStorage.getItem('r34_metered_key') || localStorage.getItem('gameMeteredKey') || localStorage.getItem('hlMeteredKey');
-        if (savedKey) {
-            this.setupMeteredIce(savedKey);
+        // Load active ICE/STUN/TURN configuration (STUN-only, custom TURN/coturn, or optional preset).
+        this.iceServers = buildIceServersFromConfig();
+
+        if (typeof window !== 'undefined') {
+            window.addEventListener('r34:network-config-changed', () => {
+                this.iceServers = buildIceServersFromConfig();
+            });
         }
     }
 
@@ -183,29 +179,27 @@ export class BaseOnlineEngine {
     }
 
     // --- ICE & TURN SETUP ---
-    setupMeteredIce(key: string): void {
+    refreshNetworkConfig(): void {
+        this.iceServers = buildIceServersFromConfig();
+    }
+
+    setupRelayPresetIce(key: string): void {
         if (!key || typeof key !== 'string') return;
         const cleanKey = key.trim();
         const dotIdx = cleanKey.indexOf('.');
         if (dotIdx === -1) {
-            this.addSyncLog('[Metered] Неверный формат ключа — нужно "username.credential"');
+            this.addSyncLog('[TURN Preset] Неверный формат ключа — нужно "username.credential"');
             return;
         }
-        const username = cleanKey.slice(0, dotIdx);
-        const credential = cleanKey.slice(dotIdx + 1);
-        localStorage.setItem('r34_metered_key', cleanKey);
-        if (typeof window !== 'undefined') {
-            window.dispatchEvent(new Event('r34:metered-key-changed'));
-        }
-
-        this.iceServers = [
-            { urls: 'stun:stun.relay.metered.ca:80' },
-            { urls: 'stun:stun.l.google.com:19302' },
-            { urls: 'turn:global.relay.metered.ca:80', username, credential },
-            { urls: 'turn:global.relay.metered.ca:80?transport=tcp', username, credential },
-            { urls: 'turn:global.relay.metered.ca:443', username, credential },
-            { urls: 'turns:global.relay.metered.ca:443?transport=tcp', username, credential }
-        ];
+        localStorage.setItem(RELAY_KEY_STORAGE_KEY, cleanKey);
+        saveTurnConfig({
+            provider: 'metered',
+            urls: '',
+            username: '',
+            credential: '',
+        });
+        emitNetworkConfigChanged();
+        this.iceServers = buildIceServersFromConfig();
     }
 
     // --- ROOM CODE GENERATOR ---
@@ -283,10 +277,12 @@ export class BaseOnlineEngine {
                 reject(new Error('peer_not_loaded'));
                 return;
             }
-            const peer = new window.Peer(desiredId || this._selfPeerJsId, {
-                config: { iceServers: this.iceServers },
-                debug: 0
-            });
+            this.iceServers = buildIceServersFromConfig();
+            const sig = getSignalingConfig();
+            if (sig.enabled && sig.host) {
+                this.addSyncLog(`[PeerJS] Сигналинг: ${sig.secure ? 'wss' : 'ws'}://${sig.host}${sig.port ? ':' + sig.port : ''}${sig.path}`);
+            }
+            const peer = new window.Peer(desiredId || this._selfPeerJsId, buildPeerOptions(this.iceServers));
             let settled = false;
             let timer: ReturnType<typeof setTimeout> | null = null;
             const cleanup = () => {

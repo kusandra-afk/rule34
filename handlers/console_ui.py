@@ -123,9 +123,9 @@ STRINGS = {
         'https_on': 'включён (самоподписанный сертификат)',
         'https_off': 'выключен',
         'language': 'Язык интерфейса',
-        'turso_broken_short': 'Turso включён, но адрес и токен не заданы',
-        'turso_on_short': 'Turso подключён — синхронизация включена',
-        'turso_off_short': 'Turso не настроен — синхронизация пропущена',
+        'sync_broken_short': 'Внешняя БД включена, но адрес не задан',
+        'sync_on_short': 'Внешняя БД подключена — синхронизация включена',
+        'sync_off_short': 'Внешняя БД не настроена — только локальное хранение',
         'auth_required': 'Требуется вход в приложение',
         'sec_checks': 'Проверки',
         'sec_launch': 'Запуск',
@@ -136,7 +136,7 @@ STRINGS = {
         'keys_ok_short': 'ключи rule34 сохранены (user_id {user_id})',
         'keys_missing_short': 'ключей rule34 нет — спросит при первом открытии',
         'ready_hint': 'Готово. Откройте адрес выше, Ctrl+C — остановить сервер.',
-        'turso_save_failed': 'Turso: запись не удалась, данные остались только локально',
+        'sync_save_failed': 'Синхронизация БД: запись не удалась, данные остались только локально',
         'data': 'Ключи и настройки',
         'cache': 'Кэш игр',
         'log': 'Лог запросов',
@@ -160,16 +160,16 @@ STRINGS = {
         'https_fallback': 'Продолжаю по обычному HTTP (гироскоп и WebXR с телефона будут недоступны).',
         'https_cert_failed': 'Не удалось подготовить сертификат: {error}',
         'https_http_fallback': 'Продолжаю по обычному HTTP.',
-        'turso_tables_ok': 'Turso: таблицы готовы',
-        'turso_tables_failed': 'Turso: не удалось подготовить таблицы',
-        'turso_disabled': 'Turso: синхронизация выключена',
-        'turso_upload_fav': 'Turso: отправлено {count} избранных',
-        'turso_upload_puz': 'Turso: отправлено {count} пазлов',
-        'turso_merge_fav': 'Turso: слито избранное ({turso} в облаке, {local} локально, {merged} итог)',
-        'turso_merge_puz': 'Turso: слиты пазлы ({turso} в облаке, {local} локально, {merged} итог)',
-        'turso_fav_failed': 'Turso: синхронизация избранного не удалась (не критично): {error}',
-        'turso_puz_failed': 'Turso: синхронизация пазлов не удалась (не критично): {error}',
-        'turso_settings_failed': 'Turso: не удалось прочитать настройки: {error}',
+        'sync_tables_ok': 'Синхронизация БД: хранилище готово',
+        'sync_tables_failed': 'Синхронизация БД: не удалось подготовить хранилище',
+        'sync_disabled': 'Синхронизация БД: выключена',
+        'sync_upload_fav': 'Синхронизация БД: отправлено {count} избранных',
+        'sync_upload_puz': 'Синхронизация БД: отправлено {count} пазлов',
+        'sync_merge_fav': 'Синхронизация БД: слито избранное ({remote} на сервере, {local} локально, {merged} итог)',
+        'sync_merge_puz': 'Синхронизация БД: слиты пазлы ({remote} на сервере, {local} локально, {merged} итог)',
+        'sync_fav_failed': 'Синхронизация БД: сбой синхронизации избранного (не критично): {error}',
+        'sync_puz_failed': 'Синхронизация БД: сбой синхронизации пазлов (не критично): {error}',
+        'sync_settings_failed': 'Синхронизация БД: не удалось прочитать настройки: {error}',
         'shutdown': 'Сервер остановлен.',
     },
     'en': {
@@ -185,9 +185,9 @@ STRINGS = {
         'https_on': 'enabled (self-signed certificate)',
         'https_off': 'disabled',
         'language': 'Interface language',
-        'turso_broken_short': 'Turso is enabled, but the address and token are missing',
-        'turso_on_short': 'Turso connected — sync is on',
-        'turso_off_short': 'Turso not configured — sync skipped',
+        'sync_broken_short': 'External DB sync is enabled, but the URL is missing',
+        'sync_on_short': 'External DB connected — sync is on',
+        'sync_off_short': 'External DB not configured — local storage only',
         'auth_required': 'Sign-in required',
         'sec_checks': 'Checks',
         'sec_launch': 'Launch',
@@ -198,7 +198,7 @@ STRINGS = {
         'keys_ok_short': 'rule34 keys saved (user_id {user_id})',
         'keys_missing_short': 'no rule34 keys yet — will ask on first page open',
         'ready_hint': 'Ready. Open the address above, Ctrl+C stops the server.',
-        'turso_save_failed': 'Turso: write failed, data kept locally only',
+        'sync_save_failed': 'DB Sync: write failed, data kept locally only',
         'data': 'Keys and settings',
         'cache': 'Game cache',
         'log': 'Request log',
@@ -222,16 +222,16 @@ STRINGS = {
         'https_fallback': 'Falling back to plain HTTP (gyroscope and WebXR from a phone will not work).',
         'https_cert_failed': 'Could not prepare the certificate: {error}',
         'https_http_fallback': 'Falling back to plain HTTP.',
-        'turso_tables_ok': 'Turso: tables are ready',
-        'turso_tables_failed': 'Turso: could not prepare tables',
-        'turso_disabled': 'Turso: sync is disabled',
-        'turso_upload_fav': 'Turso: uploaded {count} favorites',
-        'turso_upload_puz': 'Turso: uploaded {count} puzzles',
-        'turso_merge_fav': 'Turso: merged favorites ({turso} in cloud, {local} local, {merged} total)',
-        'turso_merge_puz': 'Turso: merged puzzles ({turso} in cloud, {local} local, {merged} total)',
-        'turso_fav_failed': 'Turso: favorites sync failed (non-fatal): {error}',
-        'turso_puz_failed': 'Turso: puzzles sync failed (non-fatal): {error}',
-        'turso_settings_failed': 'Turso: could not read settings: {error}',
+        'sync_tables_ok': 'DB Sync: storage is ready',
+        'sync_tables_failed': 'DB Sync: could not prepare storage',
+        'sync_disabled': 'DB Sync: disabled',
+        'sync_upload_fav': 'DB Sync: uploaded {count} favorites',
+        'sync_upload_puz': 'DB Sync: uploaded {count} puzzles',
+        'sync_merge_fav': 'DB Sync: merged favorites ({remote} remote, {local} local, {merged} total)',
+        'sync_merge_puz': 'DB Sync: merged puzzles ({remote} remote, {local} local, {merged} total)',
+        'sync_fav_failed': 'DB Sync: favorites sync failed (non-fatal): {error}',
+        'sync_puz_failed': 'DB Sync: puzzles sync failed (non-fatal): {error}',
+        'sync_settings_failed': 'DB Sync: could not read settings: {error}',
         'shutdown': 'Server stopped.',
     },
 }
@@ -325,7 +325,7 @@ def startup_report(lang, info):
         mode        'local' | 'lan'
         https       bool
         user_id     str | None
-        turso       bool (включена ли синхронизация)
+        sync        'on' | 'off' | 'broken'
         secrets_dir str
         cache_dir   str
         verbose     bool
@@ -357,13 +357,13 @@ def startup_report(lang, info):
     else:
         _check_row('warn', t(lang, 'keys_missing_short'))
 
-    turso_state = info.get('turso') or 'off'
-    if turso_state == 'on':
-        _check_row('ok', t(lang, 'turso_on_short'))
-    elif turso_state == 'broken':
-        _check_row('warn', t(lang, 'turso_broken_short'))
+    sync_state = info.get('sync') or 'off'
+    if sync_state == 'on':
+        _check_row('ok', t(lang, 'sync_on_short'))
+    elif sync_state == 'broken':
+        _check_row('warn', t(lang, 'sync_broken_short'))
     else:
-        _check_row('dot', t(lang, 'turso_off_short'))
+        _check_row('dot', t(lang, 'sync_off_short'))
 
     # --- куда идти -------------------------------------------------------
     _section(lang, 'sec_launch')
@@ -429,12 +429,7 @@ def error(text):
 
 
 def debug(text):
-    """Внутренняя отладка: показывается только с --verbose.
-
-    Раньше такие строки печатались всегда под префиксом [Turso Debug] и
-    шли вперемешку с настоящими ошибками — по консоли нельзя было понять,
-    что сломалось, а что просто трассировка.
-    """
+    """Внутренняя отладка: показывается только с --verbose."""
     if not _VERBOSE:
         return
     _out(paint('[debug]', GREY) + ' ' + paint(text, GREY))

@@ -12,7 +12,7 @@ import logging
 import argparse
 from flask import Flask, request, jsonify, redirect, g
 from handlers.core_utils import (
-    BASE_DIR, get_saved_api_key, get_turso_settings
+    BASE_DIR, get_saved_api_key, get_sync_settings
 )
 from handlers.network_utils import (
     is_allowed_origin, set_network_mode, NETWORK_MODE_LOCAL, NETWORK_MODE_LAN
@@ -268,7 +268,8 @@ PROTECTED_API_PREFIXES = (
     '/api/favorites',
     '/api/my-favorites',
     '/api/puzzle-completed',
-    '/api/turso-config',
+    '/api/sync-config',
+    '/api/sync-test',
 )
 
 
@@ -544,9 +545,7 @@ if __name__ == '__main__':
     else:
         bind_host = '0.0.0.0'
 
-    # Синхронизация с Turso (если включена). Вся логика вынесена в
-    # handlers/startup_sync.py — раньше она лежала прямо здесь, из-за чего под
-    # gunicorn не выполнялась вообще.
+    # Первичная синхронизация с внешней БД (если включена).
     run_startup_sync(ui_lang)
 
     # Часть браузерных API (например, буфер обмена и датчики) работает только
@@ -576,25 +575,21 @@ if __name__ == '__main__':
                     for address in local_ipv4_addresses()
                     if address != '127.0.0.1']
 
-    # Две вещи, из-за которых «всё работает не так», но по стартовой строке
-    # понять это было нельзя: сохранены ли ключи rule34 и включён ли Turso.
+    # Проверяем, сохранены ли ключи rule34 и включена ли внешняя синхронизация БД.
     try:
         user_id, _api_key = get_saved_api_key()
     except Exception:
         user_id = None
     try:
-        turso_url, turso_token, turso_enabled = get_turso_settings()
+        sync_url, _sync_token, sync_enabled, _sync_provider = get_sync_settings()
     except Exception:
-        turso_url, turso_token, turso_enabled = '', '', False
-    # «Включена» и «работает» — разные вещи: адрес и токен могли не задать,
-    # и тогда каждая синхронизация падает на пустом URL. Об этом надо
-    # сказать сразу, а не показывать бодрое «включена».
-    if not turso_enabled:
-        turso_state = 'off'
-    elif turso_url and turso_token:
-        turso_state = 'on'
+        sync_url, sync_enabled = '', False
+    if not sync_enabled:
+        sync_state = 'off'
+    elif sync_url:
+        sync_state = 'on'
     else:
-        turso_state = 'broken'
+        sync_state = 'broken'
 
     # Werkzeug печатает свою строку на каждый запрос: она дублирует наш лог
     # и не содержит длительности. Оставляем от неё только ошибки.
@@ -627,7 +622,7 @@ if __name__ == '__main__':
         'local_url': local_url,
         'lan_urls': lan_urls,
         'user_id': user_id,
-        'turso': turso_state,
+        'sync': sync_state,
         'secrets_dir': os.path.join(BASE_DIR, 'R34', '.secrets'),
         'cache_dir': game_cache_dir if os.path.isdir(game_cache_dir) else '',
         'verbose': args.verbose,

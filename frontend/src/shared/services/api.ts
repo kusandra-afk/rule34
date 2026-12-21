@@ -60,7 +60,8 @@ export async function fetchTagCount(tag: string): Promise<number | '?'> {
         return '?';
       }
       const xmlStr = await resp.text();
-      if (xmlStr.includes('Cloudflare') || xmlStr.includes('Rate limit')) {
+      const lowerXml = xmlStr.toLowerCase();
+      if (!xmlStr.includes('<posts') && (lowerXml.includes('cloudflare') || lowerXml.includes('rate limit') || lowerXml.includes('<html'))) {
         console.warn(`[Rule34 API] Cloudflare rate limit page received for tag count "${trimmed}"`);
         return '?';
       }
@@ -337,7 +338,15 @@ export async function fetchPosts(
       }
 
       const text = await response.text();
-      if (!text || text.trim() === '') {
+      const trimmed = (text || '').trim();
+      if (!trimmed) {
+        const contentType = (response.headers.get('content-type') || '').toLowerCase();
+        if (response.ok && !contentType.includes('html')) {
+          // api.rule34.xxx (dapi &json=1) returns HTTP 200 with an empty body when 0 posts match.
+          const empty: PostsArray = [];
+          empty.rawCount = 0;
+          return empty;
+        }
         if (attempt < apiRetries - 1) {
           await new Promise((resolve) => window.setTimeout(resolve, apiRetryDelay));
           return fetchWithRetry(attempt + 1);
@@ -348,10 +357,8 @@ export async function fetchPosts(
         throw emptyErr;
       }
 
-      const trimmed = text.trim();
       const lowerTrimmed = trimmed.toLowerCase();
       if (
-        isRateLimitResponse(trimmed) ||
         lowerTrimmed.startsWith('<!doctype') ||
         lowerTrimmed.startsWith('<html') ||
         lowerTrimmed.startsWith('<script')
@@ -366,11 +373,58 @@ export async function fetchPosts(
         throw err;
       }
 
+      const looksLikeStructuredPosts =
+        trimmed.startsWith('[') ||
+        trimmed.startsWith('{') ||
+        lowerTrimmed.startsWith('<?xml') ||
+        lowerTrimmed.startsWith('<posts');
+
+      if (!looksLikeStructuredPosts && isRateLimitResponse(trimmed)) {
+        if (attempt < apiRetries - 1) {
+          await new Promise((resolve) => window.setTimeout(resolve, apiRetryDelay));
+          return fetchWithRetry(attempt + 1);
+        }
+        const err: Rule34ApiError = new Error('RATE_LIMIT');
+        err.isRateLimit = true;
+        err.responseText = trimmed.slice(0, 200);
+        throw err;
+      }
+
       try {
+        if (trimmed.startsWith('{')) {
+          const obj = JSON.parse(trimmed) as Record<string, unknown>;
+          const hasPostPayload =
+            Array.isArray(obj.posts) ||
+            Array.isArray(obj.post) ||
+            Boolean(obj.post && typeof obj.post === 'object');
+          if (!hasPostPayload && isRateLimitResponse(trimmed)) {
+            if (attempt < apiRetries - 1) {
+              await new Promise((resolve) => window.setTimeout(resolve, apiRetryDelay));
+              return fetchWithRetry(attempt + 1);
+            }
+            const err: Rule34ApiError = new Error('RATE_LIMIT');
+            err.isRateLimit = true;
+            err.responseText = trimmed.slice(0, 200);
+            throw err;
+          }
+        }
         const data: PostsArray = parsePostsResponse(trimmed);
         data.rawCount = data.length;
         return data;
       } catch (e) {
+        if ((e as Rule34ApiError)?.message === 'RATE_LIMIT') {
+          throw e;
+        }
+        if (isRateLimitResponse(trimmed)) {
+          if (attempt < apiRetries - 1) {
+            await new Promise((resolve) => window.setTimeout(resolve, apiRetryDelay));
+            return fetchWithRetry(attempt + 1);
+          }
+          const rlErr: Rule34ApiError = new Error('RATE_LIMIT');
+          rlErr.isRateLimit = true;
+          rlErr.responseText = trimmed.slice(0, 200);
+          throw rlErr;
+        }
         const err: Rule34ApiError = new Error('PARSE_ERROR');
         err.originalError = e;
         throw err;

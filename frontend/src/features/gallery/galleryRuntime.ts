@@ -10,10 +10,10 @@ import {
     saveSavedExcludedTags,
     loadSettingsFromServer,
     saveSettingsToServer,
-    loadTursoConfigFromServer,
+    loadSyncConfigFromServer,
     loadExcludedTagsFromServer,
 } from '../../app/init/initServerSync';
-import { tursoSync } from '../../shared/services/tursoSync';
+import { dbSync } from '../../shared/services/dbSync';
 import { initCompactHeader } from '../navigation/compactHeader';
 import { initGameTrigger } from '../games/gameTrigger';
 import { openGameChoiceModal } from '../games/gameLaunchers';
@@ -75,7 +75,7 @@ export function initGalleryRuntime(options: GalleryRuntimeOptions = {}): Gallery
 
     const cleanupCompactHeader = initCompactHeader({ tagInput });
 
-    tursoSync.init();
+    dbSync.init();
 
     const addExcludedTag = async (tag: string): Promise<void> => {
         const saved = getSavedExcludedTags();
@@ -145,7 +145,7 @@ export function initGalleryRuntime(options: GalleryRuntimeOptions = {}): Gallery
         applyThemeSettings();
         initI18n();
     });
-    void loadTursoConfigFromServer();
+    void loadSyncConfigFromServer();
 
     const getDevPanel = options.getDevPanel || (() => null);
     gallery = new Gallery({
@@ -278,6 +278,7 @@ export function initGalleryRuntime(options: GalleryRuntimeOptions = {}): Gallery
         }
         cleanupCompactHeader();
         cleanupGameTrigger();
+        tagSearch?.destroy();
         modeController.destroy();
         galleryController.destroy();
         gallery?.destroy();

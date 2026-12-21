@@ -103,17 +103,23 @@ body.can-hover .theme-color-dot:hover, body:not(.can-hover) .theme-color-dot:act
   background: rgba(255, 213, 79, 0.1);
   border-left-color: #ffd54f;
 }
-.info-btn--turso {
+.info-btn--sync {
   color: #10b981;
   border-color: #10b981;
 }
-.info-help-box--turso {
+.info-help-box--sync {
   background: rgba(16, 185, 129, 0.1);
   border-left-color: #10b981;
 }
-.turso-link {
+.sync-link {
   color: #10b981;
   text-decoration: underline;
+}
+.settings-sync-hint {
+  margin: 6px 0 0;
+  font-size: 0.74rem;
+  line-height: 1.45;
+  color: rgba(255, 255, 255, 0.58);
 }
 .settings-section-title-spaced { margin-top: 14px; }
 .settings-row-spaced { margin-top: 16px; }

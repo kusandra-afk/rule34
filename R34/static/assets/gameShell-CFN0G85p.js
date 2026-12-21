@@ -1,4 +1,4 @@
-import{t,i as n}from"./main-CvEKebwq.js";function r(e,s,a,i=""){const l=document.createElement("div");l.id=e,l.className="game-overlay open gm-overlay gm-overlay--shell",l.setAttribute("role","dialog"),l.setAttribute("aria-modal","true"),l.setAttribute("aria-labelledby",s);const d=document.createElement("div");return d.className=`game-card gm-modal-shell gm-shell gm-shell--${a}${i?` ${i}`:""}`,{modal:l,card:d}}function c(e){const s=e.backBtnId?`<button type="button" class="gm-icon-btn" id="${e.backBtnId}" title="${t(e.backTitle||"Назад к выбору игр")}" aria-label="${t(e.backTitle||"Назад к выбору игр")}">
+import{w as t,i as n}from"./main-W0vhlqSW.js";function r(e,s,a,i=""){const l=document.createElement("div");l.id=e,l.className="game-overlay open gm-overlay gm-overlay--shell",l.setAttribute("role","dialog"),l.setAttribute("aria-modal","true"),l.setAttribute("aria-labelledby",s);const c=document.createElement("div");return c.className=`game-card gm-modal-shell gm-shell gm-shell--${a}${i?` ${i}`:""}`,{modal:l,card:c}}function d(e){const s=e.backBtnId?`<button type="button" class="gm-icon-btn" id="${e.backBtnId}" title="${t(e.backTitle||"Назад к выбору игр")}" aria-label="${t(e.backTitle||"Назад к выбору игр")}">
                 ${n("arrowLeft",{size:18})}
             </button>`:"",a=e.closeBtnId?`<button type="button" class="gm-close-btn" id="${e.closeBtnId}" title="${t(e.closeTitle||"Закрыть")}" aria-label="${t(e.closeTitle||"Закрыть")}">
                 ${n("x",{size:18})}
@@ -42,10 +42,10 @@ import{t,i as n}from"./main-CvEKebwq.js";function r(e,s,a,i=""){const l=document
     `}function g(e){return`
         <div ${e?`id="${e}" `:""}class="gm-warning-box">
             <span class="gm-warning-icon" aria-hidden="true">${n("key",{size:15})}</span>
-            <span>Без ключа Metered онлайн работает только в одной сети; между разными сетями может не соединиться. Ключ вводится в меню игр.</span>
+            <span>Без TURN-сервера онлайн работает напрямую (STUN) в одной сети; между разными сетями укажите свой TURN (coturn и др.) в меню игр.</span>
         </div>
     `}function u(e){return`
-        ${c({titleId:e.titleId,titleHtml:'Онлайн режим <span class="gm-beta">БЕТА</span>',subtitle:e.title,iconHtml:n("users",{size:22}),onlineBadge:!0})}
+        ${d({titleId:e.titleId,titleHtml:'Онлайн режим <span class="gm-beta">БЕТА</span>',subtitle:e.title,iconHtml:n("users",{size:22}),onlineBadge:!0})}
         <div class="gm-modal-body custom-scroll">
             <div class="gm-sync-card">
                 <div class="gm-sync-spinner" aria-hidden="true"></div>
@@ -62,11 +62,11 @@ import{t,i as n}from"./main-CvEKebwq.js";function r(e,s,a,i=""){const l=document
             <div class="gm-notice">
                 ${n("warning",{size:16})}
                 <div>
-                    <b>Ключ Metered не установлен.</b> Онлайн может работать нестабильно. Ключ вводится в главном меню игр — 5 кликов по заголовку.
+                    <b>TURN-релей не настроен.</b> Онлайн использует STUN напрямую; для разных сетей укажите свой TURN-сервер в меню игр (5 кликов по заголовку).
                 </div>
             </div>
         `;return`
-        ${c({titleId:e.titleId,titleHtml:'Онлайн режим <span class="gm-beta">БЕТА</span>',subtitle:e.subtitle,iconHtml:n("users",{size:22}),onlineBadge:!0,closeBtnId:e.closeBtnId})}
+        ${d({titleId:e.titleId,titleHtml:'Онлайн режим <span class="gm-beta">БЕТА</span>',subtitle:e.subtitle,iconHtml:n("users",{size:22}),onlineBadge:!0,closeBtnId:e.closeBtnId})}
         <div class="gm-modal-body custom-scroll">
             <div class="gm-nickbar">
                 <div class="gm-nickbar-text">
@@ -116,7 +116,7 @@ import{t,i as n}from"./main-CvEKebwq.js";function r(e,s,a,i=""){const l=document
                 ${n("hourglass",{size:16})} <span>Ждём, пока организатор начнёт игру</span>
             </div>
         `;return`
-        ${c({titleId:e.titleId,titleHtml:`${e.isHost?"Лобби Хоста":"Комната"} <span class="gm-beta">БЕТА</span>`,subtitle:e.subtitle,iconHtml:e.iconHtml,closeBtnId:e.closeBtnId})}
+        ${d({titleId:e.titleId,titleHtml:`${e.isHost?"Лобби Хоста":"Комната"} <span class="gm-beta">БЕТА</span>`,subtitle:e.subtitle,iconHtml:e.iconHtml,closeBtnId:e.closeBtnId})}
         <div class="gm-modal-body custom-scroll">
             <div class="gm-lobby">
                 <div class="gm-lobby-col">
@@ -158,13 +158,13 @@ import{t,i as n}from"./main-CvEKebwq.js";function r(e,s,a,i=""){const l=document
                 ${n("arrowLeft",{size:15})} Выйти из комнаты
             </button>
         </div>
-    `}function $(e,s){return e.map(a=>{const i=a.id===s,l=a.chipClass!==void 0?a.chipClass:a.isHost?" gm-chip--host":a.ready?" gm-chip--ready":"",d=a.chipText!==void 0?a.chipText:a.isHost?"Хост":a.ready?"Готов":"Не готов";return`
+    `}function $(e,s){return e.map(a=>{const i=a.id===s,l=a.chipClass!==void 0?a.chipClass:a.isHost?" gm-chip--host":a.ready?" gm-chip--ready":"",c=a.chipText!==void 0?a.chipText:a.isHost?"Хост":a.ready?"Готов":"Не готов";return`
                 <div class="gm-player${i?" gm-player--me":""}">
                     <div class="gm-player-name">
                         ${a.isHost?n("crown",{size:16,className:"game-host-crown"}):n("user",{size:16})}
                         <span>${t(a.name)}</span>
                         ${i?'<small class="gm-you">(Вы)</small>':""}
                     </div>
-                    <span class="gm-chip${l}">${t(d)}</span>
+                    <span class="gm-chip${l}">${t(c)}</span>
                 </div>
-            `}).join("")}const p={createTitle:"Создание комнаты...",createSubtitle:"Подключаемся к серверу комнат...",joinTitle:"Подключение...",joinSubtitle:e=>`Подключаемся к комнате ${e}...`,hostClosedToast:"Комната закрыта организатором. Соединение разорвано.",hostClosedModalTitle:"Комната закрыта",hostClosedModalBody:"Организатор закрыл комнату. Соединение отключено.",hostDisconnectedToast:"Соединение с организатором потеряно — можно переподключиться."};function y(e,s){const a=e&&e.message?e.message:"",i=e&&e.type?e.type:"";return s==="create"?a==="peer_broker_timeout"||i==="network"||i==="socket-error"||i==="server-error"?"Сервер комнат не отвечает. Проверьте интернет или VPN и попробуйте снова.":i==="unavailable-id"?"Свободный код комнаты занят, попробуйте ещё раз.":e instanceof TypeError?"Не удалось создать комнату. Проверьте соединение.":a||"Не удалось создать комнату. Проверьте соединение.":a==="password_required"?"Комната защищена паролем — введите его.":a==="invalid_password"?"Неверный пароль комнаты.":e instanceof TypeError?"Не удалось подключиться. Проверьте соединение.":a||"Комната не найдена или недоступна."}function h(e,s){return s?{message:`Комната ${e} закрыта. Соединение отключено.`,iconName:"ban"}:{message:`Вы покинули комнату ${e}. Соединение отключено.`,iconName:"logOut"}}function f(e,s,a){return s==="joined"?{message:`Игрок "${e}" ${a?"подключился к игре":"вошел в лобби"}`,type:"info",iconName:"user"}:s==="disconnected"?{message:`Игрок "${e}" отключился`,type:"danger",iconName:"logOut"}:{message:`Игрок "${e}" ${a?"вышел из игры":"покинул лобби"}`,type:"danger",iconName:"logOut"}}export{p as O,b as a,$ as b,r as c,u as d,y as e,f,h as g,c as h,m as i,g as j,v as r};
+            `}).join("")}const p={createTitle:"Создание комнаты...",createSubtitle:"Подключаемся к серверу комнат...",joinTitle:"Подключение...",joinSubtitle:e=>`Подключаемся к комнате ${e}...`,hostClosedToast:"Комната закрыта организатором. Соединение разорвано.",hostClosedModalTitle:"Комната закрыта",hostClosedModalBody:"Организатор закрыл комнату. Соединение отключено.",hostDisconnectedToast:"Соединение с организатором потеряно — можно переподключиться."};function y(e,s){const a=e&&e.message?e.message:"",i=e&&e.type?e.type:"";return s==="create"?a==="peer_broker_timeout"||i==="network"||i==="socket-error"||i==="server-error"?"Сервер сигналинга не отвечает. Проверьте интернет, VPN или укажите свой PeerJS-сервер в меню игр.":i==="unavailable-id"?"Свободный код комнаты занят, попробуйте ещё раз.":e instanceof TypeError?"Не удалось создать комнату. Проверьте соединение.":a||"Не удалось создать комнату. Проверьте соединение.":a==="password_required"?"Комната защищена паролем — введите его.":a==="invalid_password"?"Неверный пароль комнаты.":e instanceof TypeError?"Не удалось подключиться. Проверьте соединение.":a||"Комната не найдена или недоступна."}function h(e,s){return s?{message:`Комната ${e} закрыта. Соединение отключено.`,iconName:"ban"}:{message:`Вы покинули комнату ${e}. Соединение отключено.`,iconName:"logOut"}}function f(e,s,a){return s==="joined"?{message:`Игрок "${e}" ${a?"подключился к игре":"вошел в лобби"}`,type:"info",iconName:"user"}:s==="disconnected"?{message:`Игрок "${e}" отключился`,type:"danger",iconName:"logOut"}:{message:`Игрок "${e}" ${a?"вышел из игры":"покинул лобби"}`,type:"danger",iconName:"logOut"}}export{p as O,b as a,$ as b,r as c,u as d,y as e,f,h as g,d as h,m as i,g as j,v as r};

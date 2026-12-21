@@ -1,157 +1,156 @@
-"""Первичная синхронизация локальных данных с Turso при старте сервера.
+"""Первичная синхронизация локальных данных с внешней БД при старте сервера.
 
-Раньше эти ~80 строк жили прямо в блоке `if __name__ == '__main__'` в
-server.py. Из-за этого они выполнялись ТОЛЬКО при `python server.py`, но не
-под gunicorn (а gunicorn есть в requirements.txt) — там `__name__` не равен
-'__main__', блок пропускался целиком, и синхронизация с облаком тихо не
-происходила вообще. Никакой ошибки, просто данные переставали съезжаться
-между устройствами.
-
-Теперь это обычная функция. Её можно вызвать откуда угодно: из server.py,
-из gunicorn-хука, из ручного скрипта.
+Вызывается из server.py (а также может вызываться из gunicorn-хука или ручного
+скрипта). Работает с любым настроенным провайдером синхронизации (libSQL/sqld
+или собственный REST-сервер).
 """
 
 from handlers import console_ui as ui
 from handlers.core_utils import (
-    get_turso_settings, initialize_turso_tables,
-    get_turso_favorites, load_my_favorites, enrich_favorites_with_post_data,
-    save_turso_favorites, get_turso_puzzles, load_puzzle_completed,
-    optimize_puzzles, save_turso_puzzles, save_puzzle_completed_optimized,
-    merge_puzzle_lists
+    are_favorites_equal,
+    get_sync_settings,
+    initialize_sync_tables,
+    get_remote_favorites,
+    load_my_favorites,
+    enrich_favorites_with_post_data,
+    save_my_favorites_optimized,
+    save_remote_favorites,
+    get_remote_puzzles,
+    load_puzzle_completed,
+    optimize_puzzles,
+    save_remote_puzzles,
+    save_puzzle_completed_optimized,
+    merge_puzzle_lists,
 )
 
 
-def _merge_favorites(turso_favorites, local_favorites):
-    """Объединяет избранное из облака и с диска.
+def _merge_favorites(remote_favorites, local_favorites):
+    """Объединяет избранное с удалённого сервера и с диска.
 
-    Побеждает запись с более свежим `change` — то есть то состояние, которое
-    пользователь менял позже. Это важно для удалений: у удалённой записи
-    is_deleted=1 и новый change, поэтому она перекроет старую живую запись из
-    другого места, а не наоборот.
+    Побеждает запись с более свежим `change`, чтобы удаления (is_deleted=1)
+    перекрывали более старые активные записи с других устройств.
     """
-    merged = {str(f.get('id')): f for f in turso_favorites}
+    merged = {str(f.get('id')): f for f in remote_favorites}
     for fid, local_fav in {str(f.get('id')): f for f in local_favorites}.items():
         if fid not in merged:
             merged[fid] = local_fav
-        elif local_fav.get('change', 0) > merged[fid].get('change', 0):
+        elif int(local_fav.get('change') or 0) > int(merged[fid].get('change') or 0):
             merged[fid] = local_fav
     return list(merged.values())
 
 
-def _merge_puzzles(turso_puzzles, local_puzzles):
+def _merge_puzzles(remote_puzzles, local_puzzles):
     """Сливает пазлы по ключу записи (свежесть — lastUpdated и change)."""
-    return merge_puzzle_lists(turso_puzzles, local_puzzles)
+    return merge_puzzle_lists(remote_puzzles, local_puzzles)
 
 
-def _puzzles_changed(turso_puzzles, merged_puzzles):
-    """Отличается ли слитый список от того, что уже лежит в Turso."""
-    turso_map = {str(p.get('postId', p.get('id', ''))): p for p in turso_puzzles}
+def _puzzles_changed(remote_puzzles, merged_puzzles):
+    """Отличается ли слитый список от того, что уже лежит на сервере синхронизации."""
+    remote_map = {str(p.get('postId', p.get('id', ''))): p for p in remote_puzzles}
     for puzzle in merged_puzzles:
         pid = str(puzzle.get('postId', puzzle.get('id', '')))
-        old = turso_map.get(pid)
+        old = remote_map.get(pid)
         if old is None:
             return True
-        if (puzzle.get('lastUpdated', '') != old.get('lastUpdated', '')
-                or int(puzzle.get('change', 0) or 0) != int(old.get('change', 0) or 0)
-                or int(puzzle.get('is_deleted', 0) or 0) != int(old.get('is_deleted', 0) or 0)
-                or puzzle.get('variants') != old.get('variants')):
+        if (
+            puzzle.get('lastUpdated', '') != old.get('lastUpdated', '')
+            or int(puzzle.get('change', 0) or 0) != int(old.get('change', 0) or 0)
+            or int(puzzle.get('is_deleted', 0) or 0) != int(old.get('is_deleted', 0) or 0)
+            or puzzle.get('variants') != old.get('variants')
+        ):
             return True
     return False
 
 
 def sync_favorites_on_startup(lang='en'):
     """Сливает избранное. Возвращает (было_изменение, счётчик)."""
-    turso_favorites = get_turso_favorites()
+    remote_favorites = get_remote_favorites()
     local_favorites = load_my_favorites()
 
-    if turso_favorites is None:
+    if remote_favorites is None:
         if local_favorites:
-            ui.info(ui.t(lang, 'turso_upload_fav', count=len(local_favorites)))
-            if not save_turso_favorites(enrich_favorites_with_post_data(local_favorites)):
-                ui.warn(ui.t(lang, 'turso_save_failed'))
+            ui.info(ui.t(lang, 'sync_upload_fav', count=len(local_favorites)))
+            if not save_remote_favorites(enrich_favorites_with_post_data(local_favorites)):
+                ui.warn(ui.t(lang, 'sync_save_failed'))
             return True, len(local_favorites)
         return False, 0
 
-    merged = _merge_favorites(turso_favorites, local_favorites)
-    if len(merged) > len(turso_favorites):
-        ui.info(ui.t(lang, 'turso_merge_fav', turso=len(turso_favorites),
+    merged = _merge_favorites(remote_favorites, local_favorites)
+    local_changed = not are_favorites_equal(merged, local_favorites)
+    remote_changed = not are_favorites_equal(merged, remote_favorites)
+
+    if local_changed:
+        save_my_favorites_optimized(merged)
+    if remote_changed:
+        ui.info(ui.t(lang, 'sync_merge_fav', remote=len(remote_favorites),
                        local=len(local_favorites), merged=len(merged)))
-        if not save_turso_favorites(enrich_favorites_with_post_data(merged)):
-            ui.warn(ui.t(lang, 'turso_save_failed'))
+        if not save_remote_favorites(enrich_favorites_with_post_data(merged)):
+            ui.warn(ui.t(lang, 'sync_save_failed'))
+    if local_changed or remote_changed:
         return True, len(merged)
-    return False, len(turso_favorites)
+    return False, len(remote_favorites)
 
 
 def sync_puzzles_on_startup(lang='en'):
     """Сливает пазлы. Возвращает (было_изменение, счётчик)."""
-    turso_puzzles = get_turso_puzzles()
+    remote_puzzles = get_remote_puzzles()
     local_puzzles = load_puzzle_completed()
 
-    if turso_puzzles and local_puzzles:
-        merged = _merge_puzzles(turso_puzzles, local_puzzles)
+    if remote_puzzles and local_puzzles:
+        merged = _merge_puzzles(remote_puzzles, local_puzzles)
         optimized = optimize_puzzles(merged)
-        # Раньше наверх уезжало только когда записей стало БОЛЬШЕ. Изменение
-        # уже существующего пазла (новый вариант, отметка удаления) количество
-        # не меняет, и такой апдейт молча оставался локальным.
-        if len(optimized) > len(turso_puzzles) or _puzzles_changed(turso_puzzles, optimized):
-            ui.info(ui.t(lang, 'turso_merge_puz', turso=len(turso_puzzles),
+        if len(optimized) > len(remote_puzzles) or _puzzles_changed(remote_puzzles, optimized):
+            ui.info(ui.t(lang, 'sync_merge_puz', remote=len(remote_puzzles),
                            local=len(local_puzzles), merged=len(optimized)))
-            if not save_turso_puzzles(optimized):
-                ui.warn(ui.t(lang, 'turso_save_failed'))
+            if not save_remote_puzzles(optimized):
+                ui.warn(ui.t(lang, 'sync_save_failed'))
             save_puzzle_completed_optimized(optimized)
             return True, len(optimized)
-        return False, len(turso_puzzles)
+        return False, len(remote_puzzles)
 
-    if not turso_puzzles and local_puzzles:
-        ui.info(ui.t(lang, 'turso_upload_puz', count=len(local_puzzles)))
+    if not remote_puzzles and local_puzzles:
+        ui.info(ui.t(lang, 'sync_upload_puz', count=len(local_puzzles)))
         optimized = optimize_puzzles(local_puzzles)
-        if not save_turso_puzzles(optimized):
-            ui.warn(ui.t(lang, 'turso_save_failed'))
+        if not save_remote_puzzles(optimized):
+            ui.warn(ui.t(lang, 'sync_save_failed'))
         return True, len(optimized)
 
-    return False, len(turso_puzzles or [])
+    return False, len(remote_puzzles or [])
 
 
 def run_startup_sync(lang='en'):
-    """Точка входа: создаёт таблицы и сливает данные, если Turso включён.
+    """Точка входа: готовит хранилище и сливает данные, если синхронизация включена.
 
-    Все ошибки ловятся внутри: недоступный Turso не должен мешать серверу
-    подняться на локальных данных.
+    Все ошибки ловятся внутри: недоступный внешний сервер не мешает работе
+    на локальных данных.
     """
     try:
-        url, token, enabled = get_turso_settings()
+        url, _token, enabled, _provider = get_sync_settings()
     except Exception as e:
-        ui.warn(ui.t(lang, 'turso_settings_failed', error=e))
+        ui.warn(ui.t(lang, 'sync_settings_failed', error=e))
         return False
 
-    # Выключенный Turso — не событие: его состояние видно в стартовом отчёте.
-    if not enabled:
-        return False
-    if not url or not token:
-        # Без адреса и токена каждая попытка синхронизации падала на пустом URL —
-        # раньше это выглядело как «синхронизация включена», а данные тихо не
-        # уезжали никогда. Отдельную строку здесь не печатаем: состояние Turso
-        # есть в стартовом отчёте, дублировать его над баннером не нужно.
+    if not enabled or not url:
         return False
 
     try:
-        if not initialize_turso_tables():
-            ui.error(ui.t(lang, 'turso_tables_failed'))
+        if not initialize_sync_tables():
+            ui.error(ui.t(lang, 'sync_tables_failed'))
             return False
     except Exception as e:
-        ui.error(ui.t(lang, 'turso_tables_failed') + ': ' + str(e))
+        ui.error(ui.t(lang, 'sync_tables_failed') + ': ' + str(e))
         return False
 
-    ui.good(ui.t(lang, 'turso_tables_ok'))
+    ui.good(ui.t(lang, 'sync_tables_ok'))
 
     try:
         sync_favorites_on_startup(lang)
     except Exception as e:
-        ui.warn(ui.t(lang, 'turso_fav_failed', error=e))
+        ui.warn(ui.t(lang, 'sync_fav_failed', error=e))
 
     try:
         sync_puzzles_on_startup(lang)
     except Exception as e:
-        ui.warn(ui.t(lang, 'turso_puz_failed', error=e))
+        ui.warn(ui.t(lang, 'sync_puz_failed', error=e))
 
     return True

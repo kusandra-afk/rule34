@@ -44,6 +44,7 @@ export class TagSearch {
     private _renderFrame: number | null = null;
     private _activeSuggestionIndex = -1;
     private _suggestionCounter = 0;
+    private _eventsAbort: AbortController = new AbortController();
 
     constructor({
         tagInput,
@@ -80,13 +81,27 @@ export class TagSearch {
         }
     }
 
+    destroy(): void {
+        this._eventsAbort.abort();
+        this.onTagsChange = null;
+        if (this._debounceTimer) {
+            clearTimeout(this._debounceTimer);
+            this._debounceTimer = null;
+        }
+        if (this._renderFrame !== null) {
+            cancelAnimationFrame(this._renderFrame);
+            this._renderFrame = null;
+        }
+    }
+
     private _bindEvents(): void {
+        const { signal } = this._eventsAbort;
         if (this.tagModeToggle) {
             this.tagModeToggle.addEventListener('click', () => {
                 this.tagMode = this.tagMode === 'include' ? 'exclude' : 'include';
                 localStorage.setItem('r34_tag_mode', this.tagMode);
                 this._updateTagModeButton();
-            });
+            }, { signal });
         }
 
         this.arrowButton.addEventListener('click', () => {
@@ -94,7 +109,7 @@ export class TagSearch {
                 this.addTag();
             }
             this._submitSearch();
-        });
+        }, { signal });
 
         this.tagInput.addEventListener('keydown', (e) => {
             const suggestionsVisible =
@@ -141,7 +156,7 @@ export class TagSearch {
                 }
                 this._submitSearch();
             }
-        });
+        }, { signal });
 
         this.tagInput.addEventListener('input', () => {
             const start = this.tagInput.selectionStart;
@@ -163,7 +178,7 @@ export class TagSearch {
             this._debounceTimer = setTimeout(() => {
                 this.loadTagSuggestions(val);
             }, 250);
-        });
+        }, { signal });
 
         this.tagInput.addEventListener('focus', () => {
             const val = this.tagInput.value.trim();
@@ -172,7 +187,7 @@ export class TagSearch {
             } else {
                 this.hideSuggestions();
             }
-        });
+        }, { signal });
 
         document.addEventListener('click', (e) => {
             const target = e.target as Node | null;
@@ -183,7 +198,7 @@ export class TagSearch {
             ) {
                 this.hideSuggestions();
             }
-        });
+        }, { signal });
     }
 
     private _setActiveSuggestion(index: number, items: HTMLElement[]): void {

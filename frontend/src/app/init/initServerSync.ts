@@ -5,14 +5,18 @@
 import { StorageManager } from '../../shared/services/storage';
 import { API_ENDPOINTS } from '../../shared/config/constants';
 
-export interface TursoConfig {
-    turso_url: string;
-    turso_token: string;
+export type DbSyncProvider = 'libsql' | 'custom_rest';
+
+export interface SyncConfig {
+    provider?: DbSyncProvider;
+    url: string;
+    token: string;
+    enabled?: boolean | null;
 }
 
 let serverExcludedTags: string[] = [];
 let serverSettings: Record<string, string> | null = null;
-let serverTursoConfig: TursoConfig | null = null;
+let serverSyncConfig: SyncConfig | null = null;
 let settingsSaveTimeout: ReturnType<typeof setTimeout> | null = null;
 let settingsLoadPromise: Promise<Record<string, string>> | null = null;
 let suppressSettingsSync = false;
@@ -46,8 +50,17 @@ const SETTINGS_SYNC_EXCLUDE_PREFIXES = [
 
 const SETTINGS_SYNC_EXCLUDE_KEYS = new Set<string>([
     'r34_active_tags',
+    'r34_db_sync_enabled',
+    'r34_db_provider',
+    'r34_db_url',
+    'r34_db_token',
     'r34_turso_url',
     'r34_turso_token',
+    'r34_turso_sync_enabled',
+    'r34_turn_config',
+    'r34_signaling_config',
+    'r34_relay_key',
+    'r34_metered_key',
     'r34_viewed_posts',
     'r34_ignore_excluded_tags',
     'r34_ignore_included_tags',
@@ -87,7 +100,7 @@ export const getSavedExcludedTags = (): string[] => {
 };
 
 const getServerSettings = (): Record<string, string> | null => serverSettings;
-const getServerTursoConfig = (): TursoConfig | null => serverTursoConfig;
+const getServerSyncConfig = (): SyncConfig | null => serverSyncConfig;
 
 export const saveSavedExcludedTags = async (tagsList: string[]): Promise<void> => {
     const normalizedTags = (Array.isArray(tagsList) ? tagsList : [])
@@ -298,48 +311,70 @@ export async function saveSettingsToServer(keepalive = false): Promise<boolean> 
     return false;
 }
 
-export async function loadTursoConfigFromServer(): Promise<TursoConfig> {
+export async function loadSyncConfigFromServer(): Promise<SyncConfig> {
     try {
-        const response = await fetch('/api/turso-config');
+        const response = await fetch('/api/sync-config');
         if (response.ok) {
-            const data = (await response.json()) as { ok?: boolean; config?: Partial<TursoConfig> };
-            if (data.ok && data.config && typeof data.config === 'object') {
-                const cfg: TursoConfig = {
-                    turso_url: data.config.turso_url ?? '',
-                    turso_token: data.config.turso_token ?? '',
+            const data = (await response.json()) as {
+                ok?: boolean;
+                config?: {
+                    provider?: DbSyncProvider;
+                    url?: string;
+                    token?: string;
+                    enabled?: boolean | null;
+                    turso_url?: string;
+                    turso_token?: string;
                 };
-                serverTursoConfig = cfg;
-                if (data.config.turso_url !== undefined) {
-                    rawSetItem('r34_turso_url', data.config.turso_url);
-                }
-                if (data.config.turso_token !== undefined) {
-                    rawSetItem('r34_turso_token', data.config.turso_token);
+            };
+            if (data.ok && data.config && typeof data.config === 'object') {
+                const provider: DbSyncProvider =
+                    data.config.provider === 'custom_rest' ? 'custom_rest' : 'libsql';
+                const url = data.config.url ?? data.config.turso_url ?? '';
+                const token = data.config.token ?? data.config.turso_token ?? '';
+                const enabled =
+                    typeof data.config.enabled === 'boolean' ? data.config.enabled : null;
+                const cfg: SyncConfig = { provider, url, token, enabled };
+                serverSyncConfig = cfg;
+                rawSetItem('r34_db_provider', provider);
+                rawSetItem('r34_db_url', url);
+                rawSetItem('r34_db_token', token);
+                if (typeof enabled === 'boolean') {
+                    rawSetItem('r34_db_sync_enabled', enabled ? 'true' : 'false');
                 }
                 return cfg;
             }
         }
     } catch (e) {
-        console.error('[ServerSync] Error loading turso config from server:', e);
+        console.error('[ServerSync] Error loading sync config from server:', e);
     }
-    return { turso_url: '', turso_token: '' };
+    return { provider: 'libsql', url: '', token: '', enabled: null };
 }
 
-export async function saveTursoConfigToServer(url: string, token: string): Promise<boolean> {
+export async function saveSyncConfigToServer(
+    url: string,
+    token: string,
+    provider: DbSyncProvider = 'libsql',
+    enabled?: boolean,
+): Promise<boolean> {
     try {
-        const response = await fetch('/api/turso-config', {
+        const body: Record<string, unknown> = { provider, url, token };
+        if (typeof enabled === 'boolean') {
+            body.enabled = enabled;
+        }
+        const response = await fetch('/api/sync-config', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ turso_url: url, turso_token: token }),
+            body: JSON.stringify(body),
         });
         if (response.ok) {
-            const data = (await response.json()) as { ok?: boolean; config?: TursoConfig };
+            const data = (await response.json()) as { ok?: boolean; config?: SyncConfig };
             if (data.ok) {
-                serverTursoConfig = data.config ?? null;
+                serverSyncConfig = data.config ?? null;
                 return true;
             }
         }
     } catch (e) {
-        console.error('[ServerSync] Error saving turso config to server:', e);
+        console.error('[ServerSync] Error saving sync config to server:', e);
     }
     return false;
 }
@@ -403,10 +438,12 @@ export function initServerSync(): void {
             rawRemoveItem(key);
         }
     }
-    const legacyMeteredKey =
-        localStorage.getItem('gameMeteredKey') || localStorage.getItem('hlMeteredKey');
-    if (legacyMeteredKey && !localStorage.getItem('r34_metered_key')) {
-        localStorage.setItem('r34_metered_key', legacyMeteredKey);
+    const legacyRelayKey =
+        localStorage.getItem('r34_metered_key') ||
+        localStorage.getItem('gameMeteredKey') ||
+        localStorage.getItem('hlMeteredKey');
+    if (legacyRelayKey && !localStorage.getItem('r34_relay_key')) {
+        localStorage.setItem('r34_relay_key', legacyRelayKey);
     }
     const legacyTrayCols = localStorage.getItem('puzzleTrayCols');
     if (legacyTrayCols && !localStorage.getItem('r34_tray_cols')) {

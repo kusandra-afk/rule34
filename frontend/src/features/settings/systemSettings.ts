@@ -15,7 +15,7 @@ export interface SystemSettingsOptions {
 
 // Очистка кэша. Раньше это был localStorage.clear() + sessionStorage.clear(),
 // то есть полный сброс ВСЕГО приложения: избранное, рекорды пазлов, вход,
-// настройки Turso и темы — стирались без предупреждения. Теперь чистим
+// настройки синхронизации БД и темы — стирались без предупреждения. Теперь чистим
 // только настоящий кэш (длительность видео, позиции воспроизведения, кэш
 // API), а пользовательские данные и настройки не трогаем.
 const CACHE_KEY_PREFIXES = [
@@ -40,6 +40,8 @@ function clearCacheKeys(): number {
     return keysToRemove.length;
 }
 
+let infoHelpAbort: AbortController | null = null;
+
 export function initSystemSettings(options: SystemSettingsOptions = {}): void {
     const settingsClearCacheBtn = document.getElementById('settingsClearCacheBtn') as HTMLButtonElement | null;
 
@@ -47,6 +49,10 @@ export function initSystemSettings(options: SystemSettingsOptions = {}): void {
         getTagSearch: options.getTagSearch,
         getGalleryController: options.getGalleryController
     });
+
+    infoHelpAbort?.abort();
+    infoHelpAbort = new AbortController();
+    const { signal } = infoHelpAbort;
 
     // 11. Кнопка сброса настроек API (во вкладке «Система и отладка»)
     const settingsResetApiBtn =
@@ -96,7 +102,7 @@ export function initSystemSettings(options: SystemSettingsOptions = {}): void {
             });
 
             showToast('Настройки API сброшены к значениям по умолчанию', 'success');
-        });
+        }, { signal });
     }
 
     // Кнопка выхода из аккаунта
@@ -108,7 +114,7 @@ export function initSystemSettings(options: SystemSettingsOptions = {}): void {
             if (confirmed) {
                 window.location.href = '/logout';
             }
-        });
+        }, { signal });
     }
 
     if (settingsClearCacheBtn) {
@@ -143,13 +149,15 @@ export function initSystemSettings(options: SystemSettingsOptions = {}): void {
                 settingsClearCacheBtn.style.borderColor = '';
                 settingsClearCacheBtn.style.color = '';
             }, 2000);
-        });
+        }, { signal });
     }
 
     // Инструкции (кнопки с восклицательным знаком)
+
     const closeAllInfoHelpBoxes = (): void => {
         document.querySelectorAll<HTMLElement>('.info-help-box').forEach((box) => {
             box.style.display = 'none';
+            box.classList.add('r34-hidden');
         });
         document.querySelectorAll('.info-btn').forEach((btn) => {
             btn.setAttribute('aria-expanded', 'false');
@@ -163,19 +171,26 @@ export function initSystemSettings(options: SystemSettingsOptions = {}): void {
         btn.setAttribute('aria-expanded', 'false');
         if (!btn.getAttribute('aria-label')) btn.setAttribute('aria-label', 'Подробнее о настройке');
 
-        btn.addEventListener('click', (e: MouseEvent) => {
-            e.stopPropagation();
-            if (targetBox) {
-                const isHidden = targetBox.style.display === 'none' || !targetBox.style.display;
+        btn.addEventListener(
+            'click',
+            (e: MouseEvent) => {
+                e.stopPropagation();
+                if (!targetBox) return;
+                const isHidden =
+                    targetBox.classList.contains('r34-hidden') ||
+                    targetBox.style.display === 'none' ||
+                    getComputedStyle(targetBox).display === 'none';
                 closeAllInfoHelpBoxes();
                 if (isHidden) {
+                    targetBox.classList.remove('r34-hidden');
                     targetBox.style.display = 'block';
                     btn.setAttribute('aria-expanded', 'true');
                 }
-            }
-        });
+            },
+            { signal },
+        );
     });
 
     // Закрытие подсказок при клике в любое место
-    document.addEventListener('click', closeAllInfoHelpBoxes);
+    document.addEventListener('click', closeAllInfoHelpBoxes, { signal });
 }

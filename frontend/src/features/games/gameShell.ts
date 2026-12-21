@@ -169,7 +169,7 @@ export function renderKeyWarningBox(id?: string): string {
     return `
         <div ${idAttr}class="gm-warning-box">
             <span class="gm-warning-icon" aria-hidden="true">${icon('key', { size: 15 })}</span>
-            <span>Без ключа Metered онлайн работает только в одной сети; между разными сетями может не соединиться. Ключ вводится в меню игр.</span>
+            <span>Без TURN-сервера онлайн работает напрямую (STUN) в одной сети; между разными сетями укажите свой TURN (coturn и др.) в меню игр.</span>
         </div>
     `;
 }
@@ -205,7 +205,7 @@ export function renderSetupScreenHtml(opts: SetupScreenOptions): string {
             <div class="gm-notice">
                 ${icon('warning', { size: 16 })}
                 <div>
-                    <b>Ключ Metered не установлен.</b> Онлайн может работать нестабильно. Ключ вводится в главном меню игр — 5 кликов по заголовку.
+                    <b>TURN-релей не настроен.</b> Онлайн использует STUN напрямую; для разных сетей укажите свой TURN-сервер в меню игр (5 кликов по заголовку).
                 </div>
             </div>
         `;
@@ -369,7 +369,7 @@ export function formatOnlineRoomError(err: any, action: 'create' | 'join'): stri
             errType === 'socket-error' ||
             errType === 'server-error'
         ) {
-            return 'Сервер комнат не отвечает. Проверьте интернет или VPN и попробуйте снова.';
+            return 'Сервер сигналинга не отвечает. Проверьте интернет, VPN или укажите свой PeerJS-сервер в меню игр.';
         }
         if (errType === 'unavailable-id') {
             return 'Свободный код комнаты занят, попробуйте ещё раз.';
