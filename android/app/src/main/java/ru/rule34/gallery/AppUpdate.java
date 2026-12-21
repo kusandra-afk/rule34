@@ -13,6 +13,7 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
+import android.util.Log;
 
 /**
  * Проверка и скачивание новой версии с GitHub Releases.
@@ -23,6 +24,8 @@ final class AppUpdate {
     private static final String REPO = "kusandra-afk/rule34";
     private static final String API = "https://api.github.com/repos/" + REPO + "/releases/latest";
     private static final String TAGS_API = "https://api.github.com/repos/" + REPO + "/releases/tags/";
+    private static final String WEB_LATEST = "https://github.com/" + REPO + "/releases/latest";
+    private static final String APK_NAME = "Rule34-Gallery.apk";
 
     interface Progress {
         void onProgress(int percent);
@@ -44,9 +47,59 @@ final class AppUpdate {
     private AppUpdate() {
     }
 
-    /** Последний опубликованный релиз (черновики и пре-релизы не берутся). */
+    /**
+     * Последний опубликованный релиз (черновики и пре-релизы не берутся).
+     * Сначала спрашиваем GitHub API. Без токена у него лимит 60 запросов в
+     * час на IP, а на мобильном интернете IP общий, поэтому API часто
+     * отвечает 403. Тогда берём тег со страницы releases/latest: она без
+     * лимита отвечает редиректом на тег последнего релиза.
+     */
     static Info latest() throws Exception {
-        return fetchRelease(API);
+        try {
+            return fetchRelease(API);
+        } catch (IOException apiError) {
+            Log.d("Rule34", "update API failed: " + apiError.getMessage());
+            return latestFromWeb();
+        }
+    }
+
+    /** Тег последнего релиза из редиректа github.com/.../releases/latest. */
+    private static Info latestFromWeb() throws Exception {
+        HttpURLConnection connection =
+                (HttpURLConnection) new URL(WEB_LATEST).openConnection();
+        connection.setRequestProperty("User-Agent", "R34Gallery-Android");
+        connection.setConnectTimeout(15000);
+        connection.setReadTimeout(20000);
+        connection.setInstanceFollowRedirects(false);
+        int code = connection.getResponseCode();
+        String location = connection.getHeaderField("Location");
+        connection.disconnect();
+        if (code < 300 || code >= 400 || location == null) {
+            throw new IOException("GitHub ответил " + code);
+        }
+        int tagIndex = location.indexOf("/tag/");
+        if (tagIndex < 0) {
+            throw new IOException("На GitHub не найден последний релиз.");
+        }
+        String tag = location.substring(tagIndex + 5);
+        int query = tag.indexOf('?');
+        if (query >= 0) {
+            tag = tag.substring(0, query);
+        }
+        while (tag.endsWith("/")) {
+            tag = tag.substring(0, tag.length() - 1);
+        }
+        if (tag.isEmpty()) {
+            throw new IOException("На GitHub не найден последний релиз.");
+        }
+        Info info = new Info();
+        info.tag = tag;
+        info.version = parse(tag);
+        info.notes = "";
+        info.apkSize = 0;
+        info.apkUrl = "https://github.com/" + REPO + "/releases/download/"
+                + tag + "/" + APK_NAME;
+        return info;
     }
 
     /**
@@ -91,6 +144,9 @@ final class AppUpdate {
         int code = connection.getResponseCode();
         if (code != 200) {
             connection.disconnect();
+            if (code == 403 || code == 429) {
+                throw new IOException("GitHub ограничил число запросов, попробуйте позже.");
+            }
             throw new IOException("GitHub ответил " + code);
         }
         String body = readAll(connection.getInputStream());
