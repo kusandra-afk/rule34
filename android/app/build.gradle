@@ -21,8 +21,8 @@ android {
         applicationId 'ru.rule34.gallery'
         minSdk 24
         targetSdk 35
-        versionCode 32
-        versionName '0.3.3'
+        versionCode 33
+        versionName '0.3.4'
 
         // Только 64-битные ABI: Python 3.12 в Chaquopy их и требует.
         ndk {
@@ -43,7 +43,9 @@ android {
 
     buildTypes {
         release {
-            minifyEnabled false
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
             if (hasReleaseKey) {
                 signingConfig signingConfigs.release
             }
@@ -68,18 +70,22 @@ android {
             jniLibs.srcDirs = ['src/main/jniLibs']
         }
     }
+
+    // Не пережимаем project.zip повторно через AAPT: экономит время распаковки.
+    androidResources {
+        noCompress += 'zip'
+    }
 }
 
 chaquopy {
     defaultConfig {
-        // 3.12: для неё в репозитории Chaquopy есть готовые колёса
-        // cryptography и pycryptodome под arm64-v8a.
+        // 3.12: для неё в репозитории Chaquopy есть готовые колёса pycryptodome.
+        // cryptography нужен только для --https в LAN-режиме (в Android всегда --mode local),
+        // а urllib3 ставится автоматически как зависимость requests.
         version = '3.12'
         pip {
             install 'flask'
             install 'requests'
-            install 'urllib3'
-            install 'cryptography'
             install 'pycryptodome'
         }
     }
@@ -89,9 +95,17 @@ chaquopy {
 // чтобы в APK попал сервер вместе со страницами и статикой.
 def projectRoot = rootProject.projectDir.parentFile
 
-// Sync, а не Copy: удалённые из проекта файлы должны исчезать и из assets,
-// иначе старый код остаётся в APK после обновления.
-tasks.register('copyAppFiles', Sync) {
+// Упаковываем Python-сервер и готовую статику в один project.zip,
+// чтобы при первом запуске и обновлении APK распаковка шла одним проходом.
+tasks.register('packAppFiles', Zip) {
+    def legacyDir = layout.projectDirectory.dir('src/main/assets/project').asFile
+    doFirst {
+        if (legacyDir.exists()) {
+            delete(legacyDir)
+        }
+    }
+    archiveFileName = 'project.zip'
+    destinationDirectory = layout.projectDirectory.dir('src/main/assets')
     from(projectRoot) {
         include 'server.py'
         include 'handlers/**'
@@ -101,11 +115,10 @@ tasks.register('copyAppFiles', Sync) {
         exclude '**/*.pyc'
         exclude 'R34/.secrets/**'
     }
-    into layout.projectDirectory.dir('src/main/assets/project')
 }
 
 tasks.configureEach { task ->
     if (task.name == 'preBuild') {
-        task.dependsOn 'copyAppFiles'
+        task.dependsOn 'packAppFiles'
     }
 }

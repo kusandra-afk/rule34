@@ -56,7 +56,14 @@ export function appendResults(gallery: GalleryHost, posts: Post[], realCount?: n
     }
     const oldCurrentPosts = gallery.currentPosts;
     const oldLength = gallery.currentPosts.length;
-    const uniqueNewPosts = posts.filter(p => p && !gallery.currentPosts.some(e => e.id === p.id));
+    const existingIds = new Set(gallery.currentPosts.map(e => String(e.id)));
+    const uniqueNewPosts = posts.filter(p => {
+        if (!p) return false;
+        const pid = String(p.id);
+        if (existingIds.has(pid)) return false;
+        existingIds.add(pid);
+        return true;
+    });
     gallery.currentPosts = gallery.currentPosts.concat(uniqueNewPosts);
     if (gallery._activeFullscreenPosts === oldCurrentPosts) {
         gallery._activeFullscreenPosts = gallery.currentPosts;

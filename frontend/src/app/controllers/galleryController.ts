@@ -1,7 +1,22 @@
 import { isPuzzleGameActive, isForceLoadPosts } from '../state/puzzleState';
-import { fetchPosts, proxyUrl, type Rule34ApiError } from '../../shared/services/api';
+import {
+    buildGalleryQuery,
+    fetchPosts,
+    fetchTotalCount,
+    fetchVideoDurations,
+    isGifFileUrl,
+    type Rule34ApiError,
+} from '../../shared/services/api';
 import { icon } from '../../shared/utils/icons';
 import type { Post } from '../../shared/types/index';
+
+const MAX_EMPTY_GIF_AUTO_SCAN = 3;
+const AUTO_SCAN_DELAY_MS = 350;
+const MAX_AUTO_VIEWPORT_LOADS = 3;
+
+function sleep(ms: number): Promise<void> {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+}
 
 export interface GalleryControllerGalleryRef {
     realCount: number;
@@ -53,11 +68,15 @@ export class GalleryController {
     isInitialLoad = true;
     debounceTimeout: ReturnType<typeof setTimeout> | null = null;
     _scrollResumeTimeout: ReturnType<typeof setTimeout> | null = null;
+    _autoLoadTimeout: ReturnType<typeof setTimeout> | null = null;
     _rateLimitInterval: ReturnType<typeof setInterval> | null = null;
     _pendingQuery: string | null = null;
     _scrollObserver: IntersectionObserver | null = null;
     _scrollSentinel: HTMLDivElement | null = null;
     private _sentinelObserver: MutationObserver | null = null;
+    private _requestSeq = 0;
+    private _activeAbort: AbortController | null = null;
+    private _consecutiveAutoLoads = 0;
     private _destroyed = false;
 
     constructor(options: GalleryControllerOptions = {}) {
@@ -79,6 +98,11 @@ export class GalleryController {
 
     destroy(): void {
         this._destroyed = true;
+        this._requestSeq++;
+        if (this._activeAbort) {
+            this._activeAbort.abort();
+            this._activeAbort = null;
+        }
         this._pendingQuery = null;
         if (this.debounceTimeout) {
             clearTimeout(this.debounceTimeout);
@@ -87,6 +111,10 @@ export class GalleryController {
         if (this._scrollResumeTimeout) {
             clearTimeout(this._scrollResumeTimeout);
             this._scrollResumeTimeout = null;
+        }
+        if (this._autoLoadTimeout) {
+            clearTimeout(this._autoLoadTimeout);
+            this._autoLoadTimeout = null;
         }
         if (this._rateLimitInterval) {
             clearInterval(this._rateLimitInterval);
@@ -129,6 +157,15 @@ export class GalleryController {
         this.reachedEnd = false;
         this.lastTagsQuery = tagsQuery;
         this.isInitialLoad = true;
+        this._consecutiveAutoLoads = 0;
+        if (this._scrollResumeTimeout) {
+            clearTimeout(this._scrollResumeTimeout);
+            this._scrollResumeTimeout = null;
+        }
+        if (this._autoLoadTimeout) {
+            clearTimeout(this._autoLoadTimeout);
+            this._autoLoadTimeout = null;
+        }
         if (this.gallery) this.gallery.realCount = 0;
         this.immediateLoadPosts(tagsQuery, false);
     }
@@ -148,12 +185,33 @@ export class GalleryController {
         if (this.loading || (this.reachedEnd && append)) {
             if (this.loading && !append) {
                 this._pendingQuery = tagsQuery;
+                if (this._activeAbort) {
+                    this._activeAbort.abort();
+                }
             }
             return;
         }
+        if (!append) {
+            this._consecutiveAutoLoads = 0;
+            if (this._scrollResumeTimeout) {
+                clearTimeout(this._scrollResumeTimeout);
+                this._scrollResumeTimeout = null;
+            }
+            if (this._autoLoadTimeout) {
+                clearTimeout(this._autoLoadTimeout);
+                this._autoLoadTimeout = null;
+            }
+        }
+        if (this._activeAbort) {
+            this._activeAbort.abort();
+        }
+        const requestAbort = new AbortController();
+        this._activeAbort = requestAbort;
         this._pendingQuery = null;
+        const requestSeq = ++this._requestSeq;
         this.loading = true;
         let loadSucceeded = false;
+        let loadedPostsCount = 0;
 
         if (append) {
             if (this.paginationLoader) this.paginationLoader.style.display = 'block';
@@ -174,136 +232,124 @@ export class GalleryController {
 
         try {
             const sortBy = this.getCurrentSort();
-            let query = typeof tagsQuery === 'string' ? tagsQuery : '';
+            const { query, onlyGifsEnabled } = buildGalleryQuery(tagsQuery, sortBy);
 
-            const onlyGifsEnabled = localStorage.getItem('r34_only_gifs') === 'true';
-            if (onlyGifsEnabled) {
-                const queryTags = query.split(/\s+/).map((t) => t.toLowerCase());
-                if (!queryTags.includes('gif')) {
-                    query = query ? `${query} gif` : 'gif';
-                }
-            }
-
-            if (sortBy === 'new') {
-                query = query ? `${query} sort:id:desc` : 'sort:id:desc';
-            } else if (sortBy === 'popular') {
-                query = query ? `${query} sort:score:desc` : 'sort:score:desc';
-            } else if (sortBy === 'likes') {
-                const savedMinLikes = localStorage.getItem('r34_min_likes');
-                let minVal = savedMinLikes !== null ? parseInt(savedMinLikes, 10) : 0;
-                if (isNaN(minVal)) minVal = 0;
-                query = query ? `${query} score:>=${minVal} sort:score:asc` : `score:>=${minVal} sort:score:asc`;
-            } else if (sortBy === 'random') {
-                const combineEnabled = localStorage.getItem('r34_combine_random_likes') === 'true';
-                if (combineEnabled) {
-                    const savedMinLikes = localStorage.getItem('r34_min_likes');
-                    let minVal = savedMinLikes !== null ? parseInt(savedMinLikes, 10) : 0;
-                    if (isNaN(minVal)) minVal = 0;
-                    query = query ? `${query} score:>=${minVal} sort:random` : `score:>=${minVal} sort:random`;
-                } else {
-                    query = query ? `${query} sort:random` : 'sort:random';
-                }
-            }
-
-            const data = (await fetchPosts(query, false, this.page)) as unknown as Post[] | RawPostsPayload;
-            if (this._destroyed) return;
-            let posts: Post[] = [];
-
-            if (Array.isArray(data)) {
-                posts = data.filter((post) => Boolean(post && post.file_url));
-            } else if (data && data['@attributes']) {
-                const arr = Array.isArray(data.post) ? data.post : data.post ? [data.post] : [];
-                posts = arr.filter((post) => Boolean(post && post.file_url));
-            } else if (data && Array.isArray(data.post)) {
-                posts = data.post.filter((post) => Boolean(post && post.file_url));
-            } else if (data && data.post) {
-                const arr = Array.isArray(data.post) ? data.post : [data.post];
-                posts = arr.filter((post) => Boolean(post && post.file_url));
-            }
-
-            const originalLength = posts.length;
+            const apiLimit = parseInt(localStorage.getItem('r34_api_limit') || '40', 10);
+            const limit = Math.min(Math.max(apiLimit, 1), 1000);
 
             const ignoreExcludedTags = localStorage.getItem('r34_ignore_excluded_tags') === 'true';
             const excludedTagsRaw = localStorage.getItem('r34_excluded_tags');
-            let excludedTags: string[] = [];
+            let excludedSet: Set<string> | null = null;
             if (!ignoreExcludedTags && excludedTagsRaw) {
                 try {
                     const parsed = JSON.parse(excludedTagsRaw) as unknown;
-                    excludedTags = Array.isArray(parsed) ? parsed.map(String) : [];
+                    const excludedTags = Array.isArray(parsed) ? parsed.map(String) : [];
+                    if (excludedTags.length > 0) {
+                        excludedSet = new Set(excludedTags.map((t) => t.toLowerCase()));
+                    }
                 } catch (e) {
                     console.error('Failed to parse excluded tags:', e);
-                    excludedTags = [];
                 }
-            }
-            if (excludedTags.length > 0) {
-                const excludedSet = new Set(excludedTags.map((t) => t.toLowerCase()));
-                posts = posts.filter((post) => {
-                    if (post.tags) {
-                        const postTags = String(post.tags).toLowerCase().split(/\s+/);
-                        for (const tag of postTags) {
-                            if (excludedSet.has(tag)) return false;
-                        }
-                    }
-                    return true;
-                });
-            }
-
-            if (onlyGifsEnabled) {
-                posts = posts.filter((post) => {
-                    return (post.file_url?.split('.').pop() || '').toLowerCase() === 'gif';
-                });
             }
 
             const isDurationEnabled = localStorage.getItem('r34_min_duration_enabled') === 'true';
             const minDuration = isDurationEnabled ? parseInt(localStorage.getItem('r34_min_duration') || '', 10) || 30 : 0;
-            if (minDuration > 0) {
-                posts = await this.filterByDuration(posts, minDuration);
+
+            const extractPosts = (raw: Post[] | RawPostsPayload): Post[] => {
+                if (Array.isArray(raw)) {
+                    return raw.filter((post) => Boolean(post && post.file_url));
+                }
+                if (raw && raw['@attributes']) {
+                    const arr = Array.isArray(raw.post) ? raw.post : raw.post ? [raw.post] : [];
+                    return arr.filter((post) => Boolean(post && post.file_url));
+                }
+                if (raw && Array.isArray(raw.post)) {
+                    return raw.post.filter((post) => Boolean(post && post.file_url));
+                }
+                if (raw && raw.post) {
+                    const arr = Array.isArray(raw.post) ? raw.post : [raw.post];
+                    return arr.filter((post) => Boolean(post && post.file_url));
+                }
+                return [];
+            };
+
+            const applyClientFilters = async (items: Post[]): Promise<Post[]> => {
+                let result = items;
+                if (excludedSet) {
+                    result = result.filter((post) => {
+                        if (post.tags) {
+                            const postTags = String(post.tags).toLowerCase().split(/\s+/);
+                            for (const tag of postTags) {
+                                if (excludedSet!.has(tag)) return false;
+                            }
+                        }
+                        return true;
+                    });
+                }
+                if (onlyGifsEnabled) {
+                    result = result.filter((post) => isGifFileUrl(post.file_url));
+                }
+                if (minDuration > 0) {
+                    result = await this.filterByDuration(result, minDuration, requestAbort.signal);
+                }
+                return result;
+            };
+
+            let originalLength = 0;
+            let posts: Post[] = [];
+            let scanAttempts = 0;
+
+            while (true) {
+                const data = (await fetchPosts(query, false, this.page, { signal: requestAbort.signal })) as unknown as Post[] | RawPostsPayload;
+                if (this._destroyed || requestSeq !== this._requestSeq) return;
+
+                const rawPosts = extractPosts(data);
+                originalLength = rawPosts.length;
+                posts = await applyClientFilters(rawPosts);
+                if (this._destroyed || requestSeq !== this._requestSeq) return;
+
+                const canScanMore =
+                    onlyGifsEnabled &&
+                    posts.length === 0 &&
+                    originalLength >= limit &&
+                    scanAttempts < MAX_EMPTY_GIF_AUTO_SCAN;
+                if (!canScanMore) {
+                    break;
+                }
+                scanAttempts++;
+                this.page++;
+                await sleep(AUTO_SCAN_DELAY_MS);
+                if (this._destroyed || requestSeq !== this._requestSeq) return;
             }
 
+            const isLastBatch = originalLength === 0 || originalLength < limit;
             let totalCount = this.gallery?.realCount || 0;
             if (!append && this.page === 0 && originalLength === 0) {
                 totalCount = 0;
                 if (this.gallery) this.gallery.realCount = 0;
                 this.isInitialLoad = false;
+            } else if (!append && this.page === 0 && isLastBatch) {
+                totalCount = posts.length;
+                if (this.gallery) this.gallery.realCount = totalCount;
+                this.isInitialLoad = false;
             } else if (!append && (this.isInitialLoad || !totalCount)) {
-                try {
-                    const xmlUrl = `https://api.rule34.xxx/index.php?page=dapi&s=post&q=index&tags=${encodeURIComponent(query)}&limit=1`;
-                    const xmlResp = await fetch(proxyUrl(xmlUrl));
-                    if (xmlResp.status === 401) {
-                        const authError: Rule34ApiError = new Error('AUTH_REQUIRED');
-                        authError.isAuth = true;
-                        throw authError;
-                    }
-                    if (xmlResp.status === 403 || xmlResp.status === 429 || xmlResp.status >= 500) {
-                        console.warn(`[GalleryController] Rate limit (${xmlResp.status}) while fetching total count; falling back to batch size`);
-                    } else {
-                        const xmlStr = await xmlResp.text();
-                        const match = xmlStr.match(/<posts\s+count="(\d+)"/i);
-                        if (match) {
-                            totalCount = parseInt(match[1], 10);
-                            if (this.gallery) this.gallery.realCount = totalCount;
-                        }
-                    }
-                } catch (rawErr) {
-                    const e = rawErr as Rule34ApiError;
-                    if (e?.message === 'AUTH_REQUIRED' || e?.isAuth === true) {
-                        throw e;
-                    }
-                    console.warn('[GalleryController] Error fetching total count:', e);
+                const fetchedCount = await fetchTotalCount(query, requestAbort.signal);
+                if (this._destroyed || requestSeq !== this._requestSeq) return;
+                if (fetchedCount !== null) {
+                    totalCount = fetchedCount;
+                    if (this.gallery) this.gallery.realCount = totalCount;
                 }
                 this.isInitialLoad = false;
             }
 
-            const apiLimit = parseInt(localStorage.getItem('r34_api_limit') || '40', 10);
-            const limit = Math.min(Math.max(apiLimit, 1), 1000);
-
-            const isLastBatch = originalLength === 0 || (!onlyGifsEnabled && originalLength < limit);
             let realCount: number;
             if (isLastBatch) {
                 realCount = append ? (this.gallery?.currentPosts?.length || 0) + posts.length : posts.length;
             } else {
                 realCount = totalCount || (append ? this.gallery?.realCount || posts.length : posts.length);
             }
+
+            loadedPostsCount = posts.length;
 
             if (this.gallery) {
                 if (typeof this.gallery.preloadTagTypes === 'function') {
@@ -356,103 +402,148 @@ export class GalleryController {
             }
             loadSucceeded = true;
 
-            requestAnimationFrame(() => {
-                const windowHeight = window.innerHeight || document.documentElement.clientHeight;
-                const docHeight = document.documentElement.scrollHeight;
-                if (
-                    docHeight < windowHeight + 400 &&
-                    !this.loading &&
-                    !this.reachedEnd &&
-                    (localStorage.getItem('r34_scroll_mode') || 'infinite') === 'infinite'
-                ) {
-                    this.page++;
-                    this.immediateLoadPosts(this.tagSearch?.getTagsQuery() || '', true);
-                }
-            });
+            const shouldAutoFillViewport =
+                !this.reachedEnd &&
+                (localStorage.getItem('r34_scroll_mode') || 'infinite') === 'infinite' &&
+                this._consecutiveAutoLoads < MAX_AUTO_VIEWPORT_LOADS &&
+                !(onlyGifsEnabled && posts.length === 0);
+
+            if (shouldAutoFillViewport) {
+                requestAnimationFrame(() => {
+                    if (this._destroyed || requestSeq !== this._requestSeq) return;
+                    const windowHeight = window.innerHeight || document.documentElement.clientHeight;
+                    const docHeight = document.documentElement.scrollHeight;
+                    if (
+                        docHeight < windowHeight + 400 &&
+                        !this.loading &&
+                        !this.reachedEnd &&
+                        (localStorage.getItem('r34_scroll_mode') || 'infinite') === 'infinite'
+                    ) {
+                        this._consecutiveAutoLoads++;
+                        const scheduleNext = () => {
+                            if (this._destroyed || this.loading || this.reachedEnd) return;
+                            this.page++;
+                            this.immediateLoadPosts(this.tagSearch?.getTagsQuery() || '', true);
+                        };
+                        if (onlyGifsEnabled) {
+                            if (this._autoLoadTimeout) clearTimeout(this._autoLoadTimeout);
+                            this._autoLoadTimeout = setTimeout(() => {
+                                this._autoLoadTimeout = null;
+                                scheduleNext();
+                            }, AUTO_SCAN_DELAY_MS);
+                        } else {
+                            scheduleNext();
+                        }
+                    }
+                });
+            }
         } catch (rawError) {
+            if (requestSeq !== this._requestSeq || (rawError as Error)?.name === 'AbortError') return;
             const error = rawError as Rule34ApiError;
             console.error('[GalleryController] Error during posts load:', error);
             this.handleLoadError(error, append);
         } finally {
-            if (this.loader) this.loader.style.display = 'none';
-            if (this.paginationLoader) this.paginationLoader.style.display = 'none';
-            this.loading = false;
-
-            if (this._pendingQuery !== null) {
-                const pending = this._pendingQuery;
-                this._pendingQuery = null;
-                this.resetAndLoad(pending);
-            } else if (this.arrowButton) {
-                this.arrowButton.classList.remove('is-searching');
-                this.arrowButton.removeAttribute('aria-busy');
-            }
-
-            if (
-                loadSucceeded &&
-                !this.reachedEnd &&
-                !this._pendingQuery &&
-                !this.loading &&
-                localStorage.getItem('r34_only_gifs') === 'true' &&
-                (localStorage.getItem('r34_scroll_mode') || 'infinite') === 'infinite' &&
-                !document.body.classList.contains('modal-open')
-            ) {
-                if (this._scrollObserver && this._scrollSentinel) {
-                    this._scrollObserver.unobserve(this._scrollSentinel);
+            if (requestSeq === this._requestSeq) {
+                if (this._activeAbort === requestAbort) {
+                    this._activeAbort = null;
                 }
-                if (this._scrollResumeTimeout) clearTimeout(this._scrollResumeTimeout);
-                this._scrollResumeTimeout = setTimeout(() => {
-                    this._scrollResumeTimeout = null;
-                    if (
-                        !this.reachedEnd &&
-                        !this.loading &&
-                        localStorage.getItem('r34_only_gifs') === 'true' &&
-                        (localStorage.getItem('r34_scroll_mode') || 'infinite') === 'infinite' &&
-                        !document.body.classList.contains('modal-open')
-                    ) {
-                        this.resumeInfiniteScroll();
+                if (this.loader) this.loader.style.display = 'none';
+                if (this.paginationLoader) this.paginationLoader.style.display = 'none';
+                this.loading = false;
+
+                if (this._pendingQuery !== null) {
+                    const pending = this._pendingQuery;
+                    this._pendingQuery = null;
+                    this.resetAndLoad(pending);
+                } else if (this.arrowButton) {
+                    this.arrowButton.classList.remove('is-searching');
+                    this.arrowButton.removeAttribute('aria-busy');
+                }
+
+                if (
+                    loadSucceeded &&
+                    loadedPostsCount > 0 &&
+                    !this.reachedEnd &&
+                    !this._pendingQuery &&
+                    !this.loading &&
+                    localStorage.getItem('r34_only_gifs') === 'true' &&
+                    (localStorage.getItem('r34_scroll_mode') || 'infinite') === 'infinite' &&
+                    !document.body.classList.contains('modal-open')
+                ) {
+                    if (this._scrollObserver && this._scrollSentinel) {
+                        this._scrollObserver.unobserve(this._scrollSentinel);
                     }
-                }, 1500);
+                    if (this._scrollResumeTimeout) clearTimeout(this._scrollResumeTimeout);
+                    this._scrollResumeTimeout = setTimeout(() => {
+                        this._scrollResumeTimeout = null;
+                        if (
+                            !this._destroyed &&
+                            !this.reachedEnd &&
+                            !this.loading &&
+                            localStorage.getItem('r34_only_gifs') === 'true' &&
+                            (localStorage.getItem('r34_scroll_mode') || 'infinite') === 'infinite' &&
+                            !document.body.classList.contains('modal-open')
+                        ) {
+                            this.resumeInfiniteScroll();
+                        }
+                    }, 1500);
+                }
             }
         }
     }
 
-    async filterByDuration(posts: Post[], minDuration: number): Promise<Post[]> {
-        const videoExtensions = new Set(['mp4', 'webm', 'mov']);
-        const extensionCache = new Map<string, string>();
+    async filterByDuration(
+        posts: Post[],
+        minDuration: number,
+        signal?: AbortSignal
+    ): Promise<Post[]> {
+        const videoUrlRe = /\.(mp4|webm|mov)(?:[?#]|$)/i;
+        const isVideoUrl = (url: string | undefined): boolean => Boolean(url && videoUrlRe.test(url));
 
-        const getExtension = (url: string | undefined): string => {
-            const key = url || '';
-            if (extensionCache.has(key)) return extensionCache.get(key)!;
-            const ext = (key.split('.').pop() || '').toLowerCase();
-            extensionCache.set(key, ext);
-            return ext;
+        const readCachedDuration = (postId: string | number): number => {
+            const val = parseFloat(localStorage.getItem(`r34_duration_${postId}`) || '');
+            return Number.isFinite(val) && val > 0 ? val : 0;
         };
 
         let filtered = posts.filter((post) => {
-            const ext = getExtension(post.file_url);
-            if (!videoExtensions.has(ext)) return true;
-            const cachedDuration = parseFloat(localStorage.getItem(`r34_duration_${post.id}`) || '');
-            if (!isNaN(cachedDuration) && cachedDuration > 0) {
-                return cachedDuration >= minDuration;
+            if (!isVideoUrl(post.file_url)) return true;
+            const cachedDuration = readCachedDuration(post.id);
+            return cachedDuration > 0 ? cachedDuration >= minDuration : true;
+        });
+
+        let unresolvedVideos = filtered.filter(
+            (post) => isVideoUrl(post.file_url) && readCachedDuration(post.id) === 0
+        );
+
+        if (unresolvedVideos.length > 0 && !signal?.aborted) {
+            // Probe MP4/WebM headers in parallel on the server (64 KB Range reads, zero decoders).
+            const probeItems = unresolvedVideos
+                .filter((post): post is Post & { file_url: string } => Boolean(post.file_url))
+                .map((post) => ({ id: post.id, url: post.file_url }));
+
+            if (probeItems.length > 0) {
+                const probed = await fetchVideoDurations(probeItems, signal);
+                for (const [id, dur] of Object.entries(probed)) {
+                    try {
+                        localStorage.setItem(`r34_duration_${id}`, String(dur));
+                    } catch {
+                        // Ignore storage quota errors.
+                    }
+                }
             }
-            return true;
-        });
 
-        const unresolvedVideos = filtered.filter((post) => {
-            const ext = getExtension(post.file_url);
-            if (!videoExtensions.has(ext)) return false;
-            const cachedDuration = parseFloat(localStorage.getItem(`r34_duration_${post.id}`) || '');
-            return isNaN(cachedDuration) || cachedDuration <= 0;
-        });
+            unresolvedVideos = unresolvedVideos.filter((post) => readCachedDuration(post.id) === 0);
+        }
 
-        if (unresolvedVideos.length > 0) {
+        // Fall back to browser <video preload="metadata"> only for containers the header probe missed.
+        if (unresolvedVideos.length > 0 && !signal?.aborted) {
             const isMobile = window.innerWidth < 768 || /Mobi|Android/i.test(navigator.userAgent);
-            const concurrency = isMobile ? 4 : 16;
+            const concurrency = isMobile ? 4 : 6;
             const queue = [...unresolvedVideos];
             const workers = Array(Math.min(concurrency, queue.length))
                 .fill(null)
                 .map(async () => {
-                    while (queue.length > 0) {
+                    while (queue.length > 0 && !signal?.aborted) {
                         const post = queue.shift();
                         if (!post || !post.file_url) break;
                         await new Promise<void>((resolve) => {
@@ -460,51 +551,51 @@ export class GalleryController {
                             video.preload = 'metadata';
                             video.muted = true;
                             video.playsInline = true;
-                            video.src = post.file_url!;
 
-                            const cleanupTempVideo = () => {
+                            let settled = false;
+                            const finish = () => {
+                                if (settled) return;
+                                settled = true;
+                                clearTimeout(timeoutId);
+                                if (signal) signal.removeEventListener('abort', finish);
                                 video.onloadedmetadata = null;
                                 video.onerror = null;
-                                video.src = '';
+                                video.removeAttribute('src');
                                 video.load();
                                 video.remove();
+                                resolve();
                             };
 
-                            const timeoutId = setTimeout(() => {
-                                cleanupTempVideo();
-                                resolve();
-                            }, 2000);
+                            const timeoutId = setTimeout(finish, 2500);
+                            if (signal) {
+                                signal.addEventListener('abort', finish, { once: true });
+                            }
 
                             video.onloadedmetadata = () => {
-                                clearTimeout(timeoutId);
                                 const d = video.duration;
                                 if (!isNaN(d) && d > 0) {
-                                    localStorage.setItem(`r34_duration_${post.id}`, d.toString());
+                                    try {
+                                        localStorage.setItem(`r34_duration_${post.id}`, d.toString());
+                                    } catch {
+                                        // Ignore storage quota errors.
+                                    }
                                 }
-                                cleanupTempVideo();
-                                resolve();
+                                finish();
                             };
 
-                            video.onerror = () => {
-                                clearTimeout(timeoutId);
-                                cleanupTempVideo();
-                                resolve();
-                            };
+                            video.onerror = finish;
+                            video.src = post.file_url!;
                         });
                     }
                 });
             await Promise.all(workers);
-
-            filtered = filtered.filter((post) => {
-                const ext = getExtension(post.file_url);
-                if (!videoExtensions.has(ext)) return true;
-                const cachedDuration = parseFloat(localStorage.getItem(`r34_duration_${post.id}`) || '');
-                if (!isNaN(cachedDuration) && cachedDuration > 0) {
-                    return cachedDuration >= minDuration;
-                }
-                return true;
-            });
         }
+
+        filtered = filtered.filter((post) => {
+            if (!isVideoUrl(post.file_url)) return true;
+            const cachedDuration = readCachedDuration(post.id);
+            return cachedDuration > 0 ? cachedDuration >= minDuration : true;
+        });
 
         return filtered;
     }
@@ -699,10 +790,14 @@ export class GalleryController {
         const scrollObserver = new IntersectionObserver(
             (entries) => {
                 if (!entries[0].isIntersecting) return;
-                if (this.loading || this.reachedEnd) return;
+                if (this.loading || this.reachedEnd || this.isInitialLoad) return;
+                if (this.isProfileMode()) return;
+                if (isPuzzleGameActive() && !isForceLoadPosts()) return;
+                if ((this.gallery?.currentPosts?.length ?? 0) === 0) return;
                 if (document.body.classList.contains('modal-open')) return;
                 const scrollMode = localStorage.getItem('r34_scroll_mode') || 'infinite';
                 if (scrollMode !== 'infinite') return;
+                this._consecutiveAutoLoads = 0;
                 this.page++;
                 this.immediateLoadPosts(this.tagSearch?.getTagsQuery() || '', true);
             },

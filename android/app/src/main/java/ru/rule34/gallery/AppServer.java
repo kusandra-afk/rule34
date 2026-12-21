@@ -79,7 +79,8 @@ public class AppServer {
 
     /** Ждёт ответа сервера до 60 секунд. */
     public boolean waitForServer(String base) {
-        long deadline = System.currentTimeMillis() + 60_000;
+        long startedAt = System.currentTimeMillis();
+        long deadline = startedAt + 60_000;
         while (System.currentTimeMillis() < deadline) {
             if (failureMessage != null) {
                 return false;
@@ -97,8 +98,10 @@ public class AppServer {
             } catch (Exception ignored) {
                 // Сервер ещё поднимается.
             }
+            long elapsed = System.currentTimeMillis() - startedAt;
+            long sleepMs = elapsed < 2_000 ? 50 : (elapsed < 5_000 ? 100 : 250);
             try {
-                Thread.sleep(300);
+                Thread.sleep(sleepMs);
             } catch (InterruptedException error) {
                 return false;
             }

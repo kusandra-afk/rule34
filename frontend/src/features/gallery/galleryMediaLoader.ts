@@ -1,3 +1,4 @@
+import { isGifFileUrl } from '../../shared/services/api';
 import { throttle } from '../../shared/utils/utils';
 import { VideoPlayer } from './videoPlayer';
 import type { Post } from '../../shared/types/index';
@@ -21,8 +22,8 @@ export function loadMedia(
     index: number
 ): void {
     if (!post) return;
-    const isVideo = ['mp4', 'webm', 'mov'].includes((post.file_url?.split('.').pop() || '').toLowerCase());
-    const isGif = (post.file_url?.split('.').pop() || '').toLowerCase() === 'gif';
+    const isVideo = /\.(mp4|webm|mov)(?:[?#]|$)/i.test(post.file_url || '');
+    const isGif = isGifFileUrl(post.file_url);
     const isSaveData = localStorage.getItem('r34_save_data') === 'true';
     const lowPowerMode = gallery.isLowPowerMode();
     const originalQuality = localStorage.getItem('r34_hd_enabled') === 'true';
@@ -402,7 +403,7 @@ export function isPostFiltered(_gallery: GalleryHost, post: Post | null | undefi
     const minDuration = isDurationEnabled ? (parseInt(localStorage.getItem('r34_min_duration') || '', 10) || 30) : 0;
     if (minDuration <= 0) return false;
 
-    const isVideo = ['mp4', 'webm', 'mov'].includes((post.file_url?.split('.').pop() || '').toLowerCase());
+    const isVideo = /\.(mp4|webm|mov)(?:[?#]|$)/i.test(post.file_url || '');
     if (!isVideo) return false;
 
     const cachedDuration = parseFloat(localStorage.getItem(`r34_duration_${post.id}`) || '');
@@ -450,7 +451,7 @@ export function releasePreload(
             vid.removeAttribute('src');
             vid.load();
         } else {
-            (element as HTMLImageElement).src = '';
+            element.removeAttribute('src');
         }
     } catch {
         // Element already released by browser.
@@ -517,7 +518,7 @@ export function preloadAdjacent(gallery: GalleryHost, index: number): void {
     indicesToPreload.forEach(i => {
         const p = postsList[i];
         if (!p) return;
-        const isVideo = ['mp4', 'webm', 'mov'].includes((p.file_url?.split('.').pop() || '').toLowerCase());
+        const isVideo = /\.(mp4|webm|mov)(?:[?#]|$)/i.test(p.file_url || '');
         if (isVideo) {
             if (videoBucketLimit <= 0 || !p.file_url) return;
             if (!gallery._preloadedVideos) gallery._preloadedVideos = {};
@@ -536,7 +537,7 @@ export function preloadAdjacent(gallery: GalleryHost, index: number): void {
                 gallery._rememberPreload('_preloadedVideos', p.file_url, vid, videoBucketLimit);
             }
         } else {
-            const isGif = /\.gif(\?|#|$)/i.test(p.file_url || '');
+            const isGif = isGifFileUrl(p.file_url);
             const url = isGif
                 ? (p.file_url || p.sample_url || p.preview_url)
                 : isSaveData

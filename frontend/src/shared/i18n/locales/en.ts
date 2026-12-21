@@ -116,7 +116,7 @@ const PART1: [string, string][] = [
     ["Думает...", "Thinking..."], ["Ждём хоста...", "Waiting for the host..."],
     ["Живой предпросмотр (Мини-сайт)", "Live preview (mini-site)"],
     ["Загружаем новые картинки...", "Loading new pictures..."],
-    ["Загрузить файлы", "Upload files"], ["Загрузка галереи...", "Loading gallery..."],
+    ["Загрузить файлы", "Upload files"],
     ["Загрузка избранного...", "Loading favorites..."], ["Загрузка списка файлов...", "Loading file list..."],
     ["Загрузка...", "Loading..."], ["Закрыть (Esc)", "Close (Esc)"],
     ["Закрыть полноэкранный режим", "Close fullscreen"], ["Заново", "Restart"],
@@ -142,7 +142,7 @@ const PART1: [string, string][] = [
     ["Настройки", "Settings"],
     ["Настройки API Rule34", "Rule34 API settings"], ["Настройки пазла", "Puzzle settings"],
     ["Начальный уровень громкости", "Initial volume"],
-    ["Не удалось найти подходящий пазл!", "Could not find a suitable puzzle!"],
+
     ["Не удалось подключиться к комнате.", "Could not connect to the room."],
     ["Неверно!", "Wrong!"], ["Неверный пароль комнаты.", "Wrong room password."],
     ["Новое", "New"], ["ОБРАТИТЕ ВНИМАНИЕ:", "PLEASE NOTE:"], ["ОК", "OK"],
@@ -271,8 +271,7 @@ const PART13: [string, string][] = [
     ["Сеть:", "Network:"],
     ["Ошибка соединения", "Connection error"],
     ["Ошибка при загрузке картинок для пазла!", "Failed to load images for the puzzle!"],
-    ["Загрузка галереи...", "Loading gallery..."],
-    ["В галерее пусто, автоматически подгружаем картинки для пазла...", "The gallery is empty; loading images for the puzzle..."],
+
     ["Не удалось найти подходящие картинки для пазла (видео и вертикальные пропускаются)!", "No suitable puzzle images found (videos and portrait images are skipped)!"],
     ["Поиск пазла...", "Finding a puzzle..."],
     ["Больше / Меньше", "Higher / Lower"],

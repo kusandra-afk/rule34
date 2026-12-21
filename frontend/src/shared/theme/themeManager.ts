@@ -112,9 +112,9 @@ export function syncScrollbarStyles(
             ? String(widthOverride)
             : rootStyle.getPropertyValue('--scrollbar-width').trim() ||
               localStorage.getItem('r34_scrollbar_width') ||
-              '8';
+              '0';
     const parsedW = parseFloat(rawW);
-    const numW = Number.isFinite(parsedW) ? Math.max(0, Math.min(32, parsedW)) : 8;
+    const numW = Number.isFinite(parsedW) ? Math.max(0, Math.min(32, parsedW)) : 0;
     const compactW = Math.min(numW, 6);
 
     const rawColor =
@@ -356,7 +356,7 @@ export function applyThemeSettings(): void {
     const baseFontSize = localStorage.getItem('r34_base_font_size') || '16';
     document.documentElement.style.setProperty('--base-font-size', baseFontSize + 'px');
 
-    const scrollbarWidth = localStorage.getItem('r34_scrollbar_width') || '8';
+    const scrollbarWidth = localStorage.getItem('r34_scrollbar_width') || '0';
     document.documentElement.style.setProperty('--scrollbar-width', scrollbarWidth + 'px');
 
     const scrollbarThumbColor =

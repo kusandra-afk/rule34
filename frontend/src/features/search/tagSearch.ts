@@ -44,6 +44,9 @@ export class TagSearch {
     private _renderFrame: number | null = null;
     private _activeSuggestionIndex = -1;
     private _suggestionCounter = 0;
+    private _autocompleteSeq = 0;
+    private _autocompleteAbort: AbortController | null = null;
+    private _lastSuggestionsQuery = '';
     private _eventsAbort: AbortController = new AbortController();
 
     constructor({
@@ -84,13 +87,22 @@ export class TagSearch {
     destroy(): void {
         this._eventsAbort.abort();
         this.onTagsChange = null;
+        this._cancelSuggestionsRequest();
+        if (this._renderFrame !== null) {
+            cancelAnimationFrame(this._renderFrame);
+            this._renderFrame = null;
+        }
+    }
+
+    private _cancelSuggestionsRequest(): void {
+        this._autocompleteSeq++;
         if (this._debounceTimer) {
             clearTimeout(this._debounceTimer);
             this._debounceTimer = null;
         }
-        if (this._renderFrame !== null) {
-            cancelAnimationFrame(this._renderFrame);
-            this._renderFrame = null;
+        if (this._autocompleteAbort) {
+            this._autocompleteAbort.abort();
+            this._autocompleteAbort = null;
         }
     }
 
@@ -142,14 +154,20 @@ export class TagSearch {
             }
             if (e.key === 'Enter') {
                 e.preventDefault();
+                this._cancelSuggestionsRequest();
                 if (
                     suggestionsVisible &&
                     this._activeSuggestionIndex >= 0 &&
                     items[this._activeSuggestionIndex]
                 ) {
-                    const tagVal = items[this._activeSuggestionIndex].dataset.tagValue;
+                    const activeItem = items[this._activeSuggestionIndex];
+                    const tagVal = activeItem.dataset.tagValue;
+                    const parsedCount = activeItem.dataset.tagCount;
                     if (tagVal) {
-                        this.addTag(tagVal);
+                        this.addTag(
+                            tagVal,
+                            parsedCount !== undefined ? parseInt(parsedCount, 10) : undefined,
+                        );
                     }
                 } else if (this.tagInput.value.trim()) {
                     this.addTag();
@@ -169,22 +187,30 @@ export class TagSearch {
                 this.tagInput.setSelectionRange(start, end);
             }
 
-            if (this._debounceTimer) clearTimeout(this._debounceTimer);
+            this._cancelSuggestionsRequest();
             const val = this.tagInput.value.trim();
             if (!val) {
+                this._lastSuggestionsQuery = '';
                 this.hideSuggestions();
                 return;
             }
             this._debounceTimer = setTimeout(() => {
+                this._debounceTimer = null;
                 this.loadTagSuggestions(val);
-            }, 250);
+            }, 180);
         }, { signal });
 
         this.tagInput.addEventListener('focus', () => {
             const val = this.tagInput.value.trim();
             if (val) {
-                this.loadTagSuggestions(val);
+                const isVisible =
+                    this.suggestionsContainer.style.display === 'block' &&
+                    this._lastSuggestionsQuery === val;
+                if (!isVisible) {
+                    this.loadTagSuggestions(val);
+                }
             } else {
+                this._cancelSuggestionsRequest();
                 this.hideSuggestions();
             }
         }, { signal });
@@ -250,7 +276,9 @@ export class TagSearch {
         }
     }
 
-    addTag(manualTag?: string): void {
+    addTag(manualTag?: string, knownCount?: number): void {
+        this._cancelSuggestionsRequest();
+        this._lastSuggestionsQuery = '';
         const tag = (manualTag || this.tagInput.value).trim().replace(/ /g, '_');
         if (!tag || this.activeTags.some((t) => t.value === tag)) {
             this.tagInput.value = '';
@@ -258,12 +286,18 @@ export class TagSearch {
             return;
         }
         const isActive = this.tagMode === 'include';
+        const hasKnownCount = typeof knownCount === 'number' && Number.isFinite(knownCount);
+        if (hasKnownCount) {
+            this.activeTagsCounts[tag] = knownCount;
+        }
         this.activeTags.push({ value: tag, active: isActive });
         this.tagInput.value = '';
         this.updateActiveTagsDisplay();
         this.hideSuggestions();
         this._persistTags();
-        this._fetchAndStoreTagCount(tag);
+        if (!hasKnownCount) {
+            this._fetchAndStoreTagCount(tag);
+        }
 
         if (!isActive && this.addExcludedTag) {
             this.addExcludedTag(tag);
@@ -786,21 +820,38 @@ export class TagSearch {
     }
 
     private _submitSearch(): void {
+        this._cancelSuggestionsRequest();
+        this.hideSuggestions();
         const query = this.getTagsQuery();
         if (this.onTagsChange) this.onTagsChange(query);
     }
 
     loadTagSuggestions(value: string): void {
-        if (!value) {
+        const trimmed = (value || '').trim();
+        this._cancelSuggestionsRequest();
+        if (!trimmed) {
+            this._lastSuggestionsQuery = '';
             this.hideSuggestions();
             return;
         }
 
-        fetchAutocomplete(value, '')
+        const seq = this._autocompleteSeq;
+        const controller = new AbortController();
+        this._autocompleteAbort = controller;
+        this._lastSuggestionsQuery = trimmed;
+
+        fetchAutocomplete(trimmed, '', controller.signal)
             .then((data) => {
+                if (seq !== this._autocompleteSeq) return;
+                if (this._autocompleteAbort === controller) {
+                    this._autocompleteAbort = null;
+                }
                 this.displaySuggestions(data as TagSuggestionItem[]);
             })
             .catch((e) => {
+                if ((e as Error)?.name === 'AbortError' || seq !== this._autocompleteSeq) {
+                    return;
+                }
                 console.error('Error loading suggestions:', e);
                 this.hideSuggestions();
             });
@@ -823,6 +874,7 @@ export class TagSearch {
             this.hideSuggestions();
             return;
         }
+        const fragment = document.createDocumentFragment();
         suggestions.forEach((suggestion) => {
             const item = document.createElement('div');
             item.className = 'suggestion-item';
@@ -848,11 +900,9 @@ export class TagSearch {
                 count = suggestion.count;
             }
 
-            if (count !== null) {
-                this.activeTagsCounts[tagValue] = count;
+            if (count !== null && Number.isFinite(count)) {
+                item.dataset.tagCount = String(count);
                 countSpan.textContent = String(formatCount(count));
-            } else if (this.activeTagsCounts[tagValue] !== undefined) {
-                countSpan.textContent = String(formatCount(this.activeTagsCounts[tagValue]));
             } else {
                 countSpan.style.display = 'none';
             }
@@ -860,10 +910,11 @@ export class TagSearch {
             item.onclick = (e) => {
                 e.stopPropagation();
                 e.preventDefault();
-                this.addTag(tagValue);
+                this.addTag(tagValue, count !== null && Number.isFinite(count) ? count : undefined);
             };
-            this.suggestionsContainer.appendChild(item);
+            fragment.appendChild(item);
         });
+        this.suggestionsContainer.appendChild(fragment);
         this.suggestionsContainer.style.display = 'block';
         this.suggestionsContainer.classList.add('visible');
         this.tagInput.setAttribute('aria-expanded', 'true');

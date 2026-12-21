@@ -42,7 +42,7 @@ export function initAppearanceReset({
                 r34_hover_style: 'glow',
                 r34_font_style: 'sans',
                 r34_base_font_size: '16',
-                r34_scrollbar_width: '8',
+                r34_scrollbar_width: '0',
                 r34_scrollbar_thumb_color: 'rgba(255, 255, 255, 0.16)',
                 r34_custom_logo_text: '',
                 r34_card_border_width: '1',

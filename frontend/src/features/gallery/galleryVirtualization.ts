@@ -164,7 +164,7 @@ export function unloadMedia(gallery: GalleryHost, container: MediaCardElement): 
         }
         try {
             video.pause();
-            video.src = '';
+            video.removeAttribute('src');
             video.load();
         } catch (e) {
             console.log('Error unloading video:', e);
@@ -175,7 +175,7 @@ export function unloadMedia(gallery: GalleryHost, container: MediaCardElement): 
 
     const mediaContent = container.querySelectorAll<HTMLImageElement | HTMLVideoElement>('.media-content');
     mediaContent.forEach(el => {
-        el.src = '';
+        el.removeAttribute('src');
         el.remove();
     });
 
@@ -195,7 +195,7 @@ export function unloadMedia(gallery: GalleryHost, container: MediaCardElement): 
         const idx = parseInt(container.dataset.idx || '', 10);
         const isFav = Boolean(container._isFavoriteCard || container.dataset.fav === '1' || gallery.isFavoritesActive);
         const post = container._post || (isFav ? gallery.favoritesPosts?.[idx] : gallery.currentPosts[idx]);
-        const isVideo = post ? ['mp4', 'webm', 'mov'].includes((post.file_url?.split('.').pop() || '').toLowerCase()) : false;
+        const isVideo = post ? /\.(mp4|webm|mov)(?:[?#]|$)/i.test(post.file_url || '') : false;
         const placeholder = document.createElement('div');
         placeholder.className = 'media-placeholder';
         placeholder.innerHTML = isVideo

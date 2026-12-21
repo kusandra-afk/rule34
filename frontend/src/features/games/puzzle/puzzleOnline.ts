@@ -6,7 +6,12 @@ import { BaseOnlineEngine } from '../../../shared/services/multiplayer';
 import { OnlineSync } from './onlineSync';
 import { OnlineUI } from './onlineUI';
 import { getLoadMorePostsForPuzzle } from '../../../app/state/puzzleState';
-import { filterEligiblePuzzlePosts, getPuzzleGalleryPosts } from './puzzleGalleryPool';
+import {
+    filterEligiblePuzzlePosts,
+    getPuzzleGalleryPosts,
+    pickRandomPuzzlePost,
+    recordRecentPuzzleId,
+} from './puzzleGalleryPool';
 import { hideGalleryForPuzzle } from './puzzleLoader';
 import { saveRoomSession, loadRoomSession, clearRoomSession } from './session';
 import { showConfirmModal } from '../../../modals/confirmModal';
@@ -142,24 +147,23 @@ export class PuzzleOnlineManager extends BaseOnlineEngine {
             if (!initialPost) {
                 if (this.gallery) {
                     let eligible = filterEligiblePuzzlePosts(getPuzzleGalleryPosts(this.gallery));
-                    if (eligible.length === 0) {
+                    initialPost = await pickRandomPuzzlePost({
+                        gallery: this.gallery,
+                        fallbackEligible: eligible,
+                    });
+                    if (!initialPost) {
                         const loadMore = getLoadMorePostsForPuzzle();
                         if (typeof loadMore === 'function') {
                             await loadMore(true);
                             eligible = filterEligiblePuzzlePosts(getPuzzleGalleryPosts(this.gallery));
+                            initialPost = await pickRandomPuzzlePost({
+                                gallery: this.gallery,
+                                fallbackEligible: eligible,
+                            });
                         }
                     }
-                    let solvedIds: any[] = [];
-                    try {
-                        solvedIds = JSON.parse(localStorage.getItem('r34_solved_puzzles') || '[]');
-                    } catch {
-                        // ignore
-                    }
-                    const unsolved = eligible.filter((p) => p && p.id && !solvedIds.includes(p.id));
-                    if (unsolved.length > 0) {
-                        initialPost = unsolved[Math.floor(Math.random() * unsolved.length)];
-                    } else if (eligible.length > 0) {
-                        initialPost = eligible[Math.floor(Math.random() * eligible.length)];
+                    if (initialPost?.id) {
+                        recordRecentPuzzleId(initialPost.id);
                     }
                 }
             }

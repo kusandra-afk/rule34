@@ -270,6 +270,7 @@ PROTECTED_API_PREFIXES = (
     '/api/puzzle-completed',
     '/api/sync-config',
     '/api/sync-test',
+    '/api/video-durations',
 )
 
 

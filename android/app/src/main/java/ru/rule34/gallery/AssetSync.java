@@ -4,12 +4,15 @@ import android.app.Activity;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 
+import java.io.BufferedInputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
 
 /**
  * Переносит файлы веб-проекта из APK во внутреннюю папку приложения.
@@ -43,7 +46,7 @@ public class AssetSync {
         }
     }
 
-    /** Копирует assets/project в target, если метка версии не совпадает. */
+    /** Распаковывает assets/project.zip в target, если метка версии не совпадает. */
     public void sync(File target) throws IOException {
         String wanted = assetMarker();
         File marker = new File(target, ".asset-version");
@@ -53,7 +56,7 @@ public class AssetSync {
 
         // Ключи, настройки и избранное лежат в R34/.secrets, а в APK этого
         // каталога нет. Перед заменой файлов проекта убираем его в сторону
-        // и возвращаем на место после копирования — иначе обновление
+        // и возвращаем на место после распаковки — иначе обновление
         // стирало бы вход.
         File secrets = new File(target, "R34/.secrets");
         File backup = new File(activity.getFilesDir(), "secrets-backup");
@@ -71,7 +74,7 @@ public class AssetSync {
             if (!target.mkdirs() && !target.isDirectory()) {
                 throw new IOException("нет папки " + target);
             }
-            copyAssetDir("project", target);
+            unzipAsset("project.zip", target);
         } catch (IOException | RuntimeException error) {
             if (savedSecrets) {
                 try {
@@ -114,31 +117,40 @@ public class AssetSync {
         }
     }
 
-    private void copyAssetDir(String assetPath, File target) throws IOException {
-        String[] children = activity.getAssets().list(assetPath);
-        if (children == null || children.length == 0) {
-            copyAssetFile(assetPath, target);
-            return;
-        }
-        if (!target.mkdirs() && !target.isDirectory()) {
-            throw new IOException("нет папки " + target);
-        }
-        for (String child : children) {
-            copyAssetDir(assetPath + "/" + child, new File(target, child));
-        }
-    }
+    private void unzipAsset(String assetName, File target) throws IOException {
+        String targetCanonical = target.getCanonicalPath();
+        String targetPrefix = targetCanonical.endsWith(File.separator)
+                ? targetCanonical
+                : targetCanonical + File.separator;
+        byte[] buffer = new byte[64 * 1024];
 
-    private void copyAssetFile(String assetPath, File target) throws IOException {
-        File parent = target.getParentFile();
-        if (parent != null && !parent.mkdirs() && !parent.isDirectory()) {
-            throw new IOException("нет папки " + parent);
-        }
-        try (InputStream in = activity.getAssets().open(assetPath);
-             OutputStream out = new FileOutputStream(target)) {
-            byte[] buffer = new byte[64 * 1024];
-            int read;
-            while ((read = in.read(buffer)) != -1) {
-                out.write(buffer, 0, read);
+        try (InputStream raw = activity.getAssets().open(assetName);
+             BufferedInputStream buffered = new BufferedInputStream(raw, buffer.length);
+             ZipInputStream zip = new ZipInputStream(buffered)) {
+            ZipEntry entry;
+            while ((entry = zip.getNextEntry()) != null) {
+                File outFile = new File(target, entry.getName());
+                String outCanonical = outFile.getCanonicalPath();
+                if (!outCanonical.equals(targetCanonical) && !outCanonical.startsWith(targetPrefix)) {
+                    throw new IOException("недопустимый путь в архиве: " + entry.getName());
+                }
+                if (entry.isDirectory()) {
+                    if (!outFile.mkdirs() && !outFile.isDirectory()) {
+                        throw new IOException("нет папки " + outFile);
+                    }
+                } else {
+                    File parent = outFile.getParentFile();
+                    if (parent != null && !parent.mkdirs() && !parent.isDirectory()) {
+                        throw new IOException("нет папки " + parent);
+                    }
+                    try (OutputStream out = new FileOutputStream(outFile)) {
+                        int read;
+                        while ((read = zip.read(buffer)) != -1) {
+                            out.write(buffer, 0, read);
+                        }
+                    }
+                }
+                zip.closeEntry();
             }
         }
     }

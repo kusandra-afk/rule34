@@ -519,7 +519,7 @@ export function initSettingsModal(options: SettingsModalOptions = {}): void {
                 'settingsScrollbarWidthInput',
                 'settingsScrollbarWidthManual',
                 'settingsScrollbarWidthValue',
-                localStorage.getItem('r34_scrollbar_width') || '8',
+                localStorage.getItem('r34_scrollbar_width') || '0',
                 'px'
             );
 

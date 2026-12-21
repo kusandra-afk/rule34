@@ -7,6 +7,9 @@ import {
     filterEligiblePuzzlePosts,
     getPuzzleGalleryPosts,
     loadMorePuzzleGalleryPosts,
+    pickRandomPuzzlePost,
+    prefetchRandomPuzzlePool,
+    recordRecentPuzzleId,
 } from './puzzleGalleryPool';
 import { lockPageScroll, releasePageScroll } from '../../../shared/utils/backgroundPause';
 import { rememberScrollAt, restoreScroll } from '../../../shared/utils/scrollState';
@@ -164,25 +167,28 @@ export function startPuzzleGame(options: PuzzleServices = {}): void {
         }
     };
 
-    const getUnsolvedPost = (excludePostId: any = null) => {
-        const eligible = getEligiblePosts();
-        let solvedIds: any[] = [];
-        try {
-            solvedIds = JSON.parse(localStorage.getItem('r34_solved_puzzles') || '[]');
-        } catch {
-            // ignore
-        }
+    const getNextPuzzlePost = async (excludePostId: any = null): Promise<any | null> => {
+        const fallbackEligible = getEligiblePosts();
+        const picked = await pickRandomPuzzlePost({
+            gallery,
+            tagSearch,
+            excludePostId,
+            fallbackEligible,
+        });
+        if (picked) return picked;
 
-        let unsolved = eligible.filter((p) => p && p.id && !solvedIds.includes(p.id) && p.id !== excludePostId);
-        if (unsolved.length === 0) {
-            unsolved = eligible.filter((p) => p && p.id !== excludePostId);
+        for (let attempt = 0; attempt < 2; attempt++) {
+            const loaded = await loadMorePostsForPuzzle(true);
+            if (!loaded) break;
+            const retry = await pickRandomPuzzlePost({
+                gallery,
+                tagSearch,
+                excludePostId,
+                fallbackEligible: getEligiblePosts(),
+            });
+            if (retry) return retry;
         }
-        if (unsolved.length === 0) {
-            unsolved = eligible;
-        }
-        if (unsolved.length === 0) return null;
-        const idx = Math.floor(Math.random() * unsolved.length);
-        return unsolved[idx];
+        return null;
     };
 
     const startResumeGame = (snapshot: any) => {
@@ -190,6 +196,8 @@ export function startPuzzleGame(options: PuzzleServices = {}): void {
         if (!post) return;
 
         setPuzzleGameActive(true);
+        recordRecentPuzzleId(post.id);
+        prefetchRandomPuzzlePool({ gallery, tagSearch, excludePostId: post.id });
         if (getEligiblePosts().length < 15) {
             loadMorePostsForPuzzle();
         }
@@ -199,7 +207,13 @@ export function startPuzzleGame(options: PuzzleServices = {}): void {
             null,
             async () => {
                 setActivePuzzleGame(null);
-                loadMorePostsForPuzzle();
+                showPuzzleToast('Загружаем новые картинки...', 2000);
+                const nextPost = await getNextPuzzlePost(post.id);
+                if (nextPost) {
+                    startGame(nextPost);
+                } else {
+                    showPuzzleToast('В галерее больше нет подходящих картинок!', 4000);
+                }
             },
             { gallery }
         );
@@ -224,6 +238,8 @@ export function startPuzzleGame(options: PuzzleServices = {}): void {
 
         setPuzzleGameActive(true);
         clearResume();
+        recordRecentPuzzleId(currentPost.id);
+        prefetchRandomPuzzlePool({ gallery, tagSearch, excludePostId: currentPost.id });
 
         if (getEligiblePosts().length < 15) {
             loadMorePostsForPuzzle();
@@ -234,20 +250,11 @@ export function startPuzzleGame(options: PuzzleServices = {}): void {
             null,
             async () => {
                 setActivePuzzleGame(null);
-                loadMorePostsForPuzzle();
-
-                const nextPost = getUnsolvedPost(currentPost ? currentPost.id : null);
+                const nextPost = await getNextPuzzlePost(currentPost ? currentPost.id : null);
                 if (nextPost) {
                     startGame(nextPost);
                 } else {
-                    showPuzzleToast('Загружаем новые картинки...', 2500);
-                    await loadMorePostsForPuzzle(true);
-                    const retryPost = getUnsolvedPost(currentPost ? currentPost.id : null);
-                    if (retryPost) {
-                        startGame(retryPost);
-                    } else {
-                        showPuzzleToast('В галерее больше нет подходящих картинок!', 4000);
-                    }
+                    showPuzzleToast('В галерее больше нет подходящих картинок!', 4000);
                 }
             },
             { gallery }
@@ -260,7 +267,9 @@ export function startPuzzleGame(options: PuzzleServices = {}): void {
         let solvedCount = 0;
         try {
             const solvedIds = JSON.parse(localStorage.getItem('r34_solved_puzzles') || '[]');
-            solvedCount = solvedIds.length;
+            solvedCount = Array.isArray(solvedIds)
+                ? new Set(solvedIds.filter((id) => id !== null && id !== undefined && id !== '').map(String)).size
+                : 0;
         } catch {
             // ignore
         }
@@ -425,45 +434,31 @@ export function startPuzzleGame(options: PuzzleServices = {}): void {
                 startGame(post);
             };
 
-            const initialEligible = getEligiblePosts();
-            if (initialEligible.length === 0) {
-                btn.innerHTML = `<div class="pz-mode-loading"><div class="puzzle-loader-spinner puzzle-loader-spinner-light"></div> <span class="puzzle-loader-text">Загрузка галереи...</span></div>`;
-                btn.disabled = true;
-                showPuzzleToast('В галерее пусто, автоматически подгружаем картинки для пазла...', 4000);
-                (async () => {
-                    try {
+            btn.innerHTML = `<div class="pz-mode-loading"><div class="puzzle-loader-spinner puzzle-loader-spinner-light"></div> <span class="puzzle-loader-text">Поиск пазла...</span></div>`;
+            btn.disabled = true;
+            (async () => {
+                try {
+                    let post = await getNextPuzzlePost(null);
+                    if (!post) {
                         await ensureInitialPostsForPuzzle();
-                        const loadedEligible = getEligiblePosts();
-                        if (loadedEligible.length > 0) {
-                            launch(getUnsolvedPost(null));
-                        } else {
-                            showPuzzleToast(
-                                'Не удалось найти подходящие картинки для пазла (видео и вертикальные пропускаются)!',
-                                5000
-                            );
-                            btn.innerHTML = originalHtml;
-                            btn.disabled = false;
-                        }
-                    } catch {
-                        showPuzzleToast('Ошибка при загрузке картинок для пазла!', 4000);
-                        btn.innerHTML = originalHtml;
-                        btn.disabled = false;
+                        post = await getNextPuzzlePost(null);
                     }
-                })();
-            } else {
-                btn.innerHTML = `<div class="pz-mode-loading"><div class="puzzle-loader-spinner puzzle-loader-spinner-light"></div> <span class="puzzle-loader-text">Поиск пазла...</span></div>`;
-                btn.disabled = true;
-                setTimeout(() => {
-                    const post = getUnsolvedPost(null);
                     if (post) {
                         launch(post);
                     } else {
-                        showPuzzleToast('Не удалось найти подходящий пазл!', 4000);
+                        showPuzzleToast(
+                            'Не удалось найти подходящие картинки для пазла (видео и вертикальные пропускаются)!',
+                            5000
+                        );
                         btn.innerHTML = originalHtml;
                         btn.disabled = false;
                     }
-                }, 100);
-            }
+                } catch {
+                    showPuzzleToast('Ошибка при загрузке картинок для пазла!', 4000);
+                    btn.innerHTML = originalHtml;
+                    btn.disabled = false;
+                }
+            })();
         };
 
         // Multiplayer Mode Start
@@ -492,6 +487,8 @@ export function startPuzzleGame(options: PuzzleServices = {}): void {
                 closeMenu(null, true);
                 const startMultiplayerGameFlow = (p: any) => {
                     setPuzzleGameActive(true);
+                    if (p?.id) recordRecentPuzzleId(p.id);
+                    prefetchRandomPuzzlePool({ gallery, tagSearch, excludePostId: p?.id ?? null });
                     if (getEligiblePosts().length < 15) {
                         loadMorePostsForPuzzle();
                     }
@@ -501,20 +498,11 @@ export function startPuzzleGame(options: PuzzleServices = {}): void {
                         null,
                         async () => {
                             setActivePuzzleGame(null);
-                            loadMorePostsForPuzzle();
-
-                            const nextPost = getUnsolvedPost(p ? p.id : null);
+                            const nextPost = await getNextPuzzlePost(p ? p.id : null);
                             if (nextPost) {
                                 startGame(nextPost);
                             } else {
-                                showPuzzleToast('Загружаем новые картинки...', 2500);
-                                await loadMorePostsForPuzzle(true);
-                                const retryPost = getUnsolvedPost(p ? p.id : null);
-                                if (retryPost) {
-                                    startGame(retryPost);
-                                } else {
-                                    showPuzzleToast('В галерее больше нет подходящих картинок!', 4000);
-                                }
+                                showPuzzleToast('В галерее больше нет подходящих картинок!', 4000);
                             }
                         },
                         { gallery }
@@ -530,34 +518,31 @@ export function startPuzzleGame(options: PuzzleServices = {}): void {
                 startMultiplayerGameFlow(post);
             };
 
-            const initialEligible = getEligiblePosts();
-            if (initialEligible.length === 0) {
-                btn.innerHTML = `<div class="pz-mode-loading"><div class="puzzle-loader-spinner puzzle-loader-spinner-light"></div> <span class="puzzle-loader-text">Загрузка галереи...</span></div>`;
-                btn.disabled = true;
-                showPuzzleToast('В галерее пусто, автоматически подгружаем картинки для пазла...', 4000);
-                (async () => {
-                    try {
+            btn.innerHTML = `<div class="pz-mode-loading"><div class="puzzle-loader-spinner puzzle-loader-spinner-light"></div> <span class="puzzle-loader-text">Поиск пазла...</span></div>`;
+            btn.disabled = true;
+            (async () => {
+                try {
+                    let post = await getNextPuzzlePost(null);
+                    if (!post) {
                         await ensureInitialPostsForPuzzle();
-                        const loadedEligible = getEligiblePosts();
-                        if (loadedEligible.length > 0) {
-                            launch(getUnsolvedPost(null));
-                        } else {
-                            showPuzzleToast(
-                                'Не удалось найти подходящие картинки для пазла (видео и вертикальные пропускаются)!',
-                                5000
-                            );
-                            btn.innerHTML = originalHtml;
-                            btn.disabled = false;
-                        }
-                    } catch {
-                        showPuzzleToast('Ошибка при загрузке картинок для пазла!', 4000);
+                        post = await getNextPuzzlePost(null);
+                    }
+                    if (post) {
+                        launch(post);
+                    } else {
+                        showPuzzleToast(
+                            'Не удалось найти подходящие картинки для пазла (видео и вертикальные пропускаются)!',
+                            5000
+                        );
                         btn.innerHTML = originalHtml;
                         btn.disabled = false;
                     }
-                })();
-            } else {
-                launch(getUnsolvedPost(null));
-            }
+                } catch {
+                    showPuzzleToast('Ошибка при загрузке картинок для пазла!', 4000);
+                    btn.innerHTML = originalHtml;
+                    btn.disabled = false;
+                }
+            })();
         };
     };
 

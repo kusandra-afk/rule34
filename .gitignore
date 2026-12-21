@@ -26,6 +26,7 @@ android/build/
 android/app/build/
 android/local.properties
 android/app/src/main/assets/project/
+android/app/src/main/assets/project.zip
 
 # Desktop app (Windows exe)
 build/

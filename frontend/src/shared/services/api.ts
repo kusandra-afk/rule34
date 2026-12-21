@@ -37,23 +37,92 @@ export function proxyUrl(url: string): string {
   return '/proxy?url=' + encodeURIComponent(url);
 }
 
+const DEFAULT_AUX_TIMEOUT_MS = 10_000;
+
+function createAbortError(): Error {
+  const err = new Error('Aborted');
+  err.name = 'AbortError';
+  return err;
+}
+
+function createRequestSignal(
+  timeoutMs: number,
+  externalSignal?: AbortSignal
+): { signal: AbortSignal; cleanup: () => void; didTimeout: () => boolean } {
+  const controller = new AbortController();
+  let timedOut = false;
+
+  const onExternalAbort = () => {
+    controller.abort();
+  };
+
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      controller.abort();
+    } else {
+      externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+    }
+  }
+
+  const timeoutId = window.setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeoutMs);
+
+  return {
+    signal: controller.signal,
+    didTimeout: () => timedOut && !externalSignal?.aborted,
+    cleanup: () => {
+      window.clearTimeout(timeoutId);
+      if (externalSignal) {
+        externalSignal.removeEventListener('abort', onExternalAbort);
+      }
+    },
+  };
+}
+
+function delayWithSignal(ms: number, externalSignal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (externalSignal?.aborted) {
+      reject(createAbortError());
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      if (externalSignal) externalSignal.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      window.clearTimeout(timer);
+      reject(createAbortError());
+    };
+    if (externalSignal) {
+      externalSignal.addEventListener('abort', onAbort, { once: true });
+    }
+  });
+}
+
 const inFlightTagCountRequests = new Map<string, Promise<number | '?'>>();
 
-export async function fetchTagCount(tag: string): Promise<number | '?'> {
+export async function fetchTagCount(tag: string, signal?: AbortSignal): Promise<number | '?'> {
   if (!tag) return 0;
   const trimmed = tag.trim();
   if (!trimmed) return 0;
+  if (signal?.aborted) return '?';
 
   const reqKey = trimmed.toLowerCase();
-  const existing = inFlightTagCountRequests.get(reqKey);
-  if (existing) return existing;
+  if (!signal) {
+    const existing = inFlightTagCountRequests.get(reqKey);
+    if (existing) return existing;
+  }
 
   const fetchPromise = (async (): Promise<number | '?'> => {
+    const req = createRequestSignal(DEFAULT_AUX_TIMEOUT_MS, signal);
     try {
       const resp = await fetch(
         proxyUrl(
-          `https://api.rule34.xxx/index.php?page=dapi&s=post&q=index&tags=${encodeURIComponent(trimmed)}&limit=1`
-        )
+          `https://api.rule34.xxx/index.php?page=dapi&s=post&q=index&tags=${encodeURIComponent(trimmed)}&limit=0`
+        ),
+        { signal: req.signal, cache: 'no-store' }
       );
       if (resp.status === 429 || resp.status === 403) {
         console.warn(`[Rule34 API] Rate limit (${resp.status}) when fetching count for tag "${trimmed}"`);
@@ -68,18 +137,25 @@ export async function fetchTagCount(tag: string): Promise<number | '?'> {
       const match = xmlStr.match(/<posts\s+count="(\d+)"/i);
       return match ? parseInt(match[1], 10) : 0;
     } catch (e) {
+      if ((e as Error)?.name === 'AbortError' && signal?.aborted) {
+        throw e;
+      }
       console.error(`[Rule34 API] Error fetching count for tag "${trimmed}":`, e);
       return '?';
     } finally {
-      inFlightTagCountRequests.delete(reqKey);
+      req.cleanup();
+      if (!signal) {
+        inFlightTagCountRequests.delete(reqKey);
+      }
     }
   })();
 
-  inFlightTagCountRequests.set(reqKey, fetchPromise);
+  if (!signal) {
+    inFlightTagCountRequests.set(reqKey, fetchPromise);
+  }
   return fetchPromise;
 }
 
-const autocompleteCache = new Map<string, AutocompleteItem[]>();
 const inFlightAutocomplete = new Map<string, Promise<AutocompleteItem[]>>();
 
 function isRateLimitResponse(textOrStatus: string | number, text?: string): boolean {
@@ -112,27 +188,33 @@ function getRetryAfterMs(value: string | null): number | null {
   return Number.isNaN(retryAt) ? null : Math.max(0, retryAt - Date.now());
 }
 
-export async function fetchAutocomplete(query: string, prefix = ''): Promise<AutocompleteItem[]> {
+export async function fetchAutocomplete(
+  query: string,
+  prefix = '',
+  signal?: AbortSignal
+): Promise<AutocompleteItem[]> {
   if (!query) return [];
   const trimmed = query.trim();
   if (!trimmed) return [];
+  if (signal?.aborted) throw createAbortError();
 
   const words = trimmed.split(/\s+/);
   const key = words[words.length - 1].toLowerCase();
   if (!key) return [];
 
-  const cacheKey = prefix ? `${prefix}:${key}` : key;
-  const cached = autocompleteCache.get(cacheKey);
-  if (cached) return cached;
-
-  const inflight = inFlightAutocomplete.get(cacheKey);
-  if (inflight) return inflight;
+  const reqKey = prefix ? `${prefix}:${key}` : key;
+  if (!signal) {
+    const inflight = inFlightAutocomplete.get(reqKey);
+    if (inflight) return inflight;
+  }
 
   const reqPromise = (async (): Promise<AutocompleteItem[]> => {
+    const req = createRequestSignal(DEFAULT_AUX_TIMEOUT_MS, signal);
     try {
       const searchQuery = prefix ? `${prefix}:${key}` : key;
       const resp = await fetch(
-        proxyUrl(`https://api.rule34.xxx/autocomplete.php?q=${encodeURIComponent(searchQuery)}`)
+        proxyUrl(`https://api.rule34.xxx/autocomplete.php?q=${encodeURIComponent(searchQuery)}`),
+        { signal: req.signal, cache: 'no-store' }
       );
       if (isRateLimitResponse(resp.status)) {
         console.warn(`[Rule34 API] Rate limit (${resp.status}) on autocomplete for query "${key}"`);
@@ -158,26 +240,60 @@ export async function fetchAutocomplete(query: string, prefix = ''): Promise<Aut
         }
       }
 
-      if (Array.isArray(parsed)) {
-        const items = parsed as AutocompleteItem[];
-        autocompleteCache.set(cacheKey, items);
-        if (autocompleteCache.size > 200) {
-          const first = autocompleteCache.keys().next().value;
-          if (first !== undefined) autocompleteCache.delete(first);
+      if (!Array.isArray(parsed)) return [];
+      return (parsed as AutocompleteItem[]).map((item) => {
+        if (!item || typeof item !== 'object') return item;
+        const next: AutocompleteItem = { ...item };
+        if (typeof next.value === 'string' && next.value.includes('&')) {
+          next.value = decodeHtmlEntities(next.value);
         }
-        return items;
-      }
-      return [];
+        if (typeof next.label === 'string' && next.label.includes('&')) {
+          next.label = decodeHtmlEntities(next.label);
+        }
+        return next;
+      });
     } catch (e) {
+      if ((e as Error)?.name === 'AbortError' && signal?.aborted) {
+        throw e;
+      }
       console.error('[Rule34 API] Autocomplete load error:', e);
       return [];
     } finally {
-      inFlightAutocomplete.delete(cacheKey);
+      req.cleanup();
+      if (!signal) {
+        inFlightAutocomplete.delete(reqKey);
+      }
     }
   })();
 
-  inFlightAutocomplete.set(cacheKey, reqPromise);
+  if (!signal) {
+    inFlightAutocomplete.set(reqKey, reqPromise);
+  }
   return reqPromise;
+}
+
+const NAMED_ENTITIES: Record<string, string> = {
+  amp: '&',
+  lt: '<',
+  gt: '>',
+  quot: '"',
+  apos: "'",
+};
+
+function decodeHtmlEntities(value: string): string {
+  return value.replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos);/gi, (match, entity: string) => {
+    const lower = entity.toLowerCase();
+    if (lower in NAMED_ENTITIES) return NAMED_ENTITIES[lower];
+    if (lower.startsWith('#x')) {
+      const code = parseInt(lower.slice(2), 16);
+      return Number.isFinite(code) ? String.fromCodePoint(code) : match;
+    }
+    if (lower.startsWith('#')) {
+      const code = parseInt(lower.slice(1), 10);
+      return Number.isFinite(code) ? String.fromCodePoint(code) : match;
+    }
+    return match;
+  });
 }
 
 function normalizeTagObject(tag: unknown): TagWithType {
@@ -282,11 +398,171 @@ function parsePostsResponse(text: string): NormalizedPost[] {
   return posts;
 }
 
+const GIF_FILE_URL_RE = /\.gif(?:[?#]|$)/i;
+const GIF_ALIAS_TAGS = new Set(['gif', 'animated', 'animated_gif']);
+
+export function isGifFileUrl(url?: string | null): boolean {
+  if (!url) return false;
+  return GIF_FILE_URL_RE.test(String(url).trim());
+}
+
+/**
+ * Rule34 aliases `gif` / `animated` / `animated_gif`, and ~64% of posts tagged
+ * `gif` (95-100% under `sort:score:desc`) are actually MP4 videos. Adding
+ * `-video` pushes filtering server-side so pages return ~96-100% real GIFs
+ * without hammering the API with empty client-filtered batches.
+ */
+function applyOnlyGifsQuery(rawQuery: string): string {
+  const query = typeof rawQuery === 'string' ? rawQuery.trim() : '';
+  const tokens = query ? query.split(/\s+/).filter(Boolean) : [];
+  const lowerTokens = new Set(tokens.map((t) => t.toLowerCase()));
+
+  const hasGifAlias = [...GIF_ALIAS_TAGS].some((alias) => lowerTokens.has(alias));
+  if (!hasGifAlias) {
+    tokens.push('gif');
+  }
+  if (!lowerTokens.has('-video') && !lowerTokens.has('video')) {
+    tokens.push('-video');
+  }
+  return tokens.join(' ');
+}
+
+export interface GalleryQueryOptions {
+  onlyGifs?: boolean;
+  minLikes?: number;
+  combineRandomLikes?: boolean;
+}
+
+export function buildGalleryQuery(
+  rawQuery: string,
+  sortBy: string,
+  options: GalleryQueryOptions = {}
+): { query: string; onlyGifsEnabled: boolean } {
+  const onlyGifsEnabled =
+    options.onlyGifs ?? localStorage.getItem('r34_only_gifs') === 'true';
+  let query = typeof rawQuery === 'string' ? rawQuery.trim() : '';
+
+  if (onlyGifsEnabled) {
+    query = applyOnlyGifsQuery(query);
+  }
+
+  if (sortBy === 'new') {
+    query = query ? `${query} sort:id:desc` : 'sort:id:desc';
+  } else if (sortBy === 'popular') {
+    query = query ? `${query} sort:score:desc` : 'sort:score:desc';
+  } else if (sortBy === 'likes') {
+    const savedMinLikes = localStorage.getItem('r34_min_likes');
+    let minVal =
+      typeof options.minLikes === 'number'
+        ? options.minLikes
+        : savedMinLikes !== null
+          ? parseInt(savedMinLikes, 10)
+          : 0;
+    if (isNaN(minVal) || minVal < 0) minVal = 0;
+    query = query
+      ? `${query} score:>=${minVal} sort:score:asc`
+      : `score:>=${minVal} sort:score:asc`;
+  } else if (sortBy === 'random') {
+    const combineEnabled =
+      options.combineRandomLikes ??
+      localStorage.getItem('r34_combine_random_likes') === 'true';
+    if (combineEnabled) {
+      const savedMinLikes = localStorage.getItem('r34_min_likes');
+      let minVal =
+        typeof options.minLikes === 'number'
+          ? options.minLikes
+          : savedMinLikes !== null
+            ? parseInt(savedMinLikes, 10)
+            : 0;
+      if (isNaN(minVal) || minVal < 0) minVal = 0;
+      query = query
+        ? `${query} score:>=${minVal} sort:random`
+        : `score:>=${minVal} sort:random`;
+    } else {
+      query = query ? `${query} sort:random` : 'sort:random';
+    }
+  }
+
+  return { query, onlyGifsEnabled };
+}
+
+const inFlightTotalCount = new Map<string, Promise<number | null>>();
+
+export async function fetchTotalCount(query: string, signal?: AbortSignal): Promise<number | null> {
+  const key = (query || '').trim();
+  if (signal?.aborted) throw createAbortError();
+
+  if (!signal) {
+    const inflight = inFlightTotalCount.get(key);
+    if (inflight) return inflight;
+  }
+
+  const reqPromise = (async (): Promise<number | null> => {
+    const req = createRequestSignal(DEFAULT_AUX_TIMEOUT_MS, signal);
+    try {
+      // limit=0 returns the XML header with total count and zero post payload.
+      const xmlUrl = `https://api.rule34.xxx/index.php?page=dapi&s=post&q=index&tags=${encodeURIComponent(key)}&limit=0`;
+      const xmlResp = await fetch(proxyUrl(xmlUrl), { signal: req.signal, cache: 'no-store' });
+      if (xmlResp.status === 401) {
+        const authError: Rule34ApiError = new Error('AUTH_REQUIRED');
+        authError.isAuth = true;
+        throw authError;
+      }
+      if (xmlResp.status === 403 || xmlResp.status === 429 || xmlResp.status >= 500) {
+        console.warn(`[Rule34 API] Rate limit (${xmlResp.status}) while fetching total count; falling back to batch size`);
+        return null;
+      }
+      const xmlStr = await xmlResp.text();
+      const match = xmlStr.match(/<posts\s+count="(\d+)"/i);
+      if (!match) return null;
+      return parseInt(match[1], 10);
+    } catch (rawErr) {
+      const e = rawErr as Rule34ApiError;
+      if (e?.name === 'AbortError' && signal?.aborted) {
+        throw e;
+      }
+      if (e?.message === 'AUTH_REQUIRED' || e?.isAuth === true) {
+        throw e;
+      }
+      console.warn('[Rule34 API] Error fetching total count:', e);
+      return null;
+    } finally {
+      req.cleanup();
+      if (!signal) {
+        inFlightTotalCount.delete(key);
+      }
+    }
+  })();
+
+  if (!signal) {
+    inFlightTotalCount.set(key, reqPromise);
+  }
+  return reqPromise;
+}
+
+const inFlightPosts = new Map<string, Promise<PostsArray>>();
+
+function clonePostsArray(src: PostsArray): PostsArray {
+  const copy: PostsArray = src.slice();
+  copy.rawCount = src.rawCount ?? src.length;
+  return copy;
+}
+
+export interface FetchPostsOptions {
+  signal?: AbortSignal;
+}
+
 export async function fetchPosts(
   tagsQuery: string,
   popularOnly: boolean,
-  page = 0
+  page = 0,
+  options: FetchPostsOptions = {}
 ): Promise<PostsArray> {
+  const externalSignal = options.signal;
+  if (externalSignal?.aborted) {
+    throw createAbortError();
+  }
+
   const apiLimit = parseInt(localStorage.getItem('r34_api_limit') || '40', 10);
   const apiTimeout = parseInt(localStorage.getItem('r34_api_timeout') || '15', 10) * 1000;
   const apiRetries = parseInt(localStorage.getItem('r34_api_retries') || '3', 10);
@@ -298,21 +574,34 @@ export async function fetchPosts(
     tagPart = tagPart ? tagPart + ' score:>=100' : 'score:>=100';
   }
 
-  let url = `https://api.rule34.xxx/index.php?page=dapi&s=post&q=index&tags=${encodeURIComponent(tagPart)}&limit=${limit}&json=1&fields=tag_info&cb=${Date.now()}`;
-  if (page > 0) url += `&pid=${page}`;
+  const isRandomSort = /\bsort:random\b/i.test(tagPart);
+  const reqKey = `${limit}|${page}|${tagPart}`;
+  const canDedupe = !isRandomSort && !externalSignal;
+
+  if (canDedupe) {
+    const inflight = inFlightPosts.get(reqKey);
+    if (inflight) {
+      return inflight.then(clonePostsArray);
+    }
+  }
+
+  let baseUrl = `https://api.rule34.xxx/index.php?page=dapi&s=post&q=index&tags=${encodeURIComponent(tagPart)}&limit=${limit}&json=1&fields=tag_info`;
+  if (page > 0) baseUrl += `&pid=${page}`;
 
   const fetchWithRetry = async (attempt = 0): Promise<PostsArray> => {
+    const req = createRequestSignal(apiTimeout, externalSignal);
     try {
-      const controller = new AbortController();
-      const timeoutId = window.setTimeout(() => controller.abort(), apiTimeout);
-      const attemptUrl = new URL(url);
-      attemptUrl.searchParams.set('cb', `${Date.now()}-${attempt}`);
+      const attemptUrl =
+        attempt > 0
+          ? `${baseUrl}&cb=${Date.now()}-${attempt}`
+          : baseUrl;
 
-      const response = await fetch(proxyUrl(attemptUrl.toString()), {
-        signal: controller.signal,
+      const response = await fetch(proxyUrl(attemptUrl), {
+        signal: req.signal,
+        cache: 'no-store',
       });
 
-      window.clearTimeout(timeoutId);
+      req.cleanup();
 
       if (response.status === 401) {
         const authErr: Rule34ApiError = new Error('AUTH_REQUIRED');
@@ -329,7 +618,7 @@ export async function fetchPosts(
 
       if (isRateLimitResponse(response.status)) {
         if (attempt < apiRetries - 1) {
-          await new Promise((resolve) => window.setTimeout(resolve, apiRetryDelay));
+          await delayWithSignal(apiRetryDelay * (attempt + 1), externalSignal);
           return fetchWithRetry(attempt + 1);
         }
         const err: Rule34ApiError = new Error('RATE_LIMIT');
@@ -348,7 +637,7 @@ export async function fetchPosts(
           return empty;
         }
         if (attempt < apiRetries - 1) {
-          await new Promise((resolve) => window.setTimeout(resolve, apiRetryDelay));
+          await delayWithSignal(apiRetryDelay * (attempt + 1), externalSignal);
           return fetchWithRetry(attempt + 1);
         }
         const emptyErr: Rule34ApiError = new Error('RATE_LIMIT');
@@ -364,7 +653,7 @@ export async function fetchPosts(
         lowerTrimmed.startsWith('<script')
       ) {
         if (attempt < apiRetries - 1) {
-          await new Promise((resolve) => window.setTimeout(resolve, apiRetryDelay));
+          await delayWithSignal(apiRetryDelay * (attempt + 1), externalSignal);
           return fetchWithRetry(attempt + 1);
         }
         const err: Rule34ApiError = new Error('RATE_LIMIT');
@@ -381,7 +670,7 @@ export async function fetchPosts(
 
       if (!looksLikeStructuredPosts && isRateLimitResponse(trimmed)) {
         if (attempt < apiRetries - 1) {
-          await new Promise((resolve) => window.setTimeout(resolve, apiRetryDelay));
+          await delayWithSignal(apiRetryDelay * (attempt + 1), externalSignal);
           return fetchWithRetry(attempt + 1);
         }
         const err: Rule34ApiError = new Error('RATE_LIMIT');
@@ -397,14 +686,18 @@ export async function fetchPosts(
             Array.isArray(obj.posts) ||
             Array.isArray(obj.post) ||
             Boolean(obj.post && typeof obj.post === 'object');
-          if (!hasPostPayload && isRateLimitResponse(trimmed)) {
+          const apiReportedFailure =
+            obj.success === false ||
+            obj.success === 'false' ||
+            (typeof obj.message === 'string' && /search down|overload|error/i.test(obj.message));
+          if (!hasPostPayload && (apiReportedFailure || isRateLimitResponse(trimmed))) {
             if (attempt < apiRetries - 1) {
-              await new Promise((resolve) => window.setTimeout(resolve, apiRetryDelay));
+              await delayWithSignal(apiRetryDelay * (attempt + 1), externalSignal);
               return fetchWithRetry(attempt + 1);
             }
             const err: Rule34ApiError = new Error('RATE_LIMIT');
             err.isRateLimit = true;
-            err.responseText = trimmed.slice(0, 200);
+            err.responseText = typeof obj.message === 'string' ? obj.message : trimmed.slice(0, 200);
             throw err;
           }
         }
@@ -412,12 +705,12 @@ export async function fetchPosts(
         data.rawCount = data.length;
         return data;
       } catch (e) {
-        if ((e as Rule34ApiError)?.message === 'RATE_LIMIT') {
+        if ((e as Error)?.name === 'AbortError' || (e as Rule34ApiError)?.message === 'RATE_LIMIT') {
           throw e;
         }
         if (isRateLimitResponse(trimmed)) {
           if (attempt < apiRetries - 1) {
-            await new Promise((resolve) => window.setTimeout(resolve, apiRetryDelay));
+            await delayWithSignal(apiRetryDelay * (attempt + 1), externalSignal);
             return fetchWithRetry(attempt + 1);
           }
           const rlErr: Rule34ApiError = new Error('RATE_LIMIT');
@@ -430,10 +723,14 @@ export async function fetchPosts(
         throw err;
       }
     } catch (rawErr) {
+      req.cleanup();
       const err = rawErr as Rule34ApiError;
       if (err?.name === 'AbortError') {
-        if (attempt < apiRetries - 1) {
-          await new Promise((resolve) => window.setTimeout(resolve, apiRetryDelay));
+        if (externalSignal?.aborted) {
+          throw err;
+        }
+        if (req.didTimeout() && attempt < apiRetries - 1) {
+          await delayWithSignal(apiRetryDelay * (attempt + 1), externalSignal);
           return fetchWithRetry(attempt + 1);
         }
         const timeoutError: Rule34ApiError = new Error('TIMEOUT');
@@ -451,7 +748,7 @@ export async function fetchPosts(
       }
 
       if (attempt < apiRetries - 1) {
-        await new Promise((resolve) => window.setTimeout(resolve, apiRetryDelay));
+        await delayWithSignal(apiRetryDelay * (attempt + 1), externalSignal);
         return fetchWithRetry(attempt + 1);
       }
 
@@ -462,27 +759,39 @@ export async function fetchPosts(
     }
   };
 
-  return fetchWithRetry();
+  const reqPromise = fetchWithRetry();
+
+  if (canDedupe) {
+    inFlightPosts.set(reqKey, reqPromise);
+    reqPromise.finally(() => {
+      inFlightPosts.delete(reqKey);
+    }).catch(() => {});
+  }
+
+  return reqPromise.then(clonePostsArray);
 }
 
-const postByIdCache = new Map<string, NormalizedPost>();
 const inFlightPostByIdRequests = new Map<string, Promise<NormalizedPost | null>>();
 
-export async function fetchPostById(id: string | number): Promise<NormalizedPost | null> {
+export async function fetchPostById(
+  id: string | number,
+  signal?: AbortSignal
+): Promise<NormalizedPost | null> {
   if (!id) return null;
   const key = String(id).trim();
   if (!key) return null;
+  if (signal?.aborted) throw createAbortError();
 
-  const cached = postByIdCache.get(key);
-  if (cached) return cached;
-
-  const inflight = inFlightPostByIdRequests.get(key);
-  if (inflight) return inflight;
+  if (!signal) {
+    const inflight = inFlightPostByIdRequests.get(key);
+    if (inflight) return inflight;
+  }
 
   const reqPromise = (async (): Promise<NormalizedPost | null> => {
+    const req = createRequestSignal(DEFAULT_AUX_TIMEOUT_MS, signal);
     const url = `https://api.rule34.xxx/index.php?page=dapi&s=post&q=index&id=${encodeURIComponent(key)}&json=1&fields=tag_info`;
     try {
-      const response = await fetch(proxyUrl(url));
+      const response = await fetch(proxyUrl(url), { signal: req.signal, cache: 'no-store' });
       if (isRateLimitResponse(response.status)) return null;
       const text = await response.text();
       if (!text || text.trim() === '') return null;
@@ -496,30 +805,71 @@ export async function fetchPostById(id: string | number): Promise<NormalizedPost
         return null;
       }
       const posts = parsePostsResponse(trimmed);
-      const post = posts.length > 0 ? posts[0] : null;
-      if (post) {
-        postByIdCache.set(key, post);
-        if (postByIdCache.size > 100) {
-          const oldest = postByIdCache.keys().next().value;
-          if (oldest !== undefined) postByIdCache.delete(oldest);
-        }
-      }
-      return post;
+      return posts.length > 0 ? posts[0] : null;
     } catch (err) {
+      if ((err as Error)?.name === 'AbortError' && signal?.aborted) {
+        throw err;
+      }
       console.error('[Rule34 API] Network error during fetchPostById:', err);
       return null;
     } finally {
-      inFlightPostByIdRequests.delete(key);
+      req.cleanup();
+      if (!signal) {
+        inFlightPostByIdRequests.delete(key);
+      }
     }
   })();
 
-  inFlightPostByIdRequests.set(key, reqPromise);
+  if (!signal) {
+    inFlightPostByIdRequests.set(key, reqPromise);
+  }
   return reqPromise;
+}
+
+export async function fetchVideoDurations(
+  items: Array<{ id: string | number; url: string }>,
+  signal?: AbortSignal
+): Promise<Record<string, number>> {
+  if (!Array.isArray(items) || items.length === 0) return {};
+  if (signal?.aborted) throw createAbortError();
+
+  const req = createRequestSignal(DEFAULT_AUX_TIMEOUT_MS, signal);
+  try {
+    const response = await fetch('/api/video-durations', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      cache: 'no-store',
+      signal: req.signal,
+      body: JSON.stringify({
+        items: items.map((item) => ({ id: String(item.id), url: item.url })),
+      }),
+    });
+    if (!response.ok) return {};
+    const data = (await response.json()) as { durations?: Record<string, unknown> };
+    const result: Record<string, number> = {};
+    if (data && data.durations && typeof data.durations === 'object') {
+      for (const [id, raw] of Object.entries(data.durations)) {
+        const num = Number(raw);
+        if (Number.isFinite(num) && num > 0) {
+          result[id] = num;
+        }
+      }
+    }
+    return result;
+  } catch (e) {
+    if ((e as Error)?.name === 'AbortError' && signal?.aborted) {
+      throw e;
+    }
+    console.warn('[Rule34 API] Video duration batch probe failed, falling back to browser metadata:', e);
+    return {};
+  } finally {
+    req.cleanup();
+  }
 }
 
 export async function fetchPuzzleCompleted(): Promise<unknown[]> {
   try {
-    const response = await fetch('/api/puzzle-completed');
+    const response = await fetch('/api/puzzle-completed', { cache: 'no-store' });
     if (!response.ok) return [];
     const data = (await response.json()) as { puzzles?: unknown[] };
     return data.puzzles || [];
@@ -534,6 +884,7 @@ export async function savePuzzleCompleted(completedPuzzles: unknown[]): Promise<
     const response = await fetch('/api/puzzle-completed', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
+      cache: 'no-store',
       body: JSON.stringify({ puzzles: completedPuzzles }),
     });
     return response.ok;

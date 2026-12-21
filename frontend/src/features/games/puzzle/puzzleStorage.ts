@@ -253,7 +253,8 @@ export class PuzzleStorage {
         if (puzzleGame.post && puzzleGame.post.id) {
             try {
                 const solved: any[] = JSON.parse(localStorage.getItem('r34_solved_puzzles') || '[]');
-                if (!solved.includes(puzzleGame.post.id)) {
+                const targetId = String(puzzleGame.post.id);
+                if (!solved.some((id) => String(id) === targetId)) {
                     solved.push(puzzleGame.post.id);
                     localStorage.setItem('r34_solved_puzzles', JSON.stringify(solved));
                 }

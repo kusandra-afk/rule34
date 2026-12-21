@@ -498,9 +498,9 @@ export const SettingsModalView = React.memo(function SettingsModalView() {
                   сразу после переключения.
                   <br />
                   <br />
-                  Фильтр работает на стороне клиента: неподходящие посты отсекаются уже после
-                  ответа Rule34, поэтому общее количество результатов не уменьшается. Когда фильтр
-                  включён, рядом со счётчиком показывается пометка «неточно».
+                  Фильтр добавляет в запрос gif -video, поэтому видео отсекаются ещё на стороне
+                  Rule34, а редкие файлы других форматов дополнительно проверяются уже на клиенте.
+                  Из-за этого счётчик результатов остаётся приблизительным («неточно»).
                   <br />
                   <br />
                   <svg
@@ -517,8 +517,9 @@ export const SettingsModalView = React.memo(function SettingsModalView() {
                     <line x1="12" y1="9" x2="12" y2="13" />
                     <line x1="12" y1="17" x2="12.01" y2="17" />
                   </svg>{' '}
-                  <strong>ОБРАТИТЕ ВНИМАНИЕ:</strong> Работает так же, как фильтрация длительности
-                  видео: отсекает всё, кроме GIF, поэтому при редких GIF может вызвать rate limit.
+                  <strong>ОБРАТИТЕ ВНИМАНИЕ:</strong> В редких случаях часть GIF может отсеиваться,
+                  если в посте указан тег video (обычно на Rule34 он ставится только для видео,
+                  поэтому такое встречается крайне редко).
                 </div>
               </div>
 
@@ -2266,13 +2267,13 @@ export const SettingsModalView = React.memo(function SettingsModalView() {
                           max={16}
                         />
                         <span id="settingsScrollbarWidthValue" className="settings-value">
-                          8px
+                          0px
                         </span>
                       </div>
                     </div>
                     <div className="info-help-box r34-hidden" id="info-scrollbar-width">
                       Управляет шириной полос прокрутки на странице, в окнах и выпадающих списках.
-                      Стандарт — 8px. Значение <b>0px</b> полностью скрывает полосу прокрутки и
+                      Стандарт — 0px. Значение <b>0px</b> полностью скрывает полосу прокрутки и
                       убирает пустой отступ под неё (на некоторых мобильных браузерах системный
                       оверлей-скроллбар всё равно рисуется самой ОС).
                     </div>
@@ -2282,7 +2283,7 @@ export const SettingsModalView = React.memo(function SettingsModalView() {
                       min={0}
                       max={16}
                       step={1}
-                      defaultValue="8"
+                      defaultValue="0"
                       className="r34-range r34-range-gradient settings-range"
                     />
                   </div>

@@ -223,7 +223,7 @@ export function initAppearanceLayoutControls({
     if (settingsScrollbarWidthManual) {
         settingsScrollbarWidthManual.addEventListener('input', () => {
             let val = parseInt(settingsScrollbarWidthManual.value, 10);
-            if (isNaN(val)) val = 8;
+            if (isNaN(val)) val = 0;
             if (val < 0) val = 0;
             if (val > 16) val = 16;
 

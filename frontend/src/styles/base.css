@@ -113,7 +113,7 @@
   --tag-font-size: 11px;
   --header-bg: rgba(10, 12, 18, 0.45);
   --header-backdrop-filter: blur(24px) saturate(1.4);
-  --scrollbar-width: 8px;
+  --scrollbar-width: 0px;
   --scrollbar-thumb-color: rgba(255, 255, 255, 0.14);
 
   /* ── Кнопки ── */
@@ -355,8 +355,8 @@ input:focus:not(:focus-visible), textarea:focus:not(:focus-visible), select:focu
    SCROLLBAR
    ============================================================ */
 ::-webkit-scrollbar {
-  width: var(--scrollbar-width, 8px);
-  height: var(--scrollbar-width, 8px);
+  width: var(--scrollbar-width, 0px);
+  height: var(--scrollbar-width, 0px);
 }
 
 ::-webkit-scrollbar-track {

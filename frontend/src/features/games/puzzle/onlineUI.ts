@@ -1,5 +1,10 @@
 import { getLoadMorePostsForPuzzle } from '../../../app/state/puzzleState';
-import { filterEligiblePuzzlePosts, getPuzzleGalleryPosts } from './puzzleGalleryPool';
+import {
+    filterEligiblePuzzlePosts,
+    getPuzzleGalleryPosts,
+    pickRandomPuzzlePost,
+    recordRecentPuzzleId,
+} from './puzzleGalleryPool';
 import { lockPageScroll, releasePageScroll } from '../../../shared/utils/backgroundPause';
 import { icon } from '../../../shared/utils/icons';
 import { hasCustomTurnConfigured } from '../../../shared/config/networkConfig';
@@ -265,59 +270,40 @@ export class OnlineUI {
                     if (!gallery) return;
                     const allowLong = localStorage.getItem('r34_puzzle_allow_long_images') === 'true';
                     let eligible = filterEligiblePuzzlePosts(getPuzzleGalleryPosts(gallery));
-
-                    let solvedIds: any[] = [];
-                    try {
-                        solvedIds = JSON.parse(localStorage.getItem('r34_solved_puzzles') || '[]');
-                    } catch {
-                        // ignore
-                    }
-
                     const excludePostId = onlineMgr.roomData.post ? onlineMgr.roomData.post.id : null;
                     if (excludePostId) {
-                        onlineMgr.skippedPuzzleIds.add(excludePostId);
+                        onlineMgr.skippedPuzzleIds.add(String(excludePostId));
                     }
 
-                    let unsolved = eligible.filter(
-                        (p: any) =>
-                            p && p.id && !solvedIds.includes(p.id) && p.id !== excludePostId && !onlineMgr.skippedPuzzleIds.has(p.id)
-                    );
+                    let nextPost = await pickRandomPuzzlePost({
+                        gallery,
+                        excludePostId,
+                        extraExcludedIds: onlineMgr.skippedPuzzleIds,
+                        fallbackEligible: eligible,
+                    });
 
                     const loadMoreForPuzzle = getLoadMorePostsForPuzzle();
-                    if (unsolved.length === 0 && typeof loadMoreForPuzzle === 'function') {
+                    if (!nextPost && typeof loadMoreForPuzzle === 'function') {
                         OnlineUI.showToast('Загружаем новые картинки...', 'info');
                         const loadedMore = await loadMoreForPuzzle(true);
                         if (loadedMore) {
                             eligible = filterEligiblePuzzlePosts(getPuzzleGalleryPosts(gallery));
-                            unsolved = eligible.filter(
-                                (p: any) =>
-                                    p &&
-                                    p.id &&
-                                    !solvedIds.includes(p.id) &&
-                                    p.id !== excludePostId &&
-                                    !onlineMgr.skippedPuzzleIds.has(p.id)
-                            );
+                            nextPost = await pickRandomPuzzlePost({
+                                gallery,
+                                excludePostId,
+                                extraExcludedIds: onlineMgr.skippedPuzzleIds,
+                                fallbackEligible: eligible,
+                            });
                         }
                     }
 
-                    if (unsolved.length === 0) {
-                        onlineMgr.skippedPuzzleIds.clear();
-                        if (excludePostId) onlineMgr.skippedPuzzleIds.add(excludePostId);
-                        unsolved = eligible.filter((p: any) => p && p.id && !solvedIds.includes(p.id) && p.id !== excludePostId);
-                    }
-                    if (unsolved.length === 0) {
-                        unsolved = eligible.filter((p: any) => p && p.id !== excludePostId);
-                    }
-                    if (unsolved.length === 0) {
-                        unsolved = eligible;
-                    }
-
-                    if (unsolved.length === 0) {
+                    if (!nextPost) {
                         OnlineUI.showToast('Нет других подходящих картинок!', 'warning');
                         return;
                     }
 
-                    const nextPost = unsolved[Math.floor(Math.random() * unsolved.length)];
+                    recordRecentPuzzleId(nextPost.id);
+                    onlineMgr.skippedPuzzleIds.add(String(nextPost.id));
                     onlineMgr.roomData.post = toMinimalPost(nextPost);
                     let ratio = 1.0;
                     if (nextPost.width && nextPost.height && nextPost.width > 0 && nextPost.height > 0) {

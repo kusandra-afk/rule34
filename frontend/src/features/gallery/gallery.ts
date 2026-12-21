@@ -428,7 +428,7 @@ export class Gallery
             const idx = parseInt(container.dataset.idx || '', 10);
             const post = this.currentPosts[idx];
             if (!post) return;
-            const isVideo = ['mp4', 'webm', 'mov'].includes((post.file_url?.split('.').pop() || '').toLowerCase());
+            const isVideo = /\.(mp4|webm|mov)(?:[?#]|$)/i.test(post.file_url || '');
             if (isVideo) {
                 let duration = 0;
                 const cachedDuration = parseFloat(localStorage.getItem(`r34_duration_${post.id}`) || '');
