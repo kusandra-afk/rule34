@@ -420,6 +420,12 @@ body.can-hover .media-tag:hover, body:not(.can-hover) .media-tag:active {
   color: var(--light);
 }
 
+.media-tag.excluded-tag {
+  text-decoration: line-through;
+  opacity: 0.5;
+  border-style: dashed;
+}
+
 .media-tags-list.is-tags-collapsed .media-tag--collapsed {
   display: none;
 }

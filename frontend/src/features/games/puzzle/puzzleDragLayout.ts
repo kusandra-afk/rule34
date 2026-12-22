@@ -128,7 +128,13 @@ export function getPosFromCoords(game: any, clientX: number, clientY: number): n
         game._cachedTrayRect = trayRect;
     }
 
-    if (isDesktop && clampedX < -4 && clampedX >= -(trayWidthPct + 8)) {
+    const total = game.cols * game.rows;
+    const isInDesktopTray = isDesktop && (
+        (trayRect && clientX >= trayRect.left - 8 && clientX <= trayRect.right + 8 && clientY >= trayRect.top - 8 && clientY <= trayRect.bottom + 8) ||
+        (!trayRect && clampedX < -4 && clampedX >= -(trayWidthPct + 8))
+    );
+
+    if (isInDesktopTray) {
         if (trayRect) {
             const trayScrollY = game.trayDiv ? game.trayDiv.scrollTop : 0;
             const trayXPx = clientX - trayRect.left;
@@ -145,12 +151,19 @@ export function getPosFromCoords(game: any, clientX: number, clientY: number): n
             const r = Math.floor(trayYPx / (trayRowHeightPx + gapBetween));
 
             if (c >= 0 && c < trayCols && r >= 0) {
-                const total = game.cols * game.rows;
                 const pos = r * trayCols + c;
-                if (pos >= 0 && pos < total) targetPos = total + pos;
+                targetPos = (pos >= 0 && pos < total) ? (total + pos) : (total * 2);
+            } else {
+                targetPos = total * 2;
             }
         }
-    } else if (!isDesktop && game.trayDiv && trayRect && clientY >= trayRect.top - 20) {
+    } else if (!isDesktop && game.trayDiv && trayRect && (() => {
+        if (game.bottomDock && game.bottomDock.classList.contains('puzzle-bottom-dock--collapsed')) return false;
+        const isBoardBottom = Boolean(game.card && game.card.classList.contains('puzzle-card--board-bottom') && !game._boardTall);
+        return isBoardBottom
+            ? (clientY >= trayRect.top - 12 && clientY <= trayRect.bottom + 4)
+            : (clientY >= trayRect.top - 20);
+    })()) {
         const trayScrollY = game.trayDiv ? game.trayDiv.scrollTop : 0;
         const trayXPx = clientX - trayRect.left;
         const trayYPx = clientY - trayRect.top + trayScrollY;
@@ -166,9 +179,10 @@ export function getPosFromCoords(game: any, clientX: number, clientY: number): n
         const r = Math.floor(trayYPx / (trayRowHeightPx + gapBetween));
 
         if (c >= 0 && c < trayCols && r >= 0) {
-            const total = game.cols * game.rows;
             const pos = r * trayCols + c;
-            if (pos >= 0 && pos < total) targetPos = total + pos;
+            targetPos = (pos >= 0 && pos < total) ? (total + pos) : (total * 2);
+        } else {
+            targetPos = total * 2;
         }
     } else if (clampedY >= -10 && clampedY <= 110 && clampedX >= -10 && clampedX <= 110) {
         const normX = clampedX / 100;
@@ -198,11 +212,18 @@ export function handleAutoScroll(game: any, clientY: number): void {
     const maxSpeed = 20;
     let speed = 0;
 
-    const inTray = trayRect && (clientY >= trayRect.top - 10);
+    const isTallMobile = Boolean(game._boardTall && !isDesktop && game.bottomDock);
+    const dockTop = isTallMobile ? game.bottomDock.getBoundingClientRect().top : window.innerHeight;
+    const visibleBottom = isTallMobile ? dockTop : window.innerHeight;
+    const inTray = trayRect && (
+        isTallMobile
+            ? (clientY > dockTop + 8)
+            : (clientY >= trayRect.top - 10 && clientY <= trayRect.bottom + 10)
+    );
 
     let bottomEdge = boardRect.bottom;
-    if (trayRect && !isDesktop) {
-        bottomEdge = trayRect.bottom;
+    if (trayRect && !isDesktop && !isTallMobile) {
+        bottomEdge = Math.max(boardRect.bottom, trayRect.bottom);
     }
 
     if (!inTray) {
@@ -211,11 +232,13 @@ export function handleAutoScroll(game: any, clientY: number): void {
                 const ratio = (threshold - clientY) / threshold;
                 speed = -maxSpeed * Math.pow(Math.max(0, Math.min(1, ratio)), 1.5);
             }
-        } else if (clientY >= window.innerHeight - threshold && clientY <= window.innerHeight) {
-            if (!game._dragStartedInTray && bottomEdge > window.innerHeight + 5) {
+        } else if (clientY >= visibleBottom - threshold && clientY <= visibleBottom + (isTallMobile ? 8 : 0)) {
+            const canScrollFromDrag = isTallMobile ? true : !game._dragStartedInTray;
+            if (canScrollFromDrag && bottomEdge > visibleBottom + 5) {
                 const maxScroll = scrollContainer.scrollHeight - scrollContainer.clientHeight;
                 if (scrollContainer.scrollTop < maxScroll - 2) {
-                    const ratio = (threshold - (window.innerHeight - clientY)) / threshold;
+                    const clampedY = Math.min(clientY, visibleBottom);
+                    const ratio = (threshold - (visibleBottom - clampedY)) / threshold;
                     speed = maxSpeed * Math.pow(Math.max(0, Math.min(1, ratio)), 1.5);
                 }
             }
@@ -243,12 +266,14 @@ export function handleAutoScroll(game: any, clientY: number): void {
                     }
                     if (game._currentScrollSpeed > 0) {
                         const isDesk2 = window.innerWidth >= 900;
+                        const tallMob = Boolean(game._boardTall && !isDesk2 && game.bottomDock);
+                        const visBottom = tallMob ? game.bottomDock.getBoundingClientRect().top : window.innerHeight;
                         const tRect = game.trayDiv ? game.trayDiv.getBoundingClientRect() : null;
                         let bEdge = rect ? rect.bottom : 0;
-                        if (rect && tRect && !isDesk2) {
-                            bEdge = tRect.bottom;
+                        if (rect && tRect && !isDesk2 && !tallMob) {
+                            bEdge = Math.max(rect.bottom, tRect.bottom);
                         }
-                        if (rect && bEdge <= window.innerHeight + 5) {
+                        if (rect && bEdge <= visBottom + 5) {
                             game.stopAutoScroll();
                             return;
                         }
@@ -335,7 +360,7 @@ export function updateTileElementPosition(game: any, element: HTMLElement, tile:
         element.style.top = `${topPx.toFixed(1)}px`;
         element.style.width = `${tileWidthPx.toFixed(1)}px`;
         element.style.height = `${exactTileHeightPx.toFixed(1)}px`;
-        element.style.transform = 'scale(1)';
+        element.style.transform = '';
         element.style.transformOrigin = '0 0';
         element.style.zIndex = '1';
     } else {
@@ -349,7 +374,7 @@ export function updateTileElementPosition(game: any, element: HTMLElement, tile:
         element.style.height = `${heightPx.toFixed(1)}px`;
         element.style.left = `${leftPx.toFixed(1)}px`;
         element.style.top = `${topPx.toFixed(1)}px`;
-        element.style.transform = 'scale(1)';
+        element.style.transform = '';
         element.style.transformOrigin = '0 0';
         element.style.zIndex = tile.currentPos === tile.id ? '2' : '3';
     }

@@ -56,7 +56,7 @@ export const DYNAMIC = [
     ["Загрузка", "Loading"],
     ["Закрыть", "Close"],
     ["Играть", "Play"],
-    ["Из тегов поста, ещё не подтверждено справочником", "From post tags, not yet confirmed by the dictionary"],
+    ["(из тегов поста)", "(from post tags)"],
     ["Карточек", "Cards"],
     ["Код комнаты", "Room code"],
     ["Комната закрыта организатором. Соединение разорвано.", "The room was closed by the host. Connection lost."],

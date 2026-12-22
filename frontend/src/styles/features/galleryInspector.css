@@ -371,6 +371,12 @@ body:not(.can-hover) .r34-inspector-icon-btn:active {
   color: #fff;
 }
 
+.r34-grid-inspector-body .media-tag.excluded-tag {
+  text-decoration: line-through;
+  opacity: 0.5;
+  border-style: dashed;
+}
+
 .r34-grid-inspector-body .media-tags-toggle-btn {
   width: 100%;
   border-radius: 12px;

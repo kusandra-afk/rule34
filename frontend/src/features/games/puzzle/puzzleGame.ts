@@ -54,7 +54,7 @@ import {
 } from './puzzleLoader';
 import { updateBoardSize } from './puzzleBoardSize';
 import { generateJigsawSeams, getJunction, getTileJigsawShape } from './puzzleJigsaw';
-import { initPuzzle, updatePuzzleStatus, shuffle } from './puzzleInit';
+import { advanceFromPreview, initPuzzle, skipIntro, updatePuzzleStatus, shuffle } from './puzzleInit';
 import { renderBoard } from './puzzleBoardRender';
 import {
     onTileClick,
@@ -135,6 +135,8 @@ export class PuzzleGame {
     _layoutBoardRect: DOMRect | null;
     _layoutTrayRect: DOMRect | null;
     _boardTall: boolean;
+    _dockMode: 'collapsed' | 'normal' | 'expanded';
+    dockCountLabel: HTMLElement | null;
     _suppressLayoutReads: boolean;
     _overlapFrame: number | null;
     _dragSuppressNextClick: boolean;
@@ -167,6 +169,7 @@ export class PuzzleGame {
     introHintTimer: ReturnType<typeof setTimeout> | null = null;
     introAnimTimer: ReturnType<typeof setTimeout> | null = null;
     introCutTimer: ReturnType<typeof setTimeout> | null = null;
+    _introTimers: ReturnType<typeof setTimeout>[] = [];
     updateLibraryButtonState: (() => void) | null = null;
     _resumeDirty: boolean = false;
     _resumeDebounceTimer: ReturnType<typeof setTimeout> | null = null;
@@ -261,6 +264,8 @@ export class PuzzleGame {
         this._layoutBoardRect = null;
         this._layoutTrayRect = null;
         this._boardTall = false;
+        this._dockMode = 'normal';
+        this.dockCountLabel = null;
         this._suppressLayoutReads = false;
         this._overlapFrame = null;
         this._dragSuppressNextClick = false;
@@ -518,8 +523,16 @@ export class PuzzleGame {
         return initPuzzle(this);
     }
 
-    updatePuzzleStatus(status: string) {
-        return updatePuzzleStatus(this, status);
+    advanceFromPreview() {
+        return advanceFromPreview(this);
+    }
+
+    skipIntro() {
+        return skipIntro(this);
+    }
+
+    updatePuzzleStatus(status: string, phaseMs?: number) {
+        return updatePuzzleStatus(this, status, phaseMs);
     }
 
     shuffle() {
@@ -855,6 +868,10 @@ export class PuzzleGame {
         if (this.introCutTimer) {
             clearTimeout(this.introCutTimer);
             this.introCutTimer = null;
+        }
+        if (Array.isArray(this._introTimers)) {
+            this._introTimers.forEach((id) => clearTimeout(id));
+            this._introTimers.length = 0;
         }
         if (this.hintCountInterval) {
             clearInterval(this.hintCountInterval);

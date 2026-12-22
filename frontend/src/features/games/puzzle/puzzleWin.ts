@@ -9,6 +9,7 @@ export async function autoSolve(game: any): Promise<void> {
     game.wasAutoSolved = true;
     game.isSolving = true;
     game.selectedIdx = null;
+    if (game.board) game.board.classList.add('solving');
     game.updateOverlaps();
 
     if (game.boardContainer) {
@@ -22,27 +23,33 @@ export async function autoSolve(game: any): Promise<void> {
     const stepDelay = Math.max(20, Math.min(90, Math.floor(1800 / total)));
     game._suppressLayoutReads = true;
     let movedCount = 0;
-    for (let i = 0; i < total; i++) {
-        const tile = game.tiles[i];
-        if (tile && tile.currentPos !== i) {
-            const correctPos = game.getCorrectTilePosition(tile);
-            tile.boardX = correctPos.x;
-            tile.boardY = correctPos.y;
-            tile.currentPos = i;
-            const el = game.tileElements.get(tile.id);
-            if (el) { game.updateTileElementPosition(el, tile); el.classList.add('flash-green'); setTimeout(() => el.classList.remove('flash-green'), 600); }
-            if (movedCount % 3 === 0) playSound('correct');
-            movedCount++;
-            if (movedCount % 3 === 0) { game.moves = movedCount; game.updateStats(); }
-            await new Promise(resolve => setTimeout(resolve, stepDelay));
+    try {
+        for (let i = 0; i < total; i++) {
+            if (!game.isPlaying) return;
+            const tile = game.tiles[i];
+            if (tile && tile.currentPos !== i) {
+                const correctPos = game.getCorrectTilePosition(tile);
+                tile.boardX = correctPos.x;
+                tile.boardY = correctPos.y;
+                tile.currentPos = i;
+                const el = game.tileElements.get(tile.id);
+                if (el) { game.updateTileElementPosition(el, tile); el.classList.add('flash-green'); setTimeout(() => el.classList.remove('flash-green'), 600); }
+                if (movedCount % 3 === 0) playSound('correct');
+                movedCount++;
+                if (movedCount % 3 === 0) { game.moves = movedCount; game.updateStats(); }
+                await new Promise(resolve => setTimeout(resolve, stepDelay));
+            }
         }
+        game.moves = movedCount;
+        game.updateStats();
+        game._trayTileCount = 0;
+        game.updateBoardSize();
+    } finally {
+        game._suppressLayoutReads = false;
+        game.isSolving = false;
+        if (game.board) game.board.classList.remove('solving');
     }
-    game.moves = movedCount;
-    game.updateStats();
-    game._suppressLayoutReads = false;
-    game._trayTileCount = 0;
-    game.updateBoardSize();
-    game.isSolving = false;
+    if (!game.isPlaying) return;
     game.updateOverlaps();
     game.updateGroups();
     game.checkWin();

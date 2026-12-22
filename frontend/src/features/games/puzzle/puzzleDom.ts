@@ -18,7 +18,8 @@ export function createPuzzleUI(game: any): void {
 
     const card = document.createElement('div');
     game.card = card;
-    card.className = `puzzle-card ${Math.max(game.cols, game.rows) >= 6 ? 'size-large' : ''} mode-complex`;
+    const isBoardBottom = () => localStorage.getItem('r34_puzzle_board_bottom') !== 'false';
+    card.className = `puzzle-card ${Math.max(game.cols, game.rows) >= 6 ? 'size-large' : ''} mode-complex${isBoardBottom() ? ' puzzle-card--board-bottom' : ''}`;
     overlay.appendChild(card);
 
     const leftPanel = document.createElement('div');
@@ -37,7 +38,50 @@ export function createPuzzleUI(game: any): void {
     const closeBtn = document.createElement('button');
     closeBtn.className = 'puzzle-close';
     closeBtn.innerHTML = icon('x', { size: 18 });
-    closeBtn.onclick = () => game.destroy();
+    let confirmingExit = false;
+    closeBtn.onclick = async () => {
+        if (confirmingExit) return;
+        if (game.isPlaying && !game.hasWon) {
+            confirmingExit = true;
+            try {
+                const confirmed = await showConfirmModal(
+                    'Выйти из пазла?',
+                    'Вы уверены, что хотите выйти из пазла?'
+                );
+                if (confirmed) game.destroy();
+            } finally {
+                confirmingExit = false;
+            }
+            return;
+        }
+        game.destroy();
+    };
+
+    const layoutToggle = document.createElement('button');
+    layoutToggle.type = 'button';
+    layoutToggle.className = 'puzzle-layout-toggle';
+    const syncLayoutToggle = (bottom: boolean) => {
+        card.classList.toggle('puzzle-card--board-bottom', bottom);
+        layoutToggle.classList.toggle('active', bottom);
+        layoutToggle.setAttribute('aria-pressed', String(bottom));
+        const label = bottom ? 'Поле сверху' : 'Поле снизу';
+        layoutToggle.title = label;
+        layoutToggle.setAttribute('aria-label', label);
+    };
+    layoutToggle.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/></svg>`;
+    syncLayoutToggle(isBoardBottom());
+    layoutToggle.onclick = () => {
+        const nextBottom = !card.classList.contains('puzzle-card--board-bottom');
+        localStorage.setItem('r34_puzzle_board_bottom', nextBottom ? 'true' : 'false');
+        syncLayoutToggle(nextBottom);
+        game._cachedBoardRect = null;
+        game._cachedTrayRect = null;
+        game._layoutBoardRect = null;
+        game._layoutTrayRect = null;
+        game._trayGridDirty = true;
+        playSound('click');
+        game.updateBoardSize(false);
+    };
 
     const setupToggle = document.createElement('button');
     setupToggle.type = 'button';
@@ -57,6 +101,7 @@ export function createPuzzleUI(game: any): void {
 
     const headerActions = document.createElement('div');
     headerActions.className = 'puzzle-header-actions';
+    headerActions.appendChild(layoutToggle);
     headerActions.appendChild(setupToggle);
     headerActions.appendChild(closeBtn);
 
@@ -402,8 +447,23 @@ export function createPuzzleUI(game: any): void {
 
     const statusIndicator = document.createElement('div');
     statusIndicator.id = 'puzzle-status-indicator';
-    statusIndicator.className = 'puzzle-status-indicator';
-    statusIndicator.innerHTML = `<span id="puzzle-status-icon">${icon('target', { size: 42 })}</span> <span id="puzzle-status-text">Предпросмотр</span>`;
+    statusIndicator.className = 'puzzle-status-indicator is-waiting';
+    statusIndicator.dataset.stage = 'preview';
+    statusIndicator.innerHTML = `<span id="puzzle-status-icon">${icon('target', { size: 28 })}</span><span id="puzzle-status-text">Предпросмотр</span><div class="puzzle-status-tap-hint" id="puzzle-status-tap-hint"><span class="puzzle-tap-icon" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 11V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2"/><path d="M14 10V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v2"/><path d="M10 10.5V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg></span><span>Нажмите, чтобы начать</span></div><div class="puzzle-status-steps" aria-hidden="true"><span class="puzzle-status-dot is-active" data-step="preview"></span><span class="puzzle-status-dot" data-step="cutting"></span><span class="puzzle-status-dot" data-step="scattering"></span></div>`;
+    const handlePreviewAdvance = () => {
+        if (game.status === 'preview') {
+            game.advanceFromPreview?.();
+        }
+    };
+    statusIndicator.onclick = handlePreviewAdvance;
+    trayDiv.onclick = handlePreviewAdvance;
+    boardContainer.addEventListener('click', (e) => {
+        if (game.status === 'preview') {
+            e.preventDefault();
+            e.stopPropagation();
+            game.advanceFromPreview?.();
+        }
+    });
     trayDiv.appendChild(statusIndicator);
 
     const trayProgressBar = document.createElement('div');
@@ -415,11 +475,78 @@ export function createPuzzleUI(game: any): void {
     trayProgressBar.appendChild(progressFill);
     trayDiv.appendChild(trayProgressBar);
 
+    const dockBar = document.createElement('div');
+    dockBar.className = 'puzzle-dock-bar';
+    const dockCount = document.createElement('span');
+    dockCount.className = 'puzzle-dock-count';
+    dockCount.innerHTML = `В лотке: <strong>0</strong>`;
+    const dockHandle = document.createElement('span');
+    dockHandle.className = 'puzzle-dock-handle';
+    dockHandle.setAttribute('aria-hidden', 'true');
+    const dockActions = document.createElement('div');
+    dockActions.className = 'puzzle-dock-actions';
+
+    const storedDockMode = localStorage.getItem('r34_puzzle_dock_mode');
+    game._dockMode = (storedDockMode === 'collapsed' || storedDockMode === 'expanded') ? storedDockMode : 'normal';
+
+    const dockExpandBtn = document.createElement('button');
+    dockExpandBtn.type = 'button';
+    dockExpandBtn.className = 'puzzle-dock-btn puzzle-dock-expand-btn';
+    dockExpandBtn.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 15-6-6-6 6"/></svg>`;
+
+    const dockCollapseBtn = document.createElement('button');
+    dockCollapseBtn.type = 'button';
+    dockCollapseBtn.className = 'puzzle-dock-btn puzzle-dock-collapse-btn';
+    dockCollapseBtn.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>`;
+
     const bottomDock = document.createElement('div');
     bottomDock.className = 'puzzle-bottom-dock';
+
+    const syncDockState = () => {
+        const mode = game._dockMode;
+        bottomDock.classList.toggle('puzzle-bottom-dock--collapsed', mode === 'collapsed');
+        bottomDock.classList.toggle('puzzle-bottom-dock--expanded', mode === 'expanded');
+        dockExpandBtn.classList.toggle('active', mode === 'expanded');
+        dockCollapseBtn.classList.toggle('active', mode === 'collapsed');
+        const expandLabel = mode === 'expanded' ? 'Обычный размер' : 'Увеличить лоток';
+        const collapseLabel = mode === 'collapsed' ? 'Показать лоток' : 'Свернуть лоток';
+        dockExpandBtn.title = expandLabel;
+        dockExpandBtn.setAttribute('aria-label', expandLabel);
+        dockExpandBtn.setAttribute('aria-pressed', String(mode === 'expanded'));
+        dockCollapseBtn.title = collapseLabel;
+        dockCollapseBtn.setAttribute('aria-label', collapseLabel);
+        dockCollapseBtn.setAttribute('aria-pressed', String(mode === 'collapsed'));
+    };
+
+    const setDockMode = (nextMode: 'collapsed' | 'normal' | 'expanded') => {
+        game._dockMode = nextMode;
+        localStorage.setItem('r34_puzzle_dock_mode', nextMode);
+        syncDockState();
+        game._cachedBoardRect = null;
+        game._cachedTrayRect = null;
+        game._layoutBoardRect = null;
+        game._layoutTrayRect = null;
+        game._trayGridDirty = true;
+        playSound('click');
+        game.updateBoardSize(false);
+    };
+
+    dockExpandBtn.onclick = () => setDockMode(game._dockMode === 'expanded' ? 'normal' : 'expanded');
+    dockCollapseBtn.onclick = () => setDockMode(game._dockMode === 'collapsed' ? 'normal' : 'collapsed');
+    dockHandle.onclick = () => setDockMode(game._dockMode === 'collapsed' ? 'normal' : 'collapsed');
+
+    dockActions.appendChild(dockExpandBtn);
+    dockActions.appendChild(dockCollapseBtn);
+    dockBar.appendChild(dockCount);
+    dockBar.appendChild(dockHandle);
+    dockBar.appendChild(dockActions);
+    syncDockState();
+
+    bottomDock.appendChild(dockBar);
     bottomDock.appendChild(trayDiv);
     leftPanel.appendChild(bottomDock);
     game.bottomDock = bottomDock;
+    game.dockCountLabel = dockCount.querySelector('strong');
     game.trayDiv = trayDiv;
 
     // Win Overlay

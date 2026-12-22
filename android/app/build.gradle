@@ -21,8 +21,8 @@ android {
         applicationId 'ru.rule34.gallery'
         minSdk 24
         targetSdk 35
-        versionCode 33
-        versionName '0.3.4'
+        versionCode 34
+        versionName '0.3.5'
 
         // Только 64-битные ABI: Python 3.12 в Chaquopy их и требует.
         ndk {

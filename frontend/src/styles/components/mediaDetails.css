@@ -286,6 +286,12 @@ body.can-hover .media-details-drawer .media-tag:hover {
   color: #fff;
 }
 
+.media-details-drawer .media-tag.excluded-tag {
+  text-decoration: line-through;
+  opacity: 0.5;
+  border-style: dashed;
+}
+
 .media-details-drawer .media-tags-toggle-btn {
   width: 100%;
   border-radius: 12px;

@@ -22,15 +22,14 @@
 .puzzle-lib-modal-overlay.open { opacity: 1; }
 .puzzle-lib-modal-overlay.closing { opacity: 0; }
 
-/* Карточка библиотеки — колонка из трёх частей: шапка, сводка, список.
-   Скроллится ТОЛЬКО список (.puzzle-lib-grid): иначе на телефоне при
-   прокрутке длинной библиотеки уезжают поиск, сортировка и кнопка
-   закрытия, и вернуться к ним можно лишь прокрутив всё вверх. */
+/* Карточка библиотеки — компактная фиксированная шапка (название + закрыть),
+   прокручиваемое тело (.puzzle-lib-scroll: тулбар, фильтры, сводка, сетка)
+   и нижняя панель выбора. */
 .puzzle-lib-modal-content {
     background: var(--modal-bg-solid, #14161f);
     border: 1px solid rgba(var(--accent-rgb), 0.28);
     border-radius: var(--radius-xl, 26px);
-    padding: 24px;
+    padding: 20px 24px;
     width: 100%; max-width: 1080px; max-height: 90vh;
     display: flex; flex-direction: column;
     overflow: hidden; box-sizing: border-box;
@@ -39,18 +38,28 @@
 }
 .puzzle-lib-modal-overlay.open .puzzle-lib-modal-content { transform: scale(1); }
 
-/* Шапка не сжимается и не скроллится — она часть фиксированной зоны. */
-.puzzle-lib-header { display:flex; justify-content:space-between; align-items:center; gap: 12px; margin-bottom: 20px; padding-bottom: 16px; border-bottom:1px solid var(--glass-border); flex-wrap:wrap; flex-shrink: 0; position: relative; }
-.puzzle-lib-title-container { display:flex; align-items:center; gap: 12px; }
-.puzzle-lib-title { color: var(--adaptive-text-main, #fff); font-size:1.4rem; font-weight:800; margin: 0; }
-.puzzle-lib-title svg { color: var(--accent); }
-.puzzle-lib-count-badge { background: var(--accent); color: var(--btn-primary-color, #fff); font-size:0.85rem; font-weight:700; padding: 4px 12px; border-radius:20px; }
+/* Компактная фиксированная шапка: только заголовок, счётчик и кнопка закрытия. */
+.puzzle-lib-header { display:flex; justify-content:space-between; align-items:center; gap: 12px; margin-bottom: 12px; padding-bottom: 12px; border-bottom:1px solid var(--glass-border); flex-wrap:nowrap; flex-shrink: 0; position: relative; }
+.puzzle-lib-title-container { display:flex; align-items:center; gap: 10px; min-width: 0; cursor: pointer; }
+.puzzle-lib-title { color: var(--adaptive-text-main, #fff); font-size:1.3rem; font-weight:800; margin: 0; display:flex; align-items:center; gap: 8px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.puzzle-lib-title svg { color: var(--accent); flex-shrink: 0; }
+.puzzle-lib-count-badge { background: var(--accent); color: var(--btn-primary-color, #fff); font-size:0.82rem; font-weight:700; padding: 3px 11px; border-radius:20px; flex-shrink: 0; }
 
-.puzzle-lib-toolbar { display:flex; align-items:center; gap: 8px; flex-wrap:wrap; }
+/* Единая зона прокрутки: тулбар, фильтры, баннер, статистика и карточки уезжают вместе. */
+.puzzle-lib-scroll {
+    flex: 1 1 auto; min-height: 0;
+    overflow-y: auto; overflow-x: hidden;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    padding-right: 4px;
+    padding-bottom: 8px;
+}
+
+.puzzle-lib-toolbar { display:flex; align-items:center; gap: 8px; flex-wrap:wrap; margin-bottom: 12px; position: relative; z-index: 4; }
 .puzzle-lib-search {
     background: var(--glass-bg-strong); border:1px solid var(--glass-border);
     color: var(--adaptive-text-main, #fff); padding: 7px 12px; border-radius: var(--radius-sm);
-    font-size:0.85rem; min-width:160px; outline:none;
+    font-size:0.85rem; min-width:160px; flex: 1 1 200px; outline:none;
 }
 .puzzle-lib-search::placeholder { color: var(--modal-placeholder-color, rgba(255,255,255,0.35)); }
 .puzzle-lib-search:focus { border-color: var(--accent); }
@@ -177,9 +186,6 @@ body:not(.can-hover) .puzzle-lib-filter-chip:active { border-color: var(--accent
 /* Puzzle Library Grid & Card */
 .puzzle-lib-grid {
     display:grid; grid-template-columns:repeat(auto-fill,minmax(min(200px, calc((100% - 16px) / 2)),1fr)); gap: 16px;
-    overflow-y: auto; overscroll-behavior: contain;
-    flex: 1 1 auto; min-height: 0;
-    padding-right: 4px;
     align-content: start;
     grid-auto-rows: min-content;
 }
@@ -478,16 +484,17 @@ body.can-hover .puzzle-completed-btn:hover, body:not(.can-hover) .puzzle-complet
     .puzzle-lib-modal-overlay.open .puzzle-lib-modal-content,
     .puzzle-stats-modal-overlay.open .puzzle-stats-modal-content { transform: none; }
 
-    .puzzle-lib-header { margin-bottom: 10px; padding-bottom: 10px; gap: 10px; }
-    .puzzle-lib-title-container { width: 100%; min-height: 44px; padding-right: 52px; box-sizing: border-box; }
+    .puzzle-lib-header { margin-bottom: 10px; padding-bottom: 8px; gap: 8px; }
+    .puzzle-lib-title-container { width: auto; min-height: 40px; padding-right: 0; flex: 1 1 auto; box-sizing: border-box; }
     .puzzle-lib-title { font-size: 1.05rem; }
     .puzzle-lib-title svg { width: 18px; height: 18px; }
-    .puzzle-lib-count-badge { font-size: 0.75rem; padding: 3px 10px; }
+    .puzzle-lib-count-badge { font-size: 0.75rem; padding: 3px 9px; }
 
-    .puzzle-lib-toolbar { width: 100%; gap: 8px; }
-    .puzzle-lib-search { flex: 1 1 100%; min-width: 0; font-size: 16px; height: 44px; }
+    .puzzle-lib-scroll { padding-right: 0; }
+    .puzzle-lib-toolbar { width: 100%; gap: 8px; margin-bottom: 10px; }
+    .puzzle-lib-search { flex: 1 1 100%; min-width: 0; font-size: 16px; height: 42px; }
     .puzzle-lib-dropdown { flex: 1 1 120px; min-width: 0; }
-    .puzzle-lib-dropdown-trigger { height: 44px; }
+    .puzzle-lib-dropdown-trigger { height: 42px; }
 
     .puzzle-lib-btn-label { display: none; }
     .puzzle-lib-select-btn,
@@ -495,24 +502,30 @@ body.can-hover .puzzle-completed-btn:hover, body:not(.can-hover) .puzzle-complet
     .puzzle-lib-clear-btn,
     .puzzle-lib-trash-btn,
     .puzzle-lib-close-btn {
-        padding: 0; width: 44px; height: 44px; flex: 0 0 44px;
+        padding: 0; width: 42px; height: 42px; min-height: 42px; flex: 0 0 42px;
         border-radius: var(--radius-md);
     }
     .puzzle-lib-close-btn {
-        position: absolute; top: 0; right: 0;
-        width: 44px; height: 44px; flex-basis: 44px;
+        position: static;
+        width: 40px; height: 40px; min-width: 40px; min-height: 40px; flex-basis: 40px;
     }
 
     .puzzle-lib-filters { margin-bottom: 10px; }
-    .puzzle-lib-filter-chip { min-height: 44px; padding: 8px 14px; }
+    .puzzle-lib-filter-chip { min-height: 38px; padding: 6px 13px; }
 
     .puzzle-lib-summary {
-        grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));
-        gap: 6px; margin-bottom: 10px;
+        display: flex;
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        gap: 6px;
+        margin-bottom: 10px;
+        scrollbar-width: none;
+        -webkit-overflow-scrolling: touch;
     }
-    .puzzle-lib-summary-item { padding: 7px 8px; gap: 2px; border-radius: var(--radius-sm); }
-    .puzzle-lib-summary-value { font-size: 0.96rem; }
-    .puzzle-lib-summary-label { font-size: 0.6rem; letter-spacing: 0.2px; }
+    .puzzle-lib-summary::-webkit-scrollbar { display: none; }
+    .puzzle-lib-summary-item { flex: 0 0 auto; min-width: 82px; padding: 6px 10px; gap: 1px; border-radius: var(--radius-sm); }
+    .puzzle-lib-summary-value { font-size: 0.92rem; }
+    .puzzle-lib-summary-label { font-size: 0.58rem; letter-spacing: 0.2px; }
 
     .puzzle-lib-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -592,16 +605,17 @@ body.can-hover .puzzle-completed-btn:hover, body:not(.can-hover) .puzzle-complet
     .puzzle-lib-modal-overlay.open .puzzle-lib-modal-content,
     .puzzle-stats-modal-overlay.open .puzzle-stats-modal-content { transform: none; }
 
-    .puzzle-lib-header { flex-wrap: nowrap; align-items: center; margin-bottom: 8px; padding-bottom: 8px; gap: 8px; }
-    .puzzle-lib-title-container { width: auto; min-height: 44px; padding-right: 0; flex: 0 1 auto; gap: 8px; }
+    .puzzle-lib-header { flex-wrap: nowrap; align-items: center; margin-bottom: 8px; padding-bottom: 6px; gap: 8px; }
+    .puzzle-lib-title-container { width: auto; min-height: 40px; padding-right: 0; flex: 1 1 auto; gap: 8px; }
     .puzzle-lib-title { font-size: 1rem; white-space: nowrap; }
     .puzzle-lib-title svg { width: 18px; height: 18px; }
     .puzzle-lib-count-badge { font-size: 0.75rem; padding: 3px 9px; }
 
-    .puzzle-lib-toolbar { width: auto; flex: 1 1 auto; justify-content: flex-end; flex-wrap: nowrap; gap: 6px; }
-    .puzzle-lib-search { flex: 1 1 110px; min-width: 100px; max-width: 240px; height: 42px; font-size: 14px; }
-    .puzzle-lib-dropdown { flex: 0 1 155px; min-width: 120px; }
-    .puzzle-lib-dropdown-trigger { height: 42px; }
+    .puzzle-lib-scroll { padding-right: 0; }
+    .puzzle-lib-toolbar { width: 100%; flex: none; justify-content: flex-start; flex-wrap: nowrap; gap: 6px; margin-bottom: 8px; }
+    .puzzle-lib-search { flex: 1 1 140px; min-width: 110px; max-width: 280px; height: 40px; font-size: 14px; }
+    .puzzle-lib-dropdown { flex: 0 1 170px; min-width: 120px; }
+    .puzzle-lib-dropdown-trigger { height: 40px; }
 
     .puzzle-lib-btn-label { display: none; }
     .puzzle-lib-select-btn,
@@ -610,12 +624,12 @@ body.can-hover .puzzle-completed-btn:hover, body:not(.can-hover) .puzzle-complet
     .puzzle-lib-trash-btn,
     .puzzle-lib-close-btn {
         position: static;
-        padding: 0; width: 42px; height: 42px; min-height: 42px; flex: 0 0 42px;
+        padding: 0; width: 40px; height: 40px; min-height: 40px; flex: 0 0 40px;
         border-radius: var(--radius-md);
     }
 
     .puzzle-lib-filters { margin-bottom: 8px; }
-    .puzzle-lib-filter-chip { min-height: 38px; padding: 6px 12px; }
+    .puzzle-lib-filter-chip { min-height: 36px; padding: 6px 12px; }
     .puzzle-lib-trash-banner { padding: 8px 12px; margin-bottom: 8px; font-size: 0.78rem; }
     .puzzle-lib-summary { display: none; }
 
@@ -638,9 +652,6 @@ body.can-hover .puzzle-completed-btn:hover, body:not(.can-hover) .puzzle-complet
 }
 
 @media (max-width: 740px) and (max-height: 500px) {
-    .puzzle-lib-header { flex-wrap: wrap; }
-    .puzzle-lib-title-container { width: 100%; padding-right: 52px; }
-    .puzzle-lib-toolbar { width: 100%; }
-    .puzzle-lib-close-btn { position: absolute; top: 0; right: 0; }
+    .puzzle-lib-toolbar { flex-wrap: wrap; }
 }
 

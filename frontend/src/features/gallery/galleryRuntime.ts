@@ -224,7 +224,7 @@ export function initGalleryRuntime(options: GalleryRuntimeOptions = {}): Gallery
     gallery.onLoadMore = () => {
         if (!galleryController.loading && !galleryController.reachedEnd) {
             galleryController.page++;
-            galleryController.immediateLoadPosts(tagSearch?.getTagsQuery() || '', true);
+            galleryController.immediateLoadPosts(galleryController.getActiveQuery(), true);
         }
     };
 

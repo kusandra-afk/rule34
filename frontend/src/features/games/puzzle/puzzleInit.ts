@@ -1,14 +1,199 @@
 import { icon } from '../../../shared/utils/icons';
 import { playSound } from './puzzleAudio';
 
-export function initPuzzle(game: any): void {
-    game.status = 'preview';
-    game.gameId = 'pg_' + Math.random().toString(36).substring(2, 8);
-    const currentId = game.gameId;
-    game.stopTimer();
+function clearIntroTimers(game: any): void {
     if (game.introHintTimer) { clearTimeout(game.introHintTimer); game.introHintTimer = null; }
     if (game.introAnimTimer) { clearTimeout(game.introAnimTimer); game.introAnimTimer = null; }
     if (game.introCutTimer) { clearTimeout(game.introCutTimer); game.introCutTimer = null; }
+    if (Array.isArray(game._introTimers)) {
+        game._introTimers.forEach((id: ReturnType<typeof setTimeout>) => clearTimeout(id));
+        game._introTimers.length = 0;
+    } else {
+        game._introTimers = [];
+    }
+}
+
+function scheduleIntroTimer(game: any, currentId: string, fn: () => void, delayMs: number): ReturnType<typeof setTimeout> {
+    if (!Array.isArray(game._introTimers)) game._introTimers = [];
+    const id = setTimeout(() => {
+        if (Array.isArray(game._introTimers)) {
+            const idx = game._introTimers.indexOf(id);
+            if (idx >= 0) game._introTimers.splice(idx, 1);
+        }
+        if (game.gameId !== currentId || !game.isPlaying) return;
+        fn();
+    }, delayMs);
+    game._introTimers.push(id);
+    return id;
+}
+
+function placeAllTilesInTray(game: any): void {
+    const totalLocal = game.cols * game.rows;
+    const anyInTray = game.tiles.some((t: any) => t.currentPos >= totalLocal);
+    if (!anyInTray) {
+        game.tiles.forEach((tile: any, i: number) => { tile.currentPos = totalLocal + i; });
+        game.shuffle();
+    } else {
+        const usedTrayPos = new Set<number>();
+        game.tiles.forEach((t: any) => {
+            if (t.currentPos >= totalLocal) usedTrayPos.add(t.currentPos);
+        });
+        let nextPos = totalLocal;
+        game.tiles.forEach((t: any) => {
+            if (t.currentPos < totalLocal) {
+                while (usedTrayPos.has(nextPos)) nextPos++;
+                t.currentPos = nextPos;
+                usedTrayPos.add(nextPos);
+            }
+        });
+    }
+    game.tiles.forEach((tile: any) => {
+        const el = game.tileElements.get(tile.id);
+        if (el) {
+            el.style.zIndex = '';
+            el.classList.remove('folding-to-tray');
+        }
+    });
+    game._trayTileCount = game.tiles.filter((t: any) => t.currentPos >= totalLocal).length;
+}
+
+function finalizeIntro(game: any, scrollToTray: boolean): void {
+    game._suppressLayoutReads = false;
+    game.compactTray();
+    game.updateGroups();
+    if (game._pendingResume) game.applyPendingResume();
+    if (game.isOnline && game.onlineMode === 'coop' && game.onlineManager
+        && typeof game.onlineManager.applyCoopStateIfReady === 'function') {
+        game.onlineManager.applyCoopStateIfReady();
+    }
+    game.updateBoardSize();
+    game.startTimer();
+    game._startResumeAutosave();
+    game.setControlsEnabled(true);
+    game.updatePuzzleStatus('playing');
+    game.updateLibraryButtonState?.();
+    game.markResumeDirty?.();
+
+    if (game.isOnline && game.onlineManager) {
+        const progress = game.getConnectionProgress();
+        game.onlineManager.sendRaceProgress(progress.connected, progress.total, game.moves, game.seconds);
+        game.onlineManager.updateOnlineHUD();
+    }
+
+    if (scrollToTray && window.innerWidth >= 900 && game.trayDiv) {
+        game.trayDiv.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+}
+
+export function advanceFromPreview(game: any): void {
+    if (!game.isPlaying || game.hasWon || game.status !== 'preview') return;
+    const currentId = game.gameId;
+    if (!currentId) return;
+    clearIntroTimers(game);
+    playSound('click');
+
+    if (game.reducedMotion) {
+        if (game.board) {
+            game.board.classList.remove('intro-mode', 'cutting');
+            game.board.style.backgroundImage = '';
+        }
+        placeAllTilesInTray(game);
+        finalizeIntro(game, false);
+        return;
+    }
+
+    const CUTTING_MS = 900;
+    const maxDiag = Math.max(0, (game.rows - 1) + (game.cols - 1));
+    const waveStepMs = Math.max(24, Math.min(48, Math.round(520 / (maxDiag + 1))));
+    const scatterTotalMs = (maxDiag + 1) * waveStepMs + 420;
+
+    if (game.boardContainer) game.boardContainer.classList.remove('awaiting-start');
+    if (game.board) {
+        game.board.classList.add('cutting');
+        game.board.classList.remove('intro-mode');
+        game.board.style.opacity = '1';
+        scheduleIntroTimer(game, currentId, () => {
+            if (game.board) game.board.style.backgroundImage = '';
+        }, 350);
+    }
+    game.updatePuzzleStatus('cutting', CUTTING_MS);
+    game.updateLibraryButtonState?.();
+
+    game.introAnimTimer = scheduleIntroTimer(game, currentId, () => {
+        game.updatePuzzleStatus('scattering', scatterTotalMs);
+        if (game.board) {
+            game.board.classList.remove('cutting');
+            game.board.style.backgroundImage = '';
+        }
+        game.updateLibraryButtonState?.();
+
+        const totalLocal = game.cols * game.rows;
+        game._suppressLayoutReads = true;
+
+        game.tiles.forEach((tile: any, i: number) => { tile.currentPos = totalLocal + i; });
+        game.shuffle();
+        const trayPositions = game.tiles.map((tile: any) => tile.currentPos);
+        game.tiles.forEach((tile: any, i: number) => { tile.currentPos = i; });
+        game.updateBoardSize(true);
+
+        for (let d = 0; d <= maxDiag; d++) {
+            scheduleIntroTimer(game, currentId, () => {
+                if (d === 0 || d % 2 === 0) playSound('fold');
+
+                game.tiles.forEach((tile: any, i: number) => {
+                    if ((tile.correctRow + tile.correctCol) === d) {
+                        tile.currentPos = trayPositions[i];
+                        const el = game.tileElements.get(tile.id);
+                        if (el) {
+                            el.style.zIndex = '100';
+                            el.classList.add('folding-to-tray');
+                            game.updateTileElementPosition(el, tile);
+                        }
+                    }
+                });
+
+                game._trayTileCount = game.tiles.filter((t: any) => t.currentPos >= totalLocal).length;
+                if (game.dockCountLabel) {
+                    game.dockCountLabel.textContent = String(game._trayTileCount);
+                }
+
+                scheduleIntroTimer(game, currentId, () => {
+                    game.tiles.forEach((tile: any) => {
+                        if ((tile.correctRow + tile.correctCol) === d) {
+                            const el = game.tileElements.get(tile.id);
+                            if (el) {
+                                el.style.zIndex = '';
+                                el.classList.remove('folding-to-tray');
+                            }
+                        }
+                    });
+                }, 460);
+            }, d * waveStepMs);
+        }
+
+        scheduleIntroTimer(game, currentId, () => {
+            finalizeIntro(game, true);
+        }, scatterTotalMs);
+    }, CUTTING_MS);
+}
+
+export function skipIntro(game: any): void {
+    if (!game.isPlaying || game.hasWon || game.status === 'playing') return;
+    clearIntroTimers(game);
+    if (game.boardContainer) game.boardContainer.classList.remove('awaiting-start');
+    if (game.board) {
+        game.board.classList.remove('intro-mode', 'cutting');
+        game.board.style.backgroundImage = '';
+    }
+    placeAllTilesInTray(game);
+    finalizeIntro(game, false);
+}
+
+export function initPuzzle(game: any): void {
+    game.status = 'preview';
+    game.gameId = 'pg_' + Math.random().toString(36).substring(2, 8);
+    game.stopTimer();
+    clearIntroTimers(game);
 
     game._suppressLayoutReads = false;
 
@@ -33,11 +218,11 @@ export function initPuzzle(game: any): void {
     game.loadRecord();
     game.updateStats();
     game.hintOverlay.classList.remove('visible');
-    if (game.boardContainer) game.boardContainer.classList.remove('hint-active');
+    if (game.boardContainer) game.boardContainer.classList.remove('hint-active', 'awaiting-start');
     game.winOverlay.classList.remove('visible');
 
     if (game.trayDiv) {
-        game.trayDiv.style.borderColor = 'rgba(255,255,255,0.08)';
+        game.trayDiv.style.borderColor = '';
         if (window.innerWidth < 900) { game.trayDiv.style.overflowY = 'auto'; }
     }
 
@@ -47,7 +232,7 @@ export function initPuzzle(game: any): void {
         game.hintBtn.innerHTML = `<span>${icon('eye', { size: 16 })}</span><span>Исходник</span>`;
     }
     if (game.board) {
-        game.board.classList.remove('won');
+        game.board.classList.remove('won', 'cutting', 'solving');
         if (Math.max(game.cols, game.rows) >= 6) { game.board.classList.add('size-large'); }
         else { game.board.classList.remove('size-large'); }
     }
@@ -87,8 +272,6 @@ export function initPuzzle(game: any): void {
         game.board.style.backgroundRepeat = 'no-repeat';
     }
 
-    game.updatePuzzleStatus('preview');
-
     if (game._pendingCoopSnapshot) {
         const coopSnap = game._pendingCoopSnapshot;
         game._pendingCoopSnapshot = null;
@@ -121,124 +304,11 @@ export function initPuzzle(game: any): void {
         }
     }
 
-    const cutTimerId = setTimeout(() => {
-        if (game.gameId !== currentId) return;
-        if (game.board && game.isPlaying) {
-            game.board.classList.add('cutting');
-            game.board.classList.remove('intro-mode');
-            game.board.style.opacity = '1';
-            setTimeout(() => {
-                if (game.gameId !== currentId) return;
-                if (game.board) game.board.style.backgroundImage = '';
-            }, 500);
-            game.updatePuzzleStatus('cutting');
-            game.updateLibraryButtonState?.();
-        }
-    }, 3000);
-    game.introCutTimer = cutTimerId;
-
-    if (game.introAnimTimer) clearTimeout(game.introAnimTimer);
-    game.introAnimTimer = setTimeout(() => {
-        if (game.gameId !== currentId) return;
-        if (!game.isPlaying) return;
-
-        game.updatePuzzleStatus('scattering');
-        if (game.board) {
-            game.board.classList.remove('cutting');
-            game.board.style.backgroundImage = '';
-        }
-        game.updateLibraryButtonState?.();
-
-        const totalLocal = game.cols * game.rows;
-
-        game._suppressLayoutReads = true;
-
-        game.tiles.forEach((tile: any, i: number) => { tile.currentPos = totalLocal + i; });
-        game.shuffle();
-        const trayPositions = game.tiles.map((tile: any) => tile.currentPos);
-        game.tiles.forEach((tile: any, i: number) => { tile.currentPos = i; });
-        game.updateBoardSize();
-
-        const maxDiag = (game.rows - 1) + (game.cols - 1);
-        for (let d = 0; d <= maxDiag; d++) {
-            setTimeout(() => {
-                if (game.gameId !== currentId) return;
-                if (!game.isPlaying) return;
-                playSound('fold');
-
-                game.tiles.forEach((tile: any, i: number) => {
-                    const tileDiag = tile.correctRow + tile.correctCol;
-                    if (tileDiag === d) {
-                        tile.currentPos = trayPositions[i];
-                        const el = game.tileElements.get(tile.id);
-                        if (el) {
-                            el.style.zIndex = '100';
-                            el.classList.add('folding-to-tray');
-                            game.updateTileElementPosition(el, tile);
-                        }
-                    }
-                });
-
-                game._trayTileCount = game.tiles.filter((t: any) => t.currentPos >= totalLocal).length;
-                game.updateBoardSize(true);
-                game.updateLibraryButtonState?.();
-
-                setTimeout(() => {
-                    if (game.gameId !== currentId) return;
-                    game.tiles.forEach((tile: any) => {
-                        const tileDiag = tile.correctRow + tile.correctCol;
-                        if (tileDiag === d) {
-                            const el = game.tileElements.get(tile.id);
-                            if (el) {
-                                el.style.zIndex = '';
-                                el.classList.remove('folding-to-tray');
-                            }
-                        }
-                    });
-                    game.updateLibraryButtonState?.();
-                }, 600);
-            }, d * 80);
-        }
-
-        const totalScatterTime = (maxDiag + 1) * 80 + 700;
-        setTimeout(() => {
-            if (game.gameId !== currentId) return;
-            if (!game.isPlaying) return;
-            game._suppressLayoutReads = false;
-            game.compactTray();
-            game.updateGroups();
-            if (game._pendingResume) game.applyPendingResume();
-            if (game.isOnline && game.onlineMode === 'coop' && game.onlineManager
-                && typeof game.onlineManager.applyCoopStateIfReady === 'function') {
-                game.onlineManager.applyCoopStateIfReady();
-            }
-            game.updateBoardSize();
-            game.startTimer();
-            game._startResumeAutosave();
-            game.setControlsEnabled(true);
-            game.updatePuzzleStatus('playing');
-            game.updateLibraryButtonState?.();
-            game.markResumeDirty?.();
-
-            if (game.isOnline && game.onlineManager) {
-                const progress = game.getConnectionProgress();
-                game.onlineManager.sendRaceProgress(progress.connected, progress.total, game.moves, game.seconds);
-                game.onlineManager.updateOnlineHUD();
-            }
-
-            if (window.innerWidth >= 900 && game.trayDiv) {
-                game.trayDiv.scrollIntoView({ behavior: 'smooth', block: 'center' });
-            }
-        }, totalScatterTime);
-
-        if (game.gameId === currentId) {
-            game.introAnimTimer = null;
-            game.introCutTimer = null;
-        }
-    }, 5000);
+    if (game.boardContainer) game.boardContainer.classList.add('awaiting-start');
+    game.updatePuzzleStatus('preview');
 }
 
-export function updatePuzzleStatus(game: any, status: string): void {
+export function updatePuzzleStatus(game: any, status: string, phaseMs?: number): void {
     game.status = status;
     if (status === 'playing' && game.tileElements) {
         game.tileElements.forEach((el: HTMLElement) => {
@@ -246,48 +316,71 @@ export function updatePuzzleStatus(game: any, status: string): void {
             el.style.removeProperty('--row-delay');
         });
     }
+    if (status !== 'preview' && game.boardContainer) {
+        game.boardContainer.classList.remove('awaiting-start');
+    }
     const statusText = document.getElementById('puzzle-status-text');
     const statusIcon = document.getElementById('puzzle-status-icon');
     const statusBar = document.getElementById('puzzle-progress-bar');
     const progressFill = document.getElementById('puzzle-progress-fill') as HTMLElement | null;
     const statusIndicator = document.getElementById('puzzle-status-indicator');
+    const tapHint = document.getElementById('puzzle-status-tap-hint');
     if (!statusText || !statusIcon || !statusIndicator) return;
+
+    const stageOrder = ['preview', 'cutting', 'scattering'];
+    const activeIdx = stageOrder.indexOf(status);
+    statusIndicator.dataset.stage = status;
+    statusIndicator.classList.toggle('is-waiting', status === 'preview');
+    if (tapHint) tapHint.style.display = status === 'preview' ? 'inline-flex' : 'none';
+    statusIndicator.querySelectorAll('.puzzle-status-dot').forEach((dot) => {
+        const stepName = (dot as HTMLElement).dataset.step || '';
+        const stepIdx = stageOrder.indexOf(stepName);
+        dot.classList.toggle('is-active', stepIdx === activeIdx);
+        dot.classList.toggle('is-done', activeIdx >= 0 && stepIdx >= 0 && stepIdx < activeIdx);
+    });
+
+    const animateProgress = (fromPct: number | null, toPct: number, durationMs: number, easing: string) => {
+        if (!statusBar || !progressFill) return;
+        statusBar.style.display = 'block';
+        if (fromPct !== null) {
+            progressFill.style.transition = 'none';
+            progressFill.style.width = `${fromPct}%`;
+            void progressFill.offsetWidth;
+        }
+        requestAnimationFrame(() => {
+            progressFill.style.transition = `width ${Math.max(120, durationMs)}ms ${easing}`;
+            progressFill.style.width = `${toPct}%`;
+        });
+    };
 
     switch (status) {
         case 'preview':
             statusText.textContent = 'Предпросмотр';
-            statusIcon.innerHTML = icon('target', { size: 32 });
+            statusIcon.innerHTML = icon('target', { size: 28 });
+            statusIndicator.classList.remove('is-hidden');
             statusIndicator.style.display = 'flex';
             if (statusBar && progressFill) {
-                statusBar.style.display = 'block';
+                statusBar.style.display = 'none';
+                progressFill.style.transition = 'none';
                 progressFill.style.width = '0%';
-                progressFill.style.transition = 'width 3s linear';
-                setTimeout(() => { progressFill.style.width = '33%'; }, 50);
             }
             break;
         case 'cutting':
             statusText.textContent = 'Разбивание на пазлы';
-            statusIcon.innerHTML = icon('scissors', { size: 32 });
+            statusIcon.innerHTML = icon('scissors', { size: 28 });
+            statusIndicator.classList.remove('is-hidden');
             statusIndicator.style.display = 'flex';
-            if (statusBar && progressFill) {
-                progressFill.style.transition = 'width 0.5s ease';
-                progressFill.style.width = '33%';
-                setTimeout(() => { progressFill.style.width = '66%'; }, 500);
-            }
+            animateProgress(0, 50, phaseMs || 900, 'cubic-bezier(0.4, 0, 0.2, 1)');
             break;
         case 'scattering':
             statusText.textContent = 'Разброс деталей';
-            statusIcon.innerHTML = icon('box', { size: 32 });
+            statusIcon.innerHTML = icon('box', { size: 28 });
+            statusIndicator.classList.remove('is-hidden');
             statusIndicator.style.display = 'flex';
-            if (statusBar && progressFill) {
-                progressFill.style.transition = 'width 2s ease';
-                progressFill.style.width = '66%';
-                setTimeout(() => { progressFill.style.width = '83%'; }, 500);
-                setTimeout(() => { progressFill.style.width = '100%'; }, 1500);
-            }
+            animateProgress(null, 100, phaseMs || 900, 'cubic-bezier(0.22, 1, 0.36, 1)');
             break;
         case 'playing':
-            statusIndicator.style.display = 'none';
+            statusIndicator.classList.add('is-hidden');
             if (statusBar) statusBar.style.display = 'none';
             break;
     }

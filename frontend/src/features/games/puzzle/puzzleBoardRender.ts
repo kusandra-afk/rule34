@@ -322,6 +322,12 @@ export function renderBoard(game: any): void {
                         let isTrayTarget = false;
                         const total = game.cols * game.rows;
                         if (targetPos >= total) isTrayTarget = true;
+                        else if (tile.currentPos >= total && rect && (
+                            upEvent.clientX < rect.left - 24 || upEvent.clientX > rect.right + 24 ||
+                            upEvent.clientY < rect.top - 24 || upEvent.clientY > rect.bottom + 24
+                        )) {
+                            isTrayTarget = true;
+                        }
                         let leftPct = 0, topPct = 0;
                         if (rect && clone) {
                             const oX = parseFloat(clone.dataset.offsetX || '0');
@@ -368,7 +374,7 @@ export function renderBoard(game: any): void {
             game._lastTouchY = touch.clientY;
 
             const trayRect = game.trayDiv ? game.trayDiv.getBoundingClientRect() : null;
-            game._dragStartedInTray = !!(trayRect && touch.clientY >= trayRect.top - 10);
+            game._dragStartedInTray = !!(trayRect && touch.clientY >= trayRect.top - 10 && touch.clientY <= trayRect.bottom + 10);
 
             touchMoveStarted = false;
             e.stopPropagation();
@@ -494,6 +500,12 @@ export function renderBoard(game: any): void {
                 let isTrayTarget = false;
                 const total = game.cols * game.rows;
                 if (targetPos >= total) isTrayTarget = true;
+                else if (tile.currentPos >= total && rect && (
+                    clientX < rect.left - 24 || clientX > rect.right + 24 ||
+                    clientY < rect.top - 24 || clientY > rect.bottom + 24
+                )) {
+                    isTrayTarget = true;
+                }
                 let leftPct: number, topPct: number;
                 if (clone) {
                     const oX = parseFloat(clone.dataset.offsetX || '0') || 0;

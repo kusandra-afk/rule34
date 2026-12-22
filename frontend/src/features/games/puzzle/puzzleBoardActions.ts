@@ -60,6 +60,23 @@ export function highlightGroup(game: any, tileId: number, select: boolean): void
     groupTiles.forEach((gt: any) => { game.highlightTile(gt.id, select); });
 }
 
+function getBoardDims(game: any): { w: number; h: number } {
+    const w = (game.board && game.board.clientWidth) || (game.boardContainer && game.boardContainer.clientWidth) || 800;
+    const h = (game.board && game.board.clientHeight) || (game.boardContainer && game.boardContainer.clientHeight) || 800;
+    return { w, h };
+}
+
+function getSnapTolerancePx(game: any, dims: { w: number; h: number }): number {
+    const cols = Math.max(1, game.cols || 1);
+    const rows = Math.max(1, game.rows || 1);
+    const minTilePx = Math.min(dims.w / cols, dims.h / rows);
+    return Math.max(26, Math.min(48, Math.round(minTilePx * 0.45)));
+}
+
+function errPctToPx(dxPct: number, dyPct: number, dims: { w: number; h: number }): number {
+    return Math.hypot((dxPct / 100) * dims.w, (dyPct / 100) * dims.h);
+}
+
 export function updateGroups(game: any): void {
     const total = game.cols * game.rows;
 
@@ -76,8 +93,8 @@ export function updateGroups(game: any): void {
     game.tiles.forEach((t: any) => { parent[t.id] = t.id; });
     const find = (i: number): number => { if (parent[i] === i) return i; parent[i] = find(parent[i]); return parent[i]; };
     const union = (i: number, j: number) => { const rootI = find(i); const rootJ = find(j); if (rootI !== rootJ) parent[rootI] = rootJ; };
-    const maxDim = game.boardContainer ? Math.max(game.boardContainer.clientWidth, game.boardContainer.clientHeight) : 800;
-    const tolerancePct = (45.0 / maxDim) * 100;
+    const boardDims = getBoardDims(game);
+    const tolerancePx = getSnapTolerancePx(game, boardDims);
 
     const checkAdjacent = (t1: any, t2: any): boolean => {
         if (t1.currentPos >= total || t2.currentPos >= total) return false;
@@ -89,8 +106,8 @@ export function updateGroups(game: any): void {
         const correctDiffY = correctPos2.y - correctPos1.y;
         const actualDiffX = t2.boardX - t1.boardX;
         const actualDiffY = t2.boardY - t1.boardY;
-        const err = Math.hypot(actualDiffX - correctDiffX, actualDiffY - correctDiffY);
-        return err < tolerancePct;
+        const errPx = errPctToPx(actualDiffX - correctDiffX, actualDiffY - correctDiffY, boardDims);
+        return errPx < tolerancePx;
     };
     game.tiles.forEach((tile: any) => {
         const row = tile.correctRow;
@@ -172,10 +189,10 @@ export function flashGroupTiles(game: any, groupTiles: any[], timeout = 600): vo
 
 export function isTileAtAbsoluteCorrectPosition(game: any, tile: any): boolean {
     const correctPos = game.getCorrectTilePosition(tile);
-    const dist = Math.hypot(correctPos.x - tile.boardX, correctPos.y - tile.boardY);
-    const maxDim = game.boardContainer ? Math.max(game.boardContainer.clientWidth, game.boardContainer.clientHeight) : 800;
-    const tolerancePct = (45.0 / maxDim) * 100;
-    return dist < tolerancePct;
+    const boardDims = getBoardDims(game);
+    const tolerancePx = getSnapTolerancePx(game, boardDims);
+    const distPx = errPctToPx(correctPos.x - tile.boardX, correctPos.y - tile.boardY, boardDims);
+    return distPx < tolerancePx;
 }
 
 export function getConnectionProgress(game: any): { connected: number; total: number; pct: number } {
@@ -198,11 +215,15 @@ export function placeGroupComplex(game: any, srcTileId: number, targetLeftPct: n
     const dirtyTileIds = new Set<number>();
 
     if (isTrayTarget) {
+        let movedFromBoard = false;
         groupTiles.forEach(gt => {
             if (gt.id === gt.currentPos) return;
-            const posInTray = total + game._trayTileCount;
-            gt.currentPos = posInTray;
-            game._trayTileCount++;
+            if (gt.currentPos < total) {
+                const posInTray = total + game._trayTileCount;
+                gt.currentPos = posInTray;
+                game._trayTileCount++;
+                movedFromBoard = true;
+            }
             dirtyTileIds.add(gt.id);
             const el = game.tileElements.get(gt.id);
             if (el) {
@@ -217,12 +238,15 @@ export function placeGroupComplex(game: any, srcTileId: number, targetLeftPct: n
         });
         game.updateLibraryButtonState?.();
         playSound('fold');
-        game.compactTray();
-        if (game._trayGridDirty) game.updateBoardSize();
+        if (movedFromBoard) {
+            game.compactTray();
+            if (game._trayGridDirty) game.updateBoardSize();
+        }
+        game._updatePosToTileMap();
         game.checkWin();
         game.updateOverlaps();
         game.updateGroups();
-        game.markResumeDirty?.();
+        if (movedFromBoard) game.markResumeDirty?.();
 
         if (game.isOnline && game.onlineManager && !game._isApplyingRemoteMove) {
             if (game.onlineMode === 'coop') {
@@ -253,9 +277,9 @@ export function placeGroupComplex(game: any, srcTileId: number, targetLeftPct: n
     });
 
     let snapped = false;
-    const maxDim = game.boardContainer ? Math.max(game.boardContainer.clientWidth, game.boardContainer.clientHeight) : 800;
-    const RELATIVE_MATCH_THRESHOLD = (45.0 / maxDim) * 100;
-    let minRelDist = Infinity;
+    const boardDims = getBoardDims(game);
+    const snapTolerancePx = getSnapTolerancePx(game, boardDims);
+    let minRelDistPx = Infinity;
     let snapToTileDelta = { x: 0, y: 0 };
     for (const gt of groupTiles) {
         const correctGt = game.getCorrectTilePosition(gt);
@@ -269,12 +293,12 @@ export function placeGroupComplex(game: any, srcTileId: number, targetLeftPct: n
             const actualDiffY = oTile.boardY - gt.boardY;
             const errX = actualDiffX - correctDiffX;
             const errY = actualDiffY - correctDiffY;
-            const errDist = Math.hypot(errX, errY);
-            if (errDist < minRelDist) { minRelDist = errDist; snapToTileDelta = { x: errX, y: errY }; }
+            const errDistPx = errPctToPx(errX, errY, boardDims);
+            if (errDistPx < minRelDistPx) { minRelDistPx = errDistPx; snapToTileDelta = { x: errX, y: errY }; }
         }
     }
 
-    const shouldFlash = minRelDist < RELATIVE_MATCH_THRESHOLD;
+    const shouldFlash = minRelDistPx < snapTolerancePx;
     if (shouldFlash) {
         groupTiles.forEach(gt => { gt.boardX += snapToTileDelta.x; gt.boardY += snapToTileDelta.y; dirtyTileIds.add(gt.id); });
         const connectedGroups = new Map<number, { tiles: any[] }>();
@@ -292,9 +316,9 @@ export function placeGroupComplex(game: any, srcTileId: number, targetLeftPct: n
                 const correctDiffY = correctOTile.y - correctGt.y;
                 const actualDiffX = oTile.boardX - gt.boardX;
                 const actualDiffY = oTile.boardY - gt.boardY;
-                const errDist = Math.hypot(actualDiffX - correctDiffX, actualDiffY - correctDiffY);
+                const errDistPx = errPctToPx(actualDiffX - correctDiffX, actualDiffY - correctDiffY, boardDims);
 
-                if (errDist > RELATIVE_MATCH_THRESHOLD) continue;
+                if (errDistPx > snapTolerancePx) continue;
                 const oGroupId = oTile.groupId;
                 if (!connectedGroups.has(oGroupId)) connectedGroups.set(oGroupId, { tiles: game.tiles.filter((t: any) => t.groupId === oGroupId) });
             }

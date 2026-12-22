@@ -521,11 +521,15 @@ export class CardComponent {
     static createExtraInfo(post: Post, index: number, gallery?: CardGalleryHost | null): ExtraInfoElement {
         const tagsArr = Array.from(new Set((post.tags || '').split(' ').filter(Boolean)));
         const tagSearch = gallery && gallery.tagSearch ? gallery.tagSearch : null;
-        const activeTags = tagSearch ? tagSearch.activeTags.map(t => t.value) : [];
+        const activeTags = tagSearch ? tagSearch.activeTags.filter(t => t.active).map(t => t.value) : [];
+        const excludedTags = tagSearch ? tagSearch.activeTags.filter(t => !t.active).map(t => t.value) : [];
         const safeTags = tagsArr.filter(tag => typeof tag === 'string' && tag.trim());
         const tagsHtml = safeTags.map(tag => {
             const escapedTag = escapeHtml(tag);
-            return `<span class="media-tag${activeTags.includes(tag) ? ' active-tag' : ''}" data-tag="${escapedTag}">${escapedTag}</span>`;
+            const stateClass = activeTags.includes(tag)
+                ? ' active-tag'
+                : (excludedTags.includes(tag) ? ' excluded-tag' : '');
+            return `<span class="media-tag${stateClass}" data-tag="${escapedTag}">${escapedTag}</span>`;
         }).join('');
 
         const score = Number(post.score) || 0;
@@ -684,9 +688,10 @@ export class CardComponent {
                     tagSearch.updateActiveTagsDisplay();
 
                     document.querySelectorAll<HTMLElement>(`.media-tag[data-tag="${CSS.escape(tag)}"]`).forEach(tagEl => {
-                        tagEl.style.textDecoration = 'line-through';
-                        tagEl.style.opacity = '0.5';
+                        tagEl.style.textDecoration = '';
+                        tagEl.style.opacity = '';
                         tagEl.classList.remove('active-tag');
+                        tagEl.classList.add('excluded-tag');
                     });
                 }
             };
@@ -716,8 +721,9 @@ export class CardComponent {
                     }
 
                     document.querySelectorAll<HTMLElement>(`.media-tag[data-tag="${CSS.escape(tag)}"]`).forEach(tagEl => {
-                        tagEl.style.textDecoration = 'none';
-                        tagEl.style.opacity = '1';
+                        tagEl.style.textDecoration = '';
+                        tagEl.style.opacity = '';
+                        tagEl.classList.remove('excluded-tag');
                         if (becameActive) {
                             tagEl.classList.add('active-tag');
                         } else {

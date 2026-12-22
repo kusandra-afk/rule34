@@ -18,8 +18,21 @@
   /* от 660px на ноутбуке до 1100px на широком мониторе */
   max-width: clamp(560px, 78vw, 1100px);
   align-items: stretch;
-  gap: clamp(12px, 1.6vw, 22px);
-  padding: clamp(18px, 2.4vw, 38px) clamp(16px, 2.2vw, 36px);
+  gap: clamp(12px, 1.5vw, 20px);
+  padding: clamp(18px, 2.2vw, 34px) clamp(16px, 2.2vw, 34px);
+  transition: box-shadow 0.35s var(--ease), border-color 0.35s var(--ease);
+}
+
+.guess-shell.guess-card-win {
+  border-color: rgba(16, 185, 129, 0.48);
+  box-shadow: 0 0 0 1px rgba(16, 185, 129, 0.22), 0 0 60px rgba(16, 185, 129, 0.2), var(--game-shadow, 0 24px 64px rgba(0, 0, 0, 0.5));
+  background-image: radial-gradient(circle at 50% 0%, rgba(16, 185, 129, 0.16), transparent 62%);
+}
+
+.guess-shell.guess-card-lose {
+  border-color: rgba(239, 68, 68, 0.48);
+  box-shadow: 0 0 0 1px rgba(239, 68, 68, 0.22), 0 0 60px rgba(239, 68, 68, 0.18), var(--game-shadow, 0 24px 64px rgba(0, 0, 0, 0.5));
+  background-image: radial-gradient(circle at 50% 0%, rgba(239, 68, 68, 0.16), transparent 62%);
 }
 
 .guess-shell .game-form-box {
@@ -145,6 +158,10 @@
    при упоре в потолок картинка просто становится шире, чем выше. */
 .guess-shell .guess-img-wrap {
   max-height: clamp(140px, 38vh, 420px);
+}
+
+.guess-shell.guess-online-shell .guess-img-wrap {
+  max-height: clamp(140px, 28vh, 300px);
 }
 
 .guess-loading {
@@ -302,6 +319,29 @@ body.can-hover .guess-icon-btn:hover { background: rgba(255, 255, 255, 0.11); }
   flex-direction: column;
   align-items: center;
   gap: 8px;
+  padding: clamp(10px, 1.1vw, 14px);
+  border-radius: 22px;
+  background: linear-gradient(165deg, rgba(255, 255, 255, 0.045), rgba(255, 255, 255, 0.015));
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-sizing: border-box;
+  overflow: hidden;
+  transition: border-color var(--dur-slow) var(--ease), box-shadow var(--dur-slow) var(--ease), background var(--dur-slow) var(--ease);
+}
+
+.guess-slot-riddle {
+  border-color: rgba(var(--accent-rgb, 16, 185, 129), 0.28);
+}
+
+.guess-slot-win {
+  border-color: rgba(16, 185, 129, 0.72);
+  background: linear-gradient(165deg, rgba(16, 185, 129, 0.16), rgba(16, 185, 129, 0.04));
+  box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.2), 0 0 38px rgba(16, 185, 129, 0.26);
+}
+
+.guess-slot-lose {
+  border-color: rgba(239, 68, 68, 0.7);
+  background: linear-gradient(165deg, rgba(239, 68, 68, 0.16), rgba(239, 68, 68, 0.04));
+  box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.2), 0 0 34px rgba(239, 68, 68, 0.24);
 }
 
 .guess-vs-badge {
@@ -309,7 +349,7 @@ body.can-hover .guess-icon-btn:hover { background: rgba(255, 255, 255, 0.11); }
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  padding-bottom: 58px;
+  padding-bottom: 72px;
 }
 
 .guess-vs-badge span {
@@ -395,6 +435,45 @@ body.can-hover .guess-icon-btn:hover { background: rgba(255, 255, 255, 0.11); }
   font-weight: 800;
   letter-spacing: 0.06em;
   text-transform: uppercase;
+  white-space: nowrap;
+  box-shadow: 0 4px 16px rgba(var(--accent-rgb, 16, 185, 129), 0.35);
+}
+
+.guess-result-stamp {
+  position: absolute;
+  z-index: 4;
+  left: 50%;
+  top: 10px;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 14px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  pointer-events: none;
+  animation: guessStampPop 0.32s var(--ease-bounce, cubic-bezier(0.34, 1.56, 0.64, 1));
+}
+
+.guess-result-stamp.is-win {
+  background: #10b981;
+  color: #03140e;
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.28), 0 8px 24px rgba(16, 185, 129, 0.45);
+}
+
+.guess-result-stamp.is-lose {
+  background: #ef4444;
+  color: #fff;
+  box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.28), 0 8px 24px rgba(239, 68, 68, 0.45);
+}
+
+@keyframes guessStampPop {
+  0% { transform: translateX(-50%) scale(0.65); opacity: 0; }
+  100% { transform: translateX(-50%) scale(1); opacity: 1; }
 }
 
 /* ── Листалка артов ── */
@@ -441,43 +520,117 @@ body.can-hover .guess-art-nav:hover { background: rgba(0, 0, 0, 0.8); }
 }
 
 .guess-name {
-  font-weight: 700;
-  font-size: clamp(0.86rem, 1.3vw, 1.2rem);
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  font-weight: 750;
+  font-size: clamp(0.88rem, 1.32vw, 1.18rem);
   color: #fff;
   text-align: center;
   line-height: 1.25;
-}
-
-/* ── Плашка франшизы + скелет на время загрузки ── */
-.guess-type {
-  min-height: 22px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.guess-type-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  max-width: 100%;
-  padding: 3px 10px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.09);
-  font-size: clamp(0.63rem, 0.85vw, 0.88rem);
-  font-weight: 600;
-  color: rgba(255, 255, 255, 0.55);
-  animation: tagPopIn 0.28s var(--ease);
-}
-
-.guess-type-chip > span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.guess-type-icon { flex-shrink: 0; }
+/* ── Плашка франшизы + скелет на время загрузки ── */
+.guess-type {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 26px;
+  padding: 3px 2px;
+  margin: -3px -2px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: visible;
+}
+
+.guess-type-chip {
+  --type-glow: rgba(var(--accent-rgb, 16, 185, 129), 0.42);
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  overflow: hidden;
+  padding: 4px 11px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  font-size: clamp(0.68rem, 0.85vw, 0.82rem);
+  font-weight: 650;
+  line-height: 1.2;
+  letter-spacing: 0.005em;
+  color: rgba(255, 255, 255, 0.86);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  animation: tagPopIn 0.28s var(--ease);
+}
+
+.guess-type-chip > span {
+  position: relative;
+  z-index: 1;
+  min-width: 0;
+  flex: 0 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.guess-type-icon { position: relative; z-index: 1; flex-shrink: 0; opacity: 0.92; }
+
+/* Цветовое различие типов медиа на подтверждённой пилюле */
+.guess-type-chip[data-type="game"] {
+  --type-glow: rgba(56, 189, 248, 0.48);
+  background: rgba(56, 189, 248, 0.13);
+  border-color: rgba(56, 189, 248, 0.34);
+  color: #bae6fd;
+}
+.guess-type-chip[data-type="anime"] {
+  --type-glow: rgba(167, 139, 250, 0.5);
+  background: rgba(167, 139, 250, 0.14);
+  border-color: rgba(167, 139, 250, 0.36);
+  color: #ddd6fe;
+}
+.guess-type-chip[data-type="manga"] {
+  --type-glow: rgba(251, 113, 133, 0.48);
+  background: rgba(251, 113, 133, 0.14);
+  border-color: rgba(251, 113, 133, 0.34);
+  color: #fecdd3;
+}
+.guess-type-chip[data-type="visual_novel"] {
+  --type-glow: rgba(251, 191, 36, 0.48);
+  background: rgba(251, 191, 36, 0.14);
+  border-color: rgba(251, 191, 36, 0.36);
+  color: #fde68a;
+}
+.guess-type-chip[data-type="cartoon"] {
+  --type-glow: rgba(251, 146, 60, 0.48);
+  background: rgba(251, 146, 60, 0.14);
+  border-color: rgba(251, 146, 60, 0.36);
+  color: #fed7aa;
+}
+.guess-type-chip[data-type="comic"] {
+  --type-glow: rgba(96, 165, 250, 0.48);
+  background: rgba(96, 165, 250, 0.14);
+  border-color: rgba(96, 165, 250, 0.36);
+  color: #bfdbfe;
+}
+.guess-type-chip[data-type="franchise"] {
+  --type-glow: rgba(45, 212, 191, 0.48);
+  background: rgba(45, 212, 191, 0.13);
+  border-color: rgba(45, 212, 191, 0.34);
+  color: #99f6e4;
+}
+.guess-type-chip[data-type="original"] {
+  --type-glow: rgba(148, 163, 184, 0.42);
+  background: rgba(148, 163, 184, 0.14);
+  border-color: rgba(148, 163, 184, 0.3);
+  color: #e2e8f0;
+}
 
 /* Скелет вместо пустого места: вёрстка не прыгает, когда франшиза догрузится */
 .guess-type-skeleton {
@@ -485,7 +638,7 @@ body.can-hover .guess-art-nav:hover { background: rgba(0, 0, 0, 0.8); }
   width: 96px;
   height: 16px;
   border-radius: 999px;
-  background: linear-gradient(90deg, rgba(255,255,255,0.05) 0%, rgba(255,255,255,0.13) 50%, rgba(255,255,255,0.05) 100%);
+  background: linear-gradient(90deg, rgba(255,255,255,0.05) 0%, rgba(255,255,255,0.14) 50%, rgba(255,255,255,0.05) 100%);
   background-size: 200% 100%;
   animation: guessShimmer 1.4s var(--ease-in-out) infinite;
 }
@@ -501,6 +654,7 @@ body.can-hover .guess-art-nav:hover { background: rgba(0, 0, 0, 0.8); }
 .guess-count {
   font-size: clamp(1.28rem, 2.7vw, 2.2rem);
   font-weight: 900;
+  font-variant-numeric: tabular-nums;
   color: var(--accent, #10b981);
   line-height: 1;
   letter-spacing: -0.02em;
@@ -513,8 +667,8 @@ body.can-hover .guess-art-nav:hover { background: rgba(0, 0, 0, 0.8); }
 }
 
 .guess-count-win {
-  color: var(--accent, #10b981);
-  text-shadow: 0 0 20px rgba(var(--accent-rgb, 16, 185, 129), 0.5);
+  color: #34d399;
+  text-shadow: 0 0 20px rgba(16, 185, 129, 0.55);
   animation: tagPopIn var(--dur-slow) var(--ease-bounce, cubic-bezier(0.34, 1.56, 0.64, 1));
 }
 
@@ -1064,14 +1218,272 @@ body.can-hover .guess-viewer-nav:hover { background: rgba(0, 0, 0, 0.8); }
    ПОДТВЕРЖДЁННАЯ — ответил внешний справочник (Wikidata / Steam / Kitsu / VNDB).
    Обычная яркость плюс иконка типа: аниме, игра, манга. */
 .guess-type-unverified {
-  opacity: 0.55;
+  opacity: 0.72;
+  color: rgba(255, 255, 255, 0.7);
+  background: rgba(255, 255, 255, 0.04);
   border-style: dashed;
+  border-color: rgba(255, 255, 255, 0.2);
+}
+
+.guess-type-unverified.guess-type-pending {
+  background: linear-gradient(90deg, rgba(255,255,255,0.03) 0%, rgba(255,255,255,0.11) 50%, rgba(255,255,255,0.03) 100%);
+  background-size: 200% 100%;
+  animation: guessShimmer 1.5s var(--ease-in-out) infinite;
 }
 
 .guess-type-typed {
   opacity: 1;
   border-style: solid;
   animation: tagPopIn 0.28s var(--ease);
+}
+
+.guess-type-chip.guess-type-typed.is-resolved {
+  animation: guessTypeRevealGlow 0.68s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.guess-type-chip.guess-type-typed.is-resolved::after {
+  content: "";
+  position: absolute;
+  inset: -2px auto -2px -60%;
+  width: 55%;
+  background: linear-gradient(105deg, transparent 10%, rgba(255, 255, 255, 0.5) 50%, transparent 90%);
+  transform: skewX(-18deg);
+  pointer-events: none;
+  z-index: 2;
+  animation: guessTypeSweep 0.74s 0.08s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.guess-type-chip.guess-type-typed.is-resolved .guess-type-icon {
+  animation: guessTypeIconPop 0.48s 0.04s var(--ease-bounce, cubic-bezier(0.34, 1.56, 0.64, 1)) both;
+}
+
+@keyframes guessTypeRevealGlow {
+  0% {
+    opacity: 0.35;
+    transform: scale(0.84);
+    box-shadow: 0 0 0 0 var(--type-glow), 0 0 0 0 var(--type-glow), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  }
+  42% {
+    opacity: 1;
+    transform: scale(1.06);
+    box-shadow: 0 0 0 4px var(--type-glow), 0 0 22px var(--type-glow), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+    box-shadow: 0 0 0 0 transparent, 0 0 10px rgba(0, 0, 0, 0), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  }
+}
+
+@keyframes guessTypeSweep {
+  0% { left: -65%; opacity: 0; }
+  20% { opacity: 1; }
+  100% { left: 135%; opacity: 0; }
+}
+
+@keyframes guessTypeIconPop {
+  0% { transform: scale(0.4) rotate(-20deg); opacity: 0; }
+  65% { transform: scale(1.2) rotate(5deg); opacity: 1; }
+  100% { transform: scale(1) rotate(0deg); opacity: 0.95; }
+}
+
+/* ── Онлайн: верхняя полоса игроков, фидбэк и подсветка строк ── */
+.guess-op-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.guess-op-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: min(210px, 46%);
+  min-width: 0;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.055);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: rgba(255, 255, 255, 0.88);
+  font-size: 0.78rem;
+  font-weight: 700;
+  box-sizing: border-box;
+  transition: background 0.25s var(--ease), border-color 0.25s var(--ease), box-shadow 0.25s var(--ease), transform 0.25s var(--ease);
+}
+
+.guess-op-chip.is-me {
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.28);
+}
+
+.guess-op-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.guess-op-score {
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+  font-weight: 900;
+  color: rgba(255, 255, 255, 0.95);
+}
+
+.guess-op-dot {
+  flex-shrink: 0;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: rgba(251, 191, 36, 0.85);
+  animation: guessOpPulse 1.2s ease-in-out infinite;
+}
+
+@keyframes guessOpPulse {
+  0%, 100% { opacity: 0.35; transform: scale(0.85); }
+  50% { opacity: 1; transform: scale(1.1); }
+}
+
+.guess-op-delta {
+  flex-shrink: 0;
+  font-size: 0.68rem;
+  font-weight: 900;
+  padding: 2px 6px;
+  border-radius: 999px;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+.guess-op-delta.is-ready {
+  background: rgba(var(--accent-rgb, 16, 185, 129), 0.2);
+  color: var(--accent, #6ee7b7);
+}
+
+.guess-op-delta.is-win {
+  background: #10b981;
+  color: #03140e;
+}
+
+.guess-op-delta.is-lose {
+  background: #ef4444;
+  color: #fff;
+}
+
+.guess-op-chip.is-answered {
+  background: rgba(var(--accent-rgb, 16, 185, 129), 0.12);
+  border-color: rgba(var(--accent-rgb, 16, 185, 129), 0.32);
+}
+
+.guess-op-chip.is-correct {
+  background: rgba(16, 185, 129, 0.22);
+  border-color: rgba(16, 185, 129, 0.72);
+  color: #ecfdf5;
+  box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.2), 0 0 20px rgba(16, 185, 129, 0.32);
+  animation: tagPopIn 0.32s var(--ease-bounce, cubic-bezier(0.34, 1.56, 0.64, 1));
+}
+
+.guess-op-chip.is-wrong {
+  background: rgba(239, 68, 68, 0.22);
+  border-color: rgba(239, 68, 68, 0.7);
+  color: #fef2f2;
+  box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.2), 0 0 18px rgba(239, 68, 68, 0.28);
+  animation: errorShake 0.36s var(--ease);
+}
+
+.guess-feedback {
+  min-height: 0;
+  text-align: center;
+  font-size: 0.88rem;
+  font-weight: 800;
+  border-radius: 999px;
+  transition: background 0.25s var(--ease), color 0.25s var(--ease), border-color 0.25s var(--ease);
+}
+
+.guess-feedback:empty { display: none; }
+
+.guess-feedback-wait {
+  padding: 7px 14px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.guess-feedback-ok {
+  padding: 9px 16px;
+  background: rgba(16, 185, 129, 0.2);
+  border: 1px solid rgba(16, 185, 129, 0.55);
+  color: #6ee7b7;
+  box-shadow: 0 0 24px rgba(16, 185, 129, 0.22);
+  animation: tagPopIn 0.3s var(--ease-bounce, cubic-bezier(0.34, 1.56, 0.64, 1));
+}
+
+.guess-feedback-fail {
+  padding: 9px 16px;
+  background: rgba(239, 68, 68, 0.2);
+  border: 1px solid rgba(239, 68, 68, 0.55);
+  color: #fca5a5;
+  box-shadow: 0 0 24px rgba(239, 68, 68, 0.2);
+  animation: errorShake 0.34s var(--ease);
+}
+
+.guess-online-board {
+  margin-top: 2px;
+}
+
+.guess-online-row {
+  position: relative;
+  border-left: 3px solid transparent;
+  transition: background 0.25s var(--ease), border-color 0.25s var(--ease), box-shadow 0.25s var(--ease);
+}
+
+.guess-online-row.is-me {
+  background: rgba(255, 255, 255, 0.065);
+}
+
+.guess-online-row.is-answered {
+  border-left-color: rgba(var(--accent-rgb, 16, 185, 129), 0.55);
+}
+
+.guess-online-row.is-correct {
+  background: linear-gradient(90deg, rgba(16, 185, 129, 0.24), rgba(16, 185, 129, 0.08));
+  border-color: rgba(16, 185, 129, 0.5);
+  border-left-color: #10b981;
+  box-shadow: 0 0 18px rgba(16, 185, 129, 0.16);
+  animation: tagPopIn 0.3s var(--ease);
+}
+
+.guess-online-row.is-wrong {
+  background: linear-gradient(90deg, rgba(239, 68, 68, 0.22), rgba(239, 68, 68, 0.08));
+  border-color: rgba(239, 68, 68, 0.45);
+  border-left-color: #ef4444;
+  animation: errorShake 0.34s var(--ease);
+}
+
+.guess-row-rank {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  margin-right: 6px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.08);
+  font-size: 0.7rem;
+  font-weight: 800;
+  color: rgba(255, 255, 255, 0.68);
+  flex-shrink: 0;
+}
+
+.guess-row-me {
+  margin-left: 5px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  font-size: 0.66rem;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.85);
 }
 
 /* Метка "в разработке" для игры Больше/Меньше */
@@ -1104,6 +1516,7 @@ body.can-hover .guess-viewer-nav:hover { background: rgba(0, 0, 0, 0.8); }
       max(16px, env(safe-area-inset-right, 16px))
       max(14px, env(safe-area-inset-bottom, 14px))
       max(16px, env(safe-area-inset-left, 16px));
+    background-color: transparent;
     border: 0;
     border-radius: 0;
     box-shadow: none;
@@ -1222,12 +1635,10 @@ body.can-hover .guess-viewer-nav:hover { background: rgba(0, 0, 0, 0.8); }
 
   .game-overlay.guess-mobile-shell .guess-header,
   .game-overlay.guess-mobile-shell .game-header--static {
-    position: sticky;
-    top: 0;
-    z-index: 8;
+    position: static;
     flex-shrink: 0;
-    padding: 4px 0 8px;
-    background: linear-gradient(180deg, rgba(10, 11, 18, 0.98) 72%, rgba(10, 11, 18, 0));
+    padding: 0;
+    background: none;
   }
 
   .game-overlay.guess-mobile-shell .guess-stats {
@@ -1260,65 +1671,111 @@ body.can-hover .guess-viewer-nav:hover { background: rgba(0, 0, 0, 0.8); }
   }
 
   .game-overlay.guess-mobile-shell .guess-vs-row {
-    flex-direction: column;
-    flex: 1 1 auto;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    position: relative;
+    flex: 0 0 auto;
     align-items: stretch;
     gap: 8px;
     min-height: 0;
   }
 
   .game-overlay.guess-mobile-shell .guess-slot {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 42%);
-    grid-template-rows: minmax(0, 1fr) auto auto;
+    display: flex;
+    flex-direction: column;
     align-items: center;
-    gap: 4px 8px;
-    padding: 8px;
+    justify-content: flex-start;
+    flex: 0 0 auto;
+    min-width: 0;
+    gap: 5px;
+    padding: 6px 6px 9px;
     min-height: 0;
     border: 1px solid rgba(255, 255, 255, 0.09);
     border-radius: 18px;
     background: linear-gradient(160deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.018));
+    overflow: hidden;
+  }
+
+  .game-overlay.guess-mobile-shell .guess-slot.guess-slot-win {
+    border-color: rgba(16, 185, 129, 0.78);
+    background: linear-gradient(160deg, rgba(16, 185, 129, 0.18), rgba(16, 185, 129, 0.04));
+    box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.22), 0 0 26px rgba(16, 185, 129, 0.26);
+  }
+
+  .game-overlay.guess-mobile-shell .guess-slot.guess-slot-lose {
+    border-color: rgba(239, 68, 68, 0.75);
+    background: linear-gradient(160deg, rgba(239, 68, 68, 0.18), rgba(239, 68, 68, 0.04));
+    box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.22), 0 0 24px rgba(239, 68, 68, 0.24);
   }
 
   .game-overlay.guess-mobile-shell .guess-img-wrap {
-    grid-column: 1 / -1;
-    grid-row: 1;
     width: 100%;
-    height: 100%;
-    min-height: clamp(128px, 18.5dvh, 164px);
+    height: clamp(225px, 36dvh, 320px);
+    min-height: 0;
     max-height: none;
     aspect-ratio: auto;
-    border-radius: 14px;
+    border-radius: 13px;
+  }
+
+  .game-overlay.guess-mobile-shell .guess-online-shell .guess-img-wrap {
+    height: clamp(195px, 31dvh, 275px);
+    max-height: none;
+  }
+
+  .game-overlay.guess-mobile-shell .guess-art-nav {
+    top: auto;
+    bottom: 6px;
+    transform: none;
+    width: 32px;
+    height: 32px;
+    background: rgba(6, 8, 16, 0.74);
+    border-color: rgba(255, 255, 255, 0.18);
+    backdrop-filter: blur(6px);
+  }
+
+  .game-overlay.guess-mobile-shell .guess-art-prev { left: 6px; }
+  .game-overlay.guess-mobile-shell .guess-art-next { right: 6px; left: auto; }
+  .game-overlay.guess-mobile-shell .guess-art-nav:active { transform: scale(0.9); }
+
+  .game-overlay.guess-mobile-shell .guess-art-counter {
+    bottom: 10px;
+    padding: 2px 8px;
+    font-size: 0.6rem;
   }
 
   .game-overlay.guess-mobile-shell .guess-slot-riddle {
-    border-color: rgba(var(--accent-rgb, 16, 185, 129), 0.35);
+    border-color: rgba(var(--accent-rgb, 16, 185, 129), 0.38);
   }
 
   .game-overlay.guess-mobile-shell .guess-vs-badge {
-    align-self: center;
+    position: absolute;
+    left: 50%;
+    top: clamp(106px, 18dvh, 152px);
+    transform: translate(-50%, -50%);
+    z-index: 5;
+    pointer-events: none;
     padding: 0;
     margin: 0;
   }
 
   .game-overlay.guess-mobile-shell .guess-vs-badge span {
-    width: 34px;
-    height: 34px;
-    font-size: 0.62rem;
-  }
-
-  .game-overlay.guess-mobile-shell .guess-img-wrap {
-    width: 100%;
+    width: 28px;
+    height: 28px;
+    font-size: 0.56rem;
+    background: rgba(10, 12, 20, 0.92);
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.65), 0 0 18px rgba(var(--accent-rgb, 16, 185, 129), 0.22);
   }
 
   .game-overlay.guess-mobile-shell .guess-name {
-    grid-column: 1;
-    grid-row: 2;
+    width: 100%;
+    max-width: 100%;
     min-width: 0;
-    min-height: 1.25em;
-    font-size: clamp(0.88rem, 3.8vw, 1rem);
-    line-height: 1.25;
-    text-align: left;
+    min-height: 2.35em;
+    font-size: clamp(0.84rem, 3.6vw, 0.98rem);
+    line-height: 1.18;
+    text-align: center;
+    white-space: normal;
     overflow: hidden;
     overflow-wrap: anywhere;
     display: -webkit-box;
@@ -1327,34 +1784,60 @@ body.can-hover .guess-viewer-nav:hover { background: rgba(0, 0, 0, 0.8); }
   }
 
   .game-overlay.guess-mobile-shell .guess-type {
-    grid-column: 2;
-    grid-row: 2;
+    width: 100%;
+    max-width: 100%;
     min-width: 0;
-    justify-content: flex-end;
-  }
-
-  .game-overlay.guess-mobile-shell .guess-count {
-    grid-column: 1;
-    grid-row: 3;
-    justify-self: end;
-    font-size: clamp(1.2rem, 5vw, 1.55rem);
-  }
-
-  .game-overlay.guess-mobile-shell .guess-type {
-    min-height: 20px;
+    min-height: 24px;
+    justify-content: center;
+    overflow: visible;
   }
 
   .game-overlay.guess-mobile-shell .guess-type-chip {
-    min-height: 26px;
-    padding: 4px 8px;
-    font-size: 0.75rem;
+    max-width: 100%;
+    min-width: 0;
+    min-height: 23px;
+    padding: 3px 9px;
+    font-size: 0.7rem;
+    gap: 5px;
+  }
+
+  .game-overlay.guess-mobile-shell .guess-count {
+    font-size: clamp(1.18rem, 5vw, 1.48rem);
+    line-height: 1.05;
+    white-space: nowrap;
   }
 
   .game-overlay.guess-mobile-shell .guess-count-label {
-    grid-column: 2;
-    grid-row: 3;
-    justify-self: start;
+    font-size: 0.64rem;
+    white-space: nowrap;
+  }
+
+  .game-overlay.guess-mobile-shell .guess-op-strip {
+    flex-shrink: 0;
+    gap: 6px;
+    flex-wrap: wrap;
+    justify-content: center;
+    padding: 2px 1px;
+  }
+
+  .game-overlay.guess-mobile-shell .guess-op-chip {
+    flex: 0 1 auto;
+    max-width: calc(50% - 4px);
+    padding: 4px 9px;
     font-size: 0.72rem;
+    gap: 5px;
+  }
+
+  .game-overlay.guess-mobile-shell .guess-feedback,
+  .game-overlay.guess-mobile-shell .guess-online-board {
+    flex-shrink: 0;
+  }
+
+  .game-overlay.guess-mobile-shell .guess-online-shell .guess-actions {
+    position: static;
+    flex-shrink: 0;
+    background: none;
+    padding: 4px 0 0;
   }
 
   .game-overlay.guess-mobile-shell .guess-prompt {
@@ -1401,15 +1884,13 @@ body.can-hover .guess-viewer-nav:hover { background: rgba(0, 0, 0, 0.8); }
   }
 
   .game-overlay.guess-mobile-shell .guess-actions {
-    position: sticky;
-    bottom: 0;
-    z-index: 7;
+    position: static;
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 12px;
     margin-top: 0;
-    padding: 12px 0 2px;
-    background: linear-gradient(180deg, rgba(10, 11, 18, 0), rgba(10, 11, 18, 0.96) 28%);
+    padding: 2px 0 0;
+    background: none;
   }
 
   .game-overlay.guess-mobile-shell .guess-btn {
@@ -1433,27 +1914,45 @@ body.can-hover .guess-viewer-nav:hover { background: rgba(0, 0, 0, 0.8); }
   }
 
   .game-overlay.guess-mobile-shell .guess-vs-row {
-    flex-direction: row;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     flex: 1 1 auto;
     align-items: stretch;
-    gap: 8px;
+    gap: 10px;
     min-height: 0;
   }
 
   .game-overlay.guess-mobile-shell .guess-slot {
-    flex: 1 1 0;
     min-width: 0;
-    padding: 7px;
+    padding: 6px;
     gap: 4px;
   }
 
-  .game-overlay.guess-mobile-shell .guess-img-wrap {
-    min-height: clamp(92px, 27dvh, 120px);
+  .game-overlay.guess-mobile-shell .guess-img-wrap,
+  .game-overlay.guess-mobile-shell .guess-online-shell .guess-img-wrap {
+    height: clamp(120px, 34dvh, 170px);
+    min-height: 0;
+    max-height: none;
+  }
+
+  .game-overlay.guess-mobile-shell .guess-art-nav {
+    top: 50%;
+    bottom: auto;
+    transform: translateY(-50%);
+    width: 34px;
+    height: 34px;
+  }
+  .game-overlay.guess-mobile-shell .guess-art-nav:active {
+    transform: translateY(-50%) scale(0.9);
+  }
+
+  .game-overlay.guess-mobile-shell .guess-vs-badge {
+    top: 40%;
   }
 
   .game-overlay.guess-mobile-shell .guess-vs-badge span {
-    width: 30px;
-    height: 30px;
+    width: 28px;
+    height: 28px;
   }
 
   .game-overlay.guess-mobile-shell .guess-name {
@@ -1543,41 +2042,53 @@ body.can-hover .guess-viewer-nav:hover { background: rgba(0, 0, 0, 0.8); }
   }
 
   .game-overlay.guess-mobile-shell .guess-vs-row {
-    gap: 4px;
+    gap: 7px;
   }
 
   .game-overlay.guess-mobile-shell .guess-slot {
-    padding: 6px;
-    gap: 2px 6px;
+    padding: 5px 5px 8px;
+    gap: 4px;
   }
 
   .game-overlay.guess-mobile-shell .guess-img-wrap {
-    min-height: clamp(96px, 16dvh, 112px);
+    height: clamp(190px, 34dvh, 255px);
+    min-height: 0;
+    max-height: none;
+  }
+
+  .game-overlay.guess-mobile-shell .guess-online-shell .guess-img-wrap {
+    height: clamp(168px, 28.5dvh, 225px);
+    max-height: none;
+  }
+
+  .game-overlay.guess-mobile-shell .guess-vs-badge {
+    top: clamp(92px, 17dvh, 126px);
   }
 
   .game-overlay.guess-mobile-shell .guess-vs-badge span {
     width: 26px;
     height: 26px;
-    font-size: 0.5rem;
+    font-size: 0.52rem;
   }
 
   .game-overlay.guess-mobile-shell .guess-name {
-    min-height: 1.15em;
+    min-height: 2.25em;
     font-size: 0.82rem;
+    line-height: 1.15;
   }
 
   .game-overlay.guess-mobile-shell .guess-type {
-    min-height: 16px;
+    min-height: 22px;
   }
 
   .game-overlay.guess-mobile-shell .guess-type-chip {
-    min-height: 18px;
-    padding: 2px 6px;
-    font-size: 0.62rem;
+    min-height: 21px;
+    padding: 2px 8px;
+    font-size: 0.67rem;
   }
 
   .game-overlay.guess-mobile-shell .guess-count {
-    font-size: 1.05rem;
+    font-size: 1.14rem;
   }
 
   .game-overlay.guess-mobile-shell .guess-count-label {

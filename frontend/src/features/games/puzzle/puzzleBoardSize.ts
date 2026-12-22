@@ -45,6 +45,9 @@ export function updateBoardSize(game: any, skipTiles = false): void {
         game._layoutTrayRect = null;
         game._mobileTrayH = null;
         game._boardTall = false;
+        if (game.trayDiv) {
+            game.trayDiv.style.margin = '';
+        }
     } else {
         game._mobileTrayH = null;
         game._boardTall = false;
@@ -76,14 +79,24 @@ export function updateBoardSize(game: any, skipTiles = false): void {
                 const targetW = Math.min(availW, isLongImage ? availW : fitWByHeight);
                 const targetH = isLongImage
                     ? targetW / boardRatio
-                    : Math.min(availForBoth - trayMin, (targetW / boardRatio) * 1.25);
+                    : Math.min(availForBoth - trayMin, targetW / boardRatio);
                 game.boardContainer.style.width = `${targetW.toFixed(1)}px`;
                 game.boardContainer.style.height = `${targetH.toFixed(1)}px`;
-                game.boardContainer.style.margin = '0 auto';
                 game._boardTall = targetH > availForBoth - trayMin + 2;
+                const isBoardBottom = Boolean(card.classList.contains('puzzle-card--board-bottom') && !game._boardTall);
+                game.boardContainer.style.margin = game._boardTall
+                    ? '0 auto'
+                    : (isBoardBottom ? '0 auto 0 auto' : 'auto auto 0 auto');
+                const maxTrayCap = Math.max(trayMin, Math.round(availForBoth * 0.56));
+                const dockMode = game._dockMode || 'normal';
+                const tallTrayH = game.hasWon
+                    ? 220
+                    : (dockMode === 'collapsed'
+                        ? 0
+                        : (dockMode === 'expanded' ? Math.min(280, Math.max(200, Math.round(vh * 0.34))) : 156));
                 game._mobileTrayH = game._boardTall
-                    ? 150
-                    : Math.round(Math.max(trayMin, availForBoth - targetH));
+                    ? Math.max(140, tallTrayH)
+                    : Math.min(Math.round(Math.max(trayMin, availForBoth - targetH)), maxTrayCap);
             } else if (availW > 120) {
                 const targetH = Math.max(200, Math.min(260, vh * 0.55));
                 const targetW = Math.min(availW, targetH * boardRatio);
@@ -137,6 +150,9 @@ export function updateBoardSize(game: any, skipTiles = false): void {
         }
         const { trayCols, isDesktop: isDesk } = game._cachedTrayGrid;
         const trayCount = game._trayTileCount || 0;
+        if (game.dockCountLabel) {
+            game.dockCountLabel.textContent = String(trayCount);
+        }
         if (isDesk) {
             if (game.trayDiv) {
                 game.trayDiv.style.position = 'relative';
@@ -180,16 +196,54 @@ export function updateBoardSize(game: any, skipTiles = false): void {
             game.boardContainer.classList.add('desktop-complex');
         } else {
             if (game.trayDiv) {
+                const gapBetween = 4;
+                const trayW = trayRect!.width > 0
+                    ? trayRect!.width
+                    : (game.card ? Math.max(120, game.card.clientWidth - 28) : 360);
+                const cellWidthPx = trayW / trayCols;
+                const tileWidthPx = Math.max(20, cellWidthPx - gapBetween);
+                const boardHToW = game._boardHToW || 1;
+                const avgTileHToW = boardHToW * (game.cols / game.rows);
+                const trayRowHeightPx = tileWidthPx * avgTileHToW;
+                const actualRows = Math.max(1, Math.ceil(trayCount / trayCols));
+                const totalTrayHeightPx = actualRows * (trayRowHeightPx + gapBetween) + 8;
+                const sizingCount = (game._suppressLayoutReads || game.status !== 'playing')
+                    ? (game.tiles?.length || trayCount)
+                    : trayCount;
+                const sizingRows = Math.max(1, Math.ceil(sizingCount / trayCols));
+                const sizingHeightPx = sizingRows * (trayRowHeightPx + gapBetween) + 8;
+                const minTrayH = game.hasWon ? 220 : (sizingCount > 0 ? 100 : 170);
+                const maxTrayH = game._mobileTrayH || Math.round(window.innerHeight * 0.56);
+                const dockMode = game._dockMode || 'normal';
+                const tallTrayH = game.hasWon
+                    ? 220
+                    : (dockMode === 'collapsed'
+                        ? 0
+                        : (dockMode === 'expanded' ? Math.min(280, Math.max(200, Math.round(window.innerHeight * 0.34))) : 156));
+                const targetTrayH = game._boardTall
+                    ? tallTrayH
+                    : Math.min(maxTrayH, Math.max(minTrayH, Math.ceil(sizingHeightPx)));
+                const effectiveMaxH = game._boardTall ? Math.max(tallTrayH, 0) : maxTrayH;
+                const effectiveMinH = game._boardTall ? (dockMode === 'collapsed' && !game.hasWon ? 0 : tallTrayH) : minTrayH;
+
                 game.trayDiv.style.position = 'relative';
                 game.trayDiv.style.bottom = '';
                 game.trayDiv.style.zIndex = '';
-                game.trayDiv.style.flex = game._boardTall ? 'none' : '1 1 0%';
-                game.trayDiv.style.minHeight = game._boardTall ? '150px' : '140px';
+                game.trayDiv.style.flex = 'none';
+                game.trayDiv.style.minHeight = `${effectiveMinH}px`;
                 game.trayDiv.style.top = '';
                 game.trayDiv.style.left = '0';
                 game.trayDiv.style.width = '100%';
-                game.trayDiv.style.height = game._boardTall ? '150px' : 'auto';
-                game.trayDiv.style.maxHeight = game._boardTall ? '150px' : 'none';
+                game.trayDiv.style.height = `${targetTrayH}px`;
+                game.trayDiv.style.maxHeight = `${effectiveMaxH}px`;
+                if (game.bottomDock) {
+                    const collapsedActive = game._boardTall && dockMode === 'collapsed' && !game.hasWon;
+                    game.bottomDock.classList.toggle('puzzle-bottom-dock--collapsed', collapsedActive);
+                }
+                const isBoardBottom = Boolean(game.card && game.card.classList.contains('puzzle-card--board-bottom') && !game._boardTall);
+                game.trayDiv.style.margin = game._boardTall
+                    ? ''
+                    : (isBoardBottom ? 'auto auto 0 auto' : '0 auto auto auto');
                 game.trayDiv.style.overflowY = 'auto';
                 game.trayDiv.style.overflowX = 'hidden';
                 game.trayDiv.style.scrollbarWidth = 'none';
@@ -200,14 +254,6 @@ export function updateBoardSize(game: any, skipTiles = false): void {
                     game.trayScrollSpacer.style.pointerEvents = 'none';
                     game.trayDiv.appendChild(game.trayScrollSpacer);
                 }
-                const gapBetween = 4;
-                const cellWidthPx = trayRect!.width / trayCols;
-                const tileWidthPx = Math.max(20, cellWidthPx - gapBetween);
-                const boardHToW = game._boardHToW || 1;
-                const avgTileHToW = boardHToW * (game.cols / game.rows);
-                const trayRowHeightPx = tileWidthPx * avgTileHToW;
-                const actualRows = Math.max(1, Math.ceil(trayCount / trayCols));
-                const totalTrayHeightPx = actualRows * (trayRowHeightPx + gapBetween) + 8;
                 game.trayScrollSpacer.style.height = `${totalTrayHeightPx}px`;
             }
             const newMargin = '0px';

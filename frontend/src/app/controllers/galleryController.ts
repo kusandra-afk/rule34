@@ -77,7 +77,12 @@ export class GalleryController {
     private _requestSeq = 0;
     private _activeAbort: AbortController | null = null;
     private _consecutiveAutoLoads = 0;
+    private _hasLoadedQuery = false;
     private _destroyed = false;
+
+    getActiveQuery(): string {
+        return this._hasLoadedQuery ? this.lastTagsQuery : (this.tagSearch?.getTagsQuery() || '');
+    }
 
     constructor(options: GalleryControllerOptions = {}) {
         this.gallery = options.gallery || null;
@@ -156,6 +161,7 @@ export class GalleryController {
         this.page = 0;
         this.reachedEnd = false;
         this.lastTagsQuery = tagsQuery;
+        this._hasLoadedQuery = true;
         this.isInitialLoad = true;
         this._consecutiveAutoLoads = 0;
         if (this._scrollResumeTimeout) {
@@ -192,6 +198,8 @@ export class GalleryController {
             return;
         }
         if (!append) {
+            this.lastTagsQuery = tagsQuery;
+            this._hasLoadedQuery = true;
             this._consecutiveAutoLoads = 0;
             if (this._scrollResumeTimeout) {
                 clearTimeout(this._scrollResumeTimeout);
@@ -423,7 +431,7 @@ export class GalleryController {
                         const scheduleNext = () => {
                             if (this._destroyed || this.loading || this.reachedEnd) return;
                             this.page++;
-                            this.immediateLoadPosts(this.tagSearch?.getTagsQuery() || '', true);
+                            this.immediateLoadPosts(this.getActiveQuery(), true);
                         };
                         if (onlyGifsEnabled) {
                             if (this._autoLoadTimeout) clearTimeout(this._autoLoadTimeout);
@@ -645,7 +653,7 @@ export class GalleryController {
                 retryBtn.onclick = () => {
                     this._clearError();
                     if (retryAction) retryAction();
-                    else this.immediateLoadPosts(this.tagSearch?.getTagsQuery() || '', append);
+                    else this.immediateLoadPosts(this.getActiveQuery(), append);
                 };
             }
             if (append) {
@@ -680,7 +688,7 @@ export class GalleryController {
             const retryNow = () => {
                 this._clearError();
                 if (retryAction) retryAction();
-                else this.immediateLoadPosts(this.tagSearch?.getTagsQuery() || '', append);
+                else this.immediateLoadPosts(this.getActiveQuery(), append);
             };
 
             if (this._rateLimitInterval) clearInterval(this._rateLimitInterval);
@@ -739,7 +747,7 @@ export class GalleryController {
                 this.page = pageNum;
                 const jumpTop = () => window.scrollTo({ top: 0, behavior: 'auto' });
                 jumpTop();
-                this.immediateLoadPosts(this.tagSearch?.getTagsQuery() || '', false);
+                this.immediateLoadPosts(this.getActiveQuery(), false);
                 requestAnimationFrame(() => requestAnimationFrame(jumpTop));
             };
             return btn;
@@ -799,7 +807,7 @@ export class GalleryController {
                 if (scrollMode !== 'infinite') return;
                 this._consecutiveAutoLoads = 0;
                 this.page++;
-                this.immediateLoadPosts(this.tagSearch?.getTagsQuery() || '', true);
+                this.immediateLoadPosts(this.getActiveQuery(), true);
             },
             { rootMargin: '800px' }
         );

@@ -20,16 +20,28 @@ import {
 } from '../gameShell';
 // GuessOnlineManager НЕ импортируется здесь намеренно — избегаем циклической зависимости.
 
-const TYPE_META: Record<string, { label: string; emoji: string }> = {
-    anime: { label: 'Аниме', emoji: '📺' },
-    manga: { label: 'Манга', emoji: '📖' },
-    game: { label: 'Игра', emoji: '🎮' },
-    visual_novel: { label: 'Визуальная новелла', emoji: '💬' },
-    cartoon: { label: 'Мультсериал', emoji: '📼' },
-    comic: { label: 'Комикс', emoji: '💥' },
-    franchise: { label: 'Франшиза', emoji: '🎬' },
-    original: { label: 'Ориджинал', emoji: '✏️' },
+const TYPE_META: Record<string, { label: string; icon: string }> = {
+    anime: { label: 'Аниме', icon: 'tv' },
+    manga: { label: 'Манга', icon: 'book' },
+    game: { label: 'Игра', icon: 'pad' },
+    visual_novel: { label: 'Визуальная новелла', icon: 'chat' },
+    cartoon: { label: 'Мультсериал', icon: 'tv' },
+    comic: { label: 'Комикс', icon: 'book' },
+    franchise: { label: 'Франшиза', icon: 'pad' },
+    original: { label: 'Ориджинал', icon: 'pencil' },
 };
+
+const TYPE_ICONS: Record<string, string> = {
+    tv: '<rect x="2" y="7" width="20" height="12" rx="4"/><path d="M8 3l4 4 4-4"/>',
+    book: '<path d="M4 4h11a3 3 0 0 1 3 3v13H7a3 3 0 0 1-3-3z"/><path d="M18 16H7a3 3 0 0 0-3 3"/>',
+    pad: '<rect x="2" y="7" width="20" height="12" rx="4"/><path d="M7 11v4M5 13h4M16 12h.01M19 15h.01"/>',
+    chat: '<path d="M21 12a8 8 0 0 1-8 8H7l-4 3v-6.5A8 8 0 1 1 21 12z"/>',
+    pencil: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>',
+};
+
+function typeIcon(name: string, size = 12): string {
+    return `<svg class="guess-type-icon" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${TYPE_ICONS[name] || TYPE_ICONS.tv}</svg>`;
+}
 
 const TARGET_SCORE_OPTIONS = [5, 10, 15, 20];
 
@@ -440,28 +452,74 @@ export class GuessOnlineUI {
 
     static _renderPlayerStatusList(onlineMgr: any): void {
         const card = GuessOnlineUI.getModal()?.querySelector('.game-card');
-        const list = card?.querySelector('#gzRoundPlayerList');
-        if (!list || !onlineMgr.roomData) return;
-        const players: any[] = Object.values(onlineMgr.roomData.players || {});
+        if (!card || !onlineMgr.roomData) return;
+        const players: any[] = Object.values(onlineMgr.roomData.players || {}).sort(
+            (a: any, b: any) => (b.score || 0) - (a.score || 0)
+        );
         const revealed = onlineMgr.roomData.round?.hidden?.count !== undefined;
+
+        const topStrip = card.querySelector('#gzTopPlayers');
+        if (topStrip) {
+            topStrip.innerHTML = players
+                .map((p) => {
+                    const isMe = p.id === onlineMgr.playerId;
+                    let stateClass = 'is-thinking';
+                    let badgeHtml = '<span class="guess-op-dot" aria-hidden="true"></span>';
+                    if (revealed) {
+                        if (p.lastCorrect === true) {
+                            stateClass = 'is-correct';
+                            badgeHtml = '<span class="guess-op-delta is-win">✓ +1</span>';
+                        } else if (p.lastCorrect === false) {
+                            stateClass = 'is-wrong';
+                            badgeHtml = '<span class="guess-op-delta is-lose">✕</span>';
+                        } else {
+                            stateClass = 'is-idle';
+                            badgeHtml = '';
+                        }
+                    } else if (p.answered) {
+                        stateClass = 'is-answered';
+                        badgeHtml = '<span class="guess-op-delta is-ready">✓</span>';
+                    }
+                    return `
+                        <div class="guess-op-chip ${stateClass}${isMe ? ' is-me' : ''}" title="${escapeHtml(p.name)}">
+                            <span class="guess-op-name">${p.isHost ? '👑 ' : ''}${escapeHtml(p.name)}</span>
+                            <b class="guess-op-score">${p.score || 0}</b>
+                            ${badgeHtml}
+                        </div>
+                    `;
+                })
+                .join('');
+        }
+
+        const list = card.querySelector('#gzRoundPlayerList');
+        if (!list) return;
         list.innerHTML = players
-            .map((p) => {
+            .map((p, idx) => {
+                const isMe = p.id === onlineMgr.playerId;
+                let rowState = '';
                 let statusHtml: string;
                 if (revealed) {
-                    statusHtml =
-                        p.lastCorrect === true
-                            ? '<span class="game-player-status game-status-done">✅ Верно</span>'
-                            : p.lastCorrect === false
-                            ? '<span class="game-player-status game-status-missed">❌ Мимо</span>'
-                            : '';
+                    if (p.lastCorrect === true) {
+                        rowState = ' is-correct';
+                        statusHtml = '<span class="game-player-status game-status-done">✓ +1 Верно</span>';
+                    } else if (p.lastCorrect === false) {
+                        rowState = ' is-wrong';
+                        statusHtml = '<span class="game-player-status game-status-missed">✕ Мимо</span>';
+                    } else {
+                        statusHtml = '';
+                    }
+                } else if (p.answered) {
+                    rowState = ' is-answered';
+                    statusHtml = '<span class="game-player-status game-status-done">✓ Ответил</span>';
                 } else {
-                    statusHtml = p.answered
-                        ? '<span class="game-player-status game-status-done">Ответил</span>'
-                        : '<span class="game-player-status game-status-answering">Думает...</span>';
+                    statusHtml = '<span class="game-player-status game-status-answering">Думает...</span>';
                 }
                 return `
-                <div class="game-player-row">
-                    <div class="game-player-name">${p.isHost ? '👑' : '👤'} ${escapeHtml(p.name)}</div>
+                <div class="game-player-row guess-online-row${rowState}${isMe ? ' is-me' : ''}">
+                    <div class="game-player-name">
+                        <span class="guess-row-rank">${idx + 1}</span>
+                        <span>${p.isHost ? '👑 ' : ''}${escapeHtml(p.name)}${isMe ? ' <small class="guess-row-me">вы</small>' : ''}</span>
+                    </div>
                     <div class="game-player-score">${p.score || 0}</div>
                     ${statusHtml}
                 </div>
@@ -472,7 +530,7 @@ export class GuessOnlineUI {
 
     static onRoundStart(onlineMgr: any): void {
         const { card } = GuessOnlineUI._newShell(onlineMgr);
-        card.className = 'game-card guess-shell';
+        card.className = 'game-card guess-shell guess-online-shell';
         card.dataset.screen = 'round';
 
         const round = onlineMgr.roomData.round;
@@ -481,10 +539,15 @@ export class GuessOnlineUI {
 
         card.innerHTML = `
             <div class="guess-header">
-                <div class="guess-score-box">Раунд ${round.num} &middot; До победы: <b>${onlineMgr.roomData.targetScore}</b></div>
-                <button class="game-close-btn" id="gzRoundCloseBtn">${icon('x', { size: 18 })}</button>
+                <div class="guess-stats">
+                    <div class="guess-chip guess-chip-score"><span>Раунд</span><b>${round.num}</b></div>
+                    <div class="guess-stats-spacer"></div>
+                    <div class="guess-chip guess-chip-best"><span>Цель</span><b>${onlineMgr.roomData.targetScore}</b></div>
+                </div>
+                <button class="game-close-btn guess-close" id="gzRoundCloseBtn">${icon('x', { size: 18 })}</button>
             </div>
-            <div class="guess-question">У кого больше постов на Rule34?</div>
+            <div class="guess-op-strip" id="gzTopPlayers" aria-label="Игроки"></div>
+            <div class="guess-question" id="gzQuestion">У кого больше постов на Rule34?</div>
             <div class="guess-vs-row">
                 ${GuessOnlineUI._slotHtml(cur, 'left', false)}
                 <div class="guess-vs-badge"><span>VS</span></div>
@@ -506,7 +569,7 @@ export class GuessOnlineUI {
                 </button>
             </div>
             <div class="guess-feedback" id="gzFeedback"></div>
-            <div class="game-leaderboard" id="gzRoundPlayerList"></div>
+            <div class="game-leaderboard guess-online-board" id="gzRoundPlayerList"></div>
         `;
 
         (card.querySelector('#gzRoundCloseBtn') as HTMLButtonElement).onclick = () =>
@@ -526,15 +589,31 @@ export class GuessOnlineUI {
 
         const buttons = Array.from(card.querySelectorAll<HTMLButtonElement>('.guess-btn'));
         const myAnswered = !!onlineMgr.roomData.players[onlineMgr.playerId]?.answered;
-        if (myAnswered) buttons.forEach((b) => (b.disabled = true));
+        if (myAnswered) {
+            buttons.forEach((b) => {
+                b.disabled = true;
+                b.classList.add('guess-btn-dimmed');
+            });
+            const feedback = card.querySelector('#gzFeedback');
+            if (feedback) {
+                feedback.textContent = 'Ответ отправлен, ждём остальных...';
+                feedback.className = 'guess-feedback guess-feedback-wait';
+            }
+        }
 
         buttons.forEach((b) => {
             b.onclick = () => {
-                buttons.forEach((x) => (x.disabled = true));
+                buttons.forEach((x) => {
+                    x.disabled = true;
+                    x.classList.add('guess-btn-dimmed');
+                });
                 const direction: 'more' | 'less' = b.id === 'gzMoreBtn' ? 'more' : 'less';
                 onlineMgr.submitAnswer(direction);
                 const feedback = card.querySelector('#gzFeedback');
-                if (feedback) feedback.textContent = 'Ответ отправлен, ждём остальных...';
+                if (feedback) {
+                    feedback.textContent = 'Ответ отправлен, ждём остальных...';
+                    feedback.className = 'guess-feedback guess-feedback-wait';
+                }
             };
         });
 
@@ -543,7 +622,7 @@ export class GuessOnlineUI {
 
     static _applyType(card: HTMLDivElement, elId: string, res: any): void {
         if (!card.isConnected) return;
-        const el = card.querySelector('#' + elId);
+        const el = card.querySelector('#' + elId) as HTMLElement | null;
         if (!el) return;
         const meta = res && TYPE_META[res.type];
         if (!meta) {
@@ -553,7 +632,10 @@ export class GuessOnlineUI {
         }
         el.classList.remove('guess-type-empty');
         const label = res.title || meta.label;
-        el.innerHTML = `<span class="guess-type-chip"><span>${escapeHtml(`${meta.emoji} ${label}`)}</span></span>`;
+        const resolvedKey = `${res.type}:${label}`;
+        if (el.dataset.resolvedKey === resolvedKey) return;
+        el.dataset.resolvedKey = resolvedKey;
+        el.innerHTML = `<span class="guess-type-chip guess-type-typed is-resolved" data-type="${escapeHtml(res.type)}" title="${escapeHtml(label)}">${typeIcon(meta.icon)}<span>${escapeHtml(label)}</span></span>`;
     }
 
     static _slotHtml(entry: any, side: 'left' | 'right', isRiddle: boolean): string {
@@ -634,17 +716,68 @@ export class GuessOnlineUI {
         if (!card || card.dataset.screen !== 'round') return;
 
         const round = onlineMgr.roomData.round;
+        const myResult = onlineMgr.roomData.players[onlineMgr.playerId];
+        const isCorrect = myResult?.lastCorrect === true;
+        const isWrong = myResult?.lastCorrect === false;
+        const hiddenCount = Number(round.hidden.count || 0);
+        const curCount = Number(round.current.count || 0);
+
         const hiddenCountEl = card.querySelector('#gzHiddenCount');
         if (hiddenCountEl) {
-            hiddenCountEl.textContent = round.hidden.count.toLocaleString(localeTag());
-            hiddenCountEl.classList.remove('guess-count-hidden');
+            hiddenCountEl.textContent = hiddenCount.toLocaleString(localeTag());
+            hiddenCountEl.classList.remove('guess-count-hidden', 'guess-count-win', 'guess-count-lose');
+            if (isCorrect) hiddenCountEl.classList.add('guess-count-win');
+            else if (isWrong) hiddenCountEl.classList.add('guess-count-lose');
         }
 
-        const myResult = onlineMgr.roomData.players[onlineMgr.playerId];
+        const riddleSlot = card.querySelector('.guess-slot-riddle');
+        if (riddleSlot) {
+            riddleSlot.classList.remove('guess-slot-win', 'guess-slot-lose');
+            if (isCorrect) riddleSlot.classList.add('guess-slot-win');
+            else if (isWrong) riddleSlot.classList.add('guess-slot-lose');
+            const badge = riddleSlot.querySelector('.guess-riddle-badge');
+            if (badge) badge.remove();
+            const wrap = riddleSlot.querySelector('.guess-img-wrap');
+            if (wrap && (isCorrect || isWrong)) {
+                wrap.querySelector('.guess-result-stamp')?.remove();
+                const stamp = document.createElement('div');
+                stamp.className = `guess-result-stamp ${isCorrect ? 'is-win' : 'is-lose'}`;
+                stamp.innerHTML = isCorrect
+                    ? '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg> Верно +1'
+                    : '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"/></svg> Мимо';
+                wrap.appendChild(stamp);
+            }
+        }
+
+        card.classList.remove('guess-card-win', 'guess-card-lose');
+        if (isCorrect) card.classList.add('guess-card-win');
+        else if (isWrong) card.classList.add('guess-card-lose');
+
+        const question = card.querySelector('#gzQuestion');
+        if (question && (isCorrect || isWrong)) {
+            const cmp = hiddenCount >= curCount ? 'больше' : 'меньше';
+            question.classList.remove('guess-verdict-ok', 'guess-verdict-fail');
+            question.classList.add(isCorrect ? 'guess-verdict-ok' : 'guess-verdict-fail');
+            question.innerHTML = isCorrect
+                ? `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg> Верно! У ${escapeHtml(prettifyTag(round.hidden.tag))} ${cmp}`
+                : `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"/></svg> Мимо! У ${escapeHtml(prettifyTag(round.hidden.tag))} ${cmp}`;
+        }
+
+        card.querySelectorAll<HTMLButtonElement>('.guess-btn').forEach((b) => {
+            b.disabled = true;
+            b.classList.add('guess-btn-dimmed');
+        });
+
         const feedback = card.querySelector('#gzFeedback');
-        if (feedback && myResult) {
-            feedback.textContent = myResult.lastCorrect ? 'Верно!' : 'Неверно!';
-            feedback.className = 'guess-feedback ' + (myResult.lastCorrect ? 'guess-feedback-ok' : 'guess-feedback-fail');
+        if (feedback && (isCorrect || isWrong)) {
+            const allPlayers: any[] = Object.values(onlineMgr.roomData.players || {});
+            const rightCount = allPlayers.filter((p) => p.lastCorrect === true).length;
+            const totalCount = allPlayers.filter((p) => typeof p.lastCorrect === 'boolean').length;
+            const summary = totalCount > 1 ? ` · Угадали ${rightCount} из ${totalCount}` : '';
+            feedback.innerHTML = isCorrect
+                ? `<span>✓ Верно! +1 очко${summary}</span>`
+                : `<span>✕ Неверно${summary}</span>`;
+            feedback.className = 'guess-feedback ' + (isCorrect ? 'guess-feedback-ok' : 'guess-feedback-fail');
         }
 
         GuessOnlineUI._renderPlayerStatusList(onlineMgr);

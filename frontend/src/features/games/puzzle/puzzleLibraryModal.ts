@@ -148,10 +148,13 @@ export async function showCompletedModal(puzzleGame: any): Promise<void> {
     modal.innerHTML = `
         <div class="puzzle-lib-modal-content" role="dialog" aria-modal="true" aria-label="Библиотека пазлов">
             <div class="puzzle-lib-header">
-                <div class="puzzle-lib-title-container">
+                <div class="puzzle-lib-title-container" id="puzzle-lib-title-bar" title="Наверх">
                     <h2 class="puzzle-lib-title">${icon('trophy', { size: 22 })} <span>Библиотека Пазлов</span></h2>
                     <span class="puzzle-lib-count-badge" id="puzzle-lib-count">${completedPuzzles.length}</span>
                 </div>
+                <button type="button" class="puzzle-lib-close-btn" id="puzzle-lib-close" title="Закрыть" aria-label="Закрыть">${icon('x', { size: 18 })}</button>
+            </div>
+            <div class="puzzle-lib-scroll" id="puzzle-lib-scroll">
                 <div class="puzzle-lib-toolbar">
                     <input type="text" class="puzzle-lib-search" id="puzzle-lib-search" placeholder="Поиск по ID..." autocomplete="off">
                     <select class="puzzle-lib-sort" id="puzzle-lib-sort">
@@ -165,21 +168,20 @@ export async function showCompletedModal(puzzleGame: any): Promise<void> {
                     <button type="button" class="puzzle-lib-trash-btn" id="puzzle-lib-trash" title="Корзина (удалённые пазлы)" aria-label="Корзина">${icon('trash', { size: 16 })}<span class="puzzle-lib-btn-label">Корзина</span></button>
                     <button type="button" class="puzzle-lib-restore-all-btn" id="puzzle-lib-restore-all" title="Восстановить всё" aria-label="Восстановить всё" hidden>${icon('refresh', { size: 16 })}<span class="puzzle-lib-btn-label">Восстановить всё</span></button>
                     <button type="button" class="puzzle-lib-clear-btn" id="puzzle-lib-clear" title="Очистить библиотеку" aria-label="Очистить библиотеку">${icon('broom', { size: 16 })}<span class="puzzle-lib-btn-label">Очистить</span></button>
-                    <button type="button" class="puzzle-lib-close-btn" id="puzzle-lib-close" title="Закрыть" aria-label="Закрыть">${icon('x', { size: 18 })}</button>
                 </div>
+                <div class="puzzle-lib-filters" id="puzzle-lib-filters" role="group" aria-label="Фильтр по деталям">
+                    <button type="button" class="puzzle-lib-filter-chip active" data-diff="all">Все</button>
+                    <button type="button" class="puzzle-lib-filter-chip" data-diff="small">&lt; 40 дет.</button>
+                    <button type="button" class="puzzle-lib-filter-chip" data-diff="medium">40–80 дет.</button>
+                    <button type="button" class="puzzle-lib-filter-chip" data-diff="large">80+ дет.</button>
+                </div>
+                <div class="puzzle-lib-trash-banner" id="puzzle-lib-trash-banner" hidden>
+                    ${icon('info', { size: 16 })}
+                    <span>Удалённые пазлы хранятся в корзине 20 дней, после чего удаляются автоматически.</span>
+                </div>
+                <div class="puzzle-lib-summary" id="puzzle-lib-summary"></div>
+                <div class="puzzle-lib-grid" id="puzzle-lib-grid"></div>
             </div>
-            <div class="puzzle-lib-filters" id="puzzle-lib-filters" role="group" aria-label="Фильтр по деталям">
-                <button type="button" class="puzzle-lib-filter-chip active" data-diff="all">Все</button>
-                <button type="button" class="puzzle-lib-filter-chip" data-diff="small">&lt; 40 дет.</button>
-                <button type="button" class="puzzle-lib-filter-chip" data-diff="medium">40–80 дет.</button>
-                <button type="button" class="puzzle-lib-filter-chip" data-diff="large">80+ дет.</button>
-            </div>
-            <div class="puzzle-lib-trash-banner" id="puzzle-lib-trash-banner" hidden>
-                ${icon('info', { size: 16 })}
-                <span>Удалённые пазлы хранятся в корзине 20 дней, после чего удаляются автоматически.</span>
-            </div>
-            <div class="puzzle-lib-summary" id="puzzle-lib-summary"></div>
-            <div class="puzzle-lib-grid" id="puzzle-lib-grid"></div>
             <div class="puzzle-lib-selection-bar" id="puzzle-lib-selection-bar" hidden>
                 <span class="puzzle-lib-selection-count" id="puzzle-lib-selection-count">Выбрано: 0</span>
                 <div class="puzzle-lib-selection-actions">
@@ -191,6 +193,15 @@ export async function showCompletedModal(puzzleGame: any): Promise<void> {
         </div>`;
 
     const grid = modal.querySelector('#puzzle-lib-grid') as HTMLDivElement;
+    const scrollContainer = modal.querySelector('#puzzle-lib-scroll') as HTMLDivElement | null;
+    const titleBar = modal.querySelector('#puzzle-lib-title-bar') as HTMLDivElement | null;
+    if (titleBar && scrollContainer) {
+        titleBar.onclick = () => {
+            if (scrollContainer.scrollTop > 0) {
+                scrollContainer.scrollTo({ top: 0, behavior: 'smooth' });
+            }
+        };
+    }
     const summaryEl = modal.querySelector('#puzzle-lib-summary') as HTMLDivElement;
     const filtersEl = modal.querySelector('#puzzle-lib-filters') as HTMLDivElement;
     const trashBannerEl = modal.querySelector('#puzzle-lib-trash-banner') as HTMLDivElement;

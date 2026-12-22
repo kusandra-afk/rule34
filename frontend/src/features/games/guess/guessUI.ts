@@ -1,7 +1,7 @@
 /**
  * UI для игры "Больше / Меньше"
  */
-import { GuessGame, prettifyTag, postImageUrl, normalizeTag, MAX_ARTS_PER_ENTRY, type GuessEntry, type GuessResult } from './guessGame';
+import { GuessGame, JUNK_COPYRIGHT_TAGS, prettifyTag, postImageUrl, normalizeTag, MAX_ARTS_PER_ENTRY, type GuessEntry, type GuessResult } from './guessGame';
 import { icon } from '../../../shared/utils/icons';
 import { hasCustomTurnConfigured } from '../../../shared/config/networkConfig';
 import { localeTag } from '../../../shared/i18n/i18n';
@@ -71,10 +71,9 @@ function fallbackFranchise(entry: GuessEntry): string {
     const tags = ((entry && entry.copyrightTags) || [])
         .filter((t) => typeof t === 'string' && t.trim())
         .map((t) => ({ tag: t.trim(), normalized: normalizeTag(t) }))
-        .filter((item) => item.normalized && !JUNK_COPYRIGHT.has(item.normalized));
+        .filter((item) => item.normalized && !JUNK_COPYRIGHT_TAGS.has(item.normalized));
     if (tags.length) {
-        const shortest = tags.slice().sort((a, b) => a.normalized.length - b.normalized.length)[0];
-        return prettifyTag(shortest.tag);
+        return prettifyTag(tags[0].tag);
     }
     return '';
 }
@@ -295,8 +294,8 @@ export class GuessUI {
                 <div class="guess-name">${escapeHtml(prettifyTag(entry.tag))}</div>
                 <div class="guess-type" id="guessType-${side}">${
             franchise
-                ? `<span class="guess-type-chip guess-type-unverified" title="Из тегов поста, ещё не подтверждено справочником"><span>${escapeHtml(franchise)}</span></span>`
-                : ''
+                ? `<span class="guess-type-chip guess-type-unverified guess-type-pending" title="${escapeHtml(franchise)} (из тегов поста)"><span>${escapeHtml(franchise)}</span></span>`
+                : '<span class="guess-type-skeleton"></span>'
         }</div>
                 ${countBlock}
                 <div class="guess-count-label">постов</div>
@@ -350,10 +349,19 @@ export class GuessUI {
         ];
         for (const [side, entry] of pairs) {
             if (entry.posts.length > 1) continue;
+            const prevPrimary = (entry.copyrightTags && entry.copyrightTags[0]) || '';
             entry._artsLoaded = false;
             game.ensureArts(entry).then(() => {
                 if (game.current !== cur || game.hidden !== hid) return;
                 GuessUI._refreshCarousel(card, side, entry);
+                const nextPrimary = (entry.copyrightTags && entry.copyrightTags[0]) || '';
+                if (nextPrimary && nextPrimary !== prevPrimary) {
+                    game.classify(entry).then((res) => {
+                        if (side === 'left' && game.current !== cur) return;
+                        if (side === 'right' && game.hidden !== hid) return;
+                        GuessUI._applyType(card, side, res, entry);
+                    });
+                }
             });
         }
 
@@ -494,16 +502,33 @@ export class GuessUI {
 
     static _applyType(card: HTMLDivElement, side: 'left' | 'right', res: any, entry: GuessEntry): void {
         if (!card.isConnected) return;
-        const el = card.querySelector(`#guessType-${side}`);
+        const el = card.querySelector(`#guessType-${side}`) as HTMLElement | null;
         if (!el) return;
         const meta = res && TYPE_META[res.type];
-        if (!meta) return;
+        if (!meta) {
+            const fallback = fallbackFranchise(entry);
+            if (!fallback) {
+                el.innerHTML = '';
+                el.classList.add('guess-type-empty');
+            } else {
+                const chip = el.querySelector('.guess-type-unverified');
+                if (chip) chip.classList.remove('guess-type-pending');
+            }
+            return;
+        }
+        el.classList.remove('guess-type-empty');
         const title =
-            typeof res.title === 'string' && !JUNK_COPYRIGHT.has(normalizeTag(res.title))
+            typeof res.title === 'string' &&
+            !JUNK_COPYRIGHT_TAGS.has(normalizeTag(res.title)) &&
+            !JUNK_COPYRIGHT.has(normalizeTag(res.title))
                 ? prettifyTag(res.title)
                 : '';
         const label = title || fallbackFranchise(entry) || meta.label;
-        el.innerHTML = `<span class="guess-type-chip guess-type-typed">${typeIcon(meta.icon)}<span>${escapeHtml(label)}</span></span>`;
+        const typeKey = res && TYPE_META[res.type] ? res.type : '';
+        const resolvedKey = `${typeKey}:${label}`;
+        if (el.dataset.resolvedKey === resolvedKey) return;
+        el.dataset.resolvedKey = resolvedKey;
+        el.innerHTML = `<span class="guess-type-chip guess-type-typed is-resolved" data-type="${escapeHtml(typeKey)}" title="${escapeHtml(label)}">${typeIcon(meta.icon)}<span>${escapeHtml(label)}</span></span>`;
     }
 
     static _reveal(
@@ -527,6 +552,16 @@ export class GuessUI {
         }
         const badge = card.querySelector('.guess-riddle-badge');
         if (badge) badge.remove();
+        const riddleWrap = slot ? slot.querySelector('.guess-img-wrap') : null;
+        if (riddleWrap) {
+            riddleWrap.querySelector('.guess-result-stamp')?.remove();
+            const stamp = document.createElement('div');
+            stamp.className = `guess-result-stamp ${result.correct ? 'is-win' : 'is-lose'}`;
+            stamp.innerHTML = result.correct
+                ? '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg> Верно'
+                : '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"/></svg> Мимо';
+            riddleWrap.appendChild(stamp);
+        }
         if (slot) slot.classList.add(result.correct ? 'guess-slot-win' : 'guess-slot-lose');
         card.classList.add(result.correct ? 'guess-card-win' : 'guess-card-lose');
 

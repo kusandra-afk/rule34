@@ -347,6 +347,12 @@ body.can-hover .fullscreen-info-body .media-tag:hover {
     color: #fff;
 }
 
+.fullscreen-info-body .media-tag.excluded-tag {
+    text-decoration: line-through;
+    opacity: 0.5;
+    border-style: dashed;
+}
+
 .fullscreen-info-body .media-tags-toggle-btn {
     border-radius: 12px;
     min-height: 44px;
