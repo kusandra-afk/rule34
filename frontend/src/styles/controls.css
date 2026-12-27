@@ -954,6 +954,6 @@ body:not(.can-hover) .settings-lang-btn:active {
 
 .settings-lang-btn.active {
   background: var(--accent);
-  color: #fff;
+  color: var(--btn-primary-color, #0a0b10);
   box-shadow: 0 4px 14px rgba(var(--accent-rgb), 0.35);
 }

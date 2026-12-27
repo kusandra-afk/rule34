@@ -2,18 +2,16 @@
 import json
 import time
 
-from handlers.core_utils import (
-    REAL_USER_AGENT,
+from core.cache import invalidate_caches
+from services.credentials import get_saved_api_key
+from services.favorites_store import (
     are_favorites_equal,
     check_is_favorited,
-    get_saved_api_key,
-    get_remote_favorites,
-    invalidate_caches,
     load_my_favorites,
     save_my_favorites_optimized,
-    save_remote_favorites,
-    session,
 )
+from services.rule34_api import REAL_USER_AGENT, session
+from services.sync.remote import get_remote_favorites, save_remote_favorites
 from services.errors import ApiError
 
 

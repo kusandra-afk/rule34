@@ -1,4 +1,3 @@
-import { isSafeScreenActive } from '../../app/state/safeScreenState';
 import { icon } from './icons';
 
 export type ToastType = 'success' | 'danger' | 'info' | 'warning';
@@ -10,6 +9,12 @@ const TOAST_DEFAULT_ICONS: Record<ToastType, string> = {
   warning: 'warning',
 };
 
+let toastSuppressor: (() => boolean) | null = null;
+
+export function setToastSuppressor(suppressor: () => boolean): void {
+  toastSuppressor = suppressor;
+}
+
 /**
  * 1:1 port of R34/static/js/utils/toast.js
  */
@@ -18,7 +23,7 @@ export function showToast(
   type: ToastType = 'info',
   iconName: string | null = null
 ): void {
-  if (isSafeScreenActive()) return;
+  if (toastSuppressor?.()) return;
   const toast = document.createElement('div');
   toast.className = `r34-toast r34-toast-${type}`;
   toast.innerHTML = `

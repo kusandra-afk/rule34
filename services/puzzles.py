@@ -1,16 +1,15 @@
 """Библиотека собранных пазлов: слияние копий, удаление и восстановление."""
 import time
 
-from handlers import console_ui as ui
-from handlers.core_utils import (
+from core import console as ui
+from services.puzzle_store import (
     enrich_puzzles_with_post_data,
-    get_remote_puzzles,
     load_puzzle_completed,
     merge_puzzle_lists,
     optimize_puzzles,
     save_puzzle_completed_optimized,
-    save_remote_puzzles,
 )
+from services.sync.remote import get_remote_puzzles, save_remote_puzzles
 from services.errors import ApiError
 
 

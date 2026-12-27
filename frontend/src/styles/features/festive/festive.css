@@ -1,0 +1,1098 @@
+/*
+ * Новогоднее оформление (ленивый чанк, грузится из festiveController).
+ * Все селекторы начинаются с html[data-festive="on"]: сняли флаг — сайт прежний.
+ * Декоративные слои не перехватывают клики и не рисуются поверх медиа.
+ */
+html[data-festive="on"] {
+  --festive-red: #d13441;
+  --festive-green: #218555;
+  --festive-gold: #f5c451;
+  --festive-ice: #b8e3ff;
+  --festive-snow: #f4f8ff;
+  --festive-garland-a: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='22' viewBox='0 0 120 22' preserveAspectRatio='none'%3E%3Cpath d='M0 3.30L6 3.55L12 4.29L18 5.44L24 6.89L30 8.50L36 10.11L42 11.56L48 12.71L54 13.45L60 13.70L66 13.45L72 12.71L78 11.56L84 10.11L90 8.50L96 6.89L102 5.44L108 4.29L114 3.55L120 3.30' fill='none' stroke='%23143d2c' stroke-width='2.6' stroke-linecap='butt'/%3E%3Cpath d='M0 3.30L6 3.55L12 4.29L18 5.44L24 6.89L30 8.50L36 10.11L42 11.56L48 12.71L54 13.45L60 13.70L66 13.45L72 12.71L78 11.56L84 10.11L90 8.50L96 6.89L102 5.44L108 4.29L114 3.55L120 3.30' fill='none' stroke='%232f7052' stroke-width='1' stroke-linecap='butt'/%3E%3Crect x='16.0' y='4.9' width='4' height='3.2' rx='0.6' fill='%23c9a24b'/%3E%3Ccircle cx='18' cy='11.4' r='6' fill='%23e5484d' fill-opacity='.22'/%3E%3Ccircle cx='18' cy='11.4' r='3.6' fill='%23e5484d'/%3E%3Ccircle cx='16.9' cy='10.2' r='1.05' fill='%23fff' fill-opacity='.8'/%3E%3Crect x='76.0' y='11.1' width='4' height='3.2' rx='0.6' fill='%23c9a24b'/%3E%3Ccircle cx='78' cy='17.6' r='6' fill='%23f5c451' fill-opacity='.22'/%3E%3Ccircle cx='78' cy='17.6' r='3.6' fill='%23f5c451'/%3E%3Ccircle cx='76.9' cy='16.4' r='1.05' fill='%23fff' fill-opacity='.8'/%3E%3C/svg%3E");
+  --festive-garland-b: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='22' viewBox='0 0 120 22' preserveAspectRatio='none'%3E%3Cpath d='M0 3.30L6 3.55L12 4.29L18 5.44L24 6.89L30 8.50L36 10.11L42 11.56L48 12.71L54 13.45L60 13.70L66 13.45L72 12.71L78 11.56L84 10.11L90 8.50L96 6.89L102 5.44L108 4.29L114 3.55L120 3.30' fill='none' stroke='%23143d2c' stroke-width='2.6' stroke-linecap='butt'/%3E%3Cpath d='M0 3.30L6 3.55L12 4.29L18 5.44L24 6.89L30 8.50L36 10.11L42 11.56L48 12.71L54 13.45L60 13.70L66 13.45L72 12.71L78 11.56L84 10.11L90 8.50L96 6.89L102 5.44L108 4.29L114 3.55L120 3.30' fill='none' stroke='%232f7052' stroke-width='1' stroke-linecap='butt'/%3E%3Crect x='46.0' y='12.2' width='4' height='3.2' rx='0.6' fill='%23c9a24b'/%3E%3Ccircle cx='48' cy='18.7' r='6' fill='%2330a46c' fill-opacity='.22'/%3E%3Ccircle cx='48' cy='18.7' r='3.6' fill='%2330a46c'/%3E%3Ccircle cx='46.9' cy='17.5' r='1.05' fill='%23fff' fill-opacity='.8'/%3E%3Crect x='106.0' y='3.8' width='4' height='3.2' rx='0.6' fill='%23c9a24b'/%3E%3Ccircle cx='108' cy='10.3' r='6' fill='%23b8e3ff' fill-opacity='.22'/%3E%3Ccircle cx='108' cy='10.3' r='3.6' fill='%23b8e3ff'/%3E%3Ccircle cx='106.9' cy='9.1' r='1.05' fill='%23fff' fill-opacity='.8'/%3E%3C/svg%3E");
+  --festive-hat: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' shape-rendering='crispEdges'%3E%3Cpath d='M9 2h3v1h1v1h1v3h-2V5h-1v1h1v4H4V8h1V6h1V4h1V3h2z' fill='%23e5484d'/%3E%3Cpath d='M2 10h12v3H2zM13 6h3v3h-3z' fill='%23f4f8ff'/%3E%3C/svg%3E");
+  --festive-gift: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 14 14' shape-rendering='crispEdges'%3E%3Cpath d='M2 5h10v8H2z' fill='%23d13441'/%3E%3Cpath d='M1 4h12v3H1z' fill='%23f5c451'/%3E%3Cpath d='M6 4h2v9H6z' fill='%23f4f8ff'/%3E%3Cpath d='M7 4C3 4 3 1 5 1c1 0 2 2 2 3m0 0c0-1 1-3 3-3s1 3-3 3' fill='none' stroke='%23f5c451' stroke-width='1.2'/%3E%3C/svg%3E");
+  --festive-drift: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='12' viewBox='0 0 160 12' preserveAspectRatio='none'%3E%3Cpath d='M0 12V6.4C13.3 6.4 13.3 2.2 26.7 2.2C40 2.2 40 7.2 53.3 7.2C66.7 7.2 66.7 1.4 80 1.4C93.3 1.4 93.3 6.8 106.7 6.8C120 6.8 120 2.8 133.3 2.8C146.7 2.8 146.7 6.4 160 6.4V12Z' fill='%239cd4ff' fill-opacity='.72'/%3E%3Cpath d='M0 12V7.6C13.3 7.6 13.3 3.4 26.7 3.4C40 3.4 40 8.2 53.3 8.2C66.7 8.2 66.7 2.6 80 2.6C93.3 2.6 93.3 7.8 106.7 7.8C120 7.8 120 4.0 133.3 4.0C146.7 4.0 146.7 7.6 160 7.6V12Z' fill='%23f4f8ff'/%3E%3C/svg%3E");
+  --festive-section-cap: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='8' viewBox='0 0 160 8' preserveAspectRatio='none'%3E%3Cdefs%3E%3ClinearGradient id='cap' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop stop-color='%23ffffff' stop-opacity='.96'/%3E%3Cstop offset='1' stop-color='%23dfe9f5' stop-opacity='.92'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M0 8V5C13 5 13 1 26 1S40 6 53 6 66 1 80 1 93 5 107 5 120 2 133 2 147 5 160 5V8Z' fill='url(%23cap)'/%3E%3Cpath d='M0 5C13 5 13 1 26 1S40 6 53 6 66 1 80 1 93 5 107 5 120 2 133 2 147 5 160 5' fill='none' stroke='%23ffffff' stroke-opacity='.94' stroke-width='1.2' stroke-linecap='round'/%3E%3C/svg%3E");
+  --festive-swag: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='260' height='48' viewBox='0 0 260 48' preserveAspectRatio='none'%3E%3Cpath d='M-4 4Q130 48 264 4' fill='none' stroke='%23123826' stroke-width='9' stroke-linecap='butt'/%3E%3Cpath d='M-4 4Q130 48 264 4' fill='none' stroke='%231f6342' stroke-width='6' stroke-linecap='butt'/%3E%3Cpath d='M0.0 2.0l-2.3 9.3M2.2 2.6l0.3 8.9M4.3 3.2l2.3 10.3M6.5 3.7l0.0 10.4M8.7 4.3l2.4 12.4M10.8 4.9l1.8 12.1M13.0 5.4l4.7 10.7M15.2 6.0l-0.3 8.8M17.3 6.6l0.9 11.4M19.5 7.1l0.6 9.1M21.7 7.7l-1.3 11.9M23.8 8.2l4.5 10.8M26.0 8.8l3.7 8.6M28.2 9.3l-0.4 11.9M30.3 9.9l0.4 10.2M32.5 10.4l0.0 11.4M34.7 10.9l-4.0 12.3M36.8 11.5l3.9 11.2M39.0 12.0l4.9 12.4M41.2 12.5l3.1 10.2M43.3 13.0l-2.8 8.4M45.5 13.5l-2.8 12.7M47.7 14.0l-1.1 11.3M49.8 14.5l0.5 10.8M52.0 14.9l1.6 12.3M54.2 15.4l3.4 8.4M56.3 15.8l3.5 9.3M58.5 16.3l4.1 12.2M60.7 16.7l-4.2 12.8M62.8 17.1l-0.5 11.8M65.0 17.6l0.1 11.6M67.2 18.0l3.8 11.3M69.3 18.3l2.1 11.0M71.5 18.7l0.9 11.5M73.7 19.1l-0.4 8.3M75.8 19.5l0.4 12.0M78.0 19.8l3.1 9.4M80.2 20.1l0.2 11.4M82.3 20.5l-4.6 11.1M84.5 20.8l2.0 12.4M86.7 21.1l0.2 10.6M88.8 21.3l-2.8 12.9M91.0 21.6l4.5 12.8M93.2 21.9l3.1 9.0M95.3 22.1l-0.0 12.0M97.5 22.3l-3.7 9.6M99.7 22.5l4.0 12.0M101.8 22.7l0.7 11.8M104.0 22.9l-1.9 12.7M106.2 23.1l-2.4 9.3M108.3 23.3l2.6 8.8M110.5 23.4l1.2 11.9M112.7 23.5l2.0 11.6M114.8 23.6l3.0 12.9M117.0 23.7l-4.4 9.1M119.2 23.8l2.4 11.7M121.3 23.9l3.1 9.5M123.5 23.9l2.3 10.8M125.7 24.0l3.3 11.5M127.8 24.0l-0.1 9.3M130.0 24.0l-2.1 9.1M132.2 24.0l4.2 12.4M134.3 24.0l2.6 12.1M136.5 23.9l0.2 11.8M138.7 23.9l1.5 9.8M140.8 23.8l-0.0 10.0M143.0 23.7l-4.8 11.8M145.2 23.6l-3.4 9.7M147.3 23.5l1.1 8.3M149.5 23.4l0.7 9.4M151.7 23.3l-3.9 8.3M153.8 23.1l4.2 11.4M156.0 22.9l-2.6 12.2M158.2 22.7l-4.3 12.2M160.3 22.5l-4.0 12.8M162.5 22.3l-0.6 12.2M164.7 22.1l4.7 9.9M166.8 21.9l-4.0 11.4M169.0 21.6l1.3 13.0M171.2 21.3l0.9 12.9M173.3 21.1l-5.0 10.5M175.5 20.8l-5.0 8.7M177.7 20.5l-2.9 10.2M179.8 20.1l-4.5 12.7M182.0 19.8l3.6 11.4M184.2 19.5l-0.5 11.0M186.3 19.1l0.6 8.5M188.5 18.7l-0.7 10.8M190.7 18.3l3.1 10.5M192.8 18.0l-1.1 11.5M195.0 17.6l4.9 12.1M197.2 17.1l4.8 8.5M199.3 16.7l4.9 10.3M201.5 16.3l1.5 10.0M203.7 15.8l-4.3 9.8M205.8 15.4l-2.6 10.7M208.0 14.9l4.7 9.2M210.2 14.5l-2.4 11.5M212.3 14.0l-1.0 12.4M214.5 13.5l-2.7 9.3M216.7 13.0l1.7 12.3M218.8 12.5l3.5 8.0M221.0 12.0l3.1 9.7M223.2 11.5l-1.1 8.6M225.3 10.9l4.5 13.0M227.5 10.4l-2.1 10.6M229.7 9.9l-3.3 12.4M231.8 9.3l-2.5 8.0M234.0 8.8l2.0 10.1M236.2 8.2l3.1 10.0M238.3 7.7l-1.9 12.6M240.5 7.1l5.0 9.9M242.7 6.6l4.9 11.7M244.8 6.0l1.0 12.4M247.0 5.4l-4.9 11.0M249.2 4.9l1.8 12.2M251.3 4.3l4.9 10.3M253.5 3.7l2.1 12.8M255.7 3.2l-2.2 8.2M257.8 2.6l3.3 8.3M260.0 2.0l-0.9 11.7' stroke='%23165236' stroke-width='1.6' stroke-linecap='round' fill='none'/%3E%3Cpath d='M0.0 3.0l0.4 9.6M2.2 3.6l1.6 7.0M4.3 4.2l3.0 7.9M6.5 4.7l-1.1 11.6M8.7 5.3l-4.4 10.8M10.8 5.9l1.5 9.9M13.0 6.4l-3.9 9.9M15.2 7.0l3.1 10.1M17.3 7.6l1.5 9.9M19.5 8.1l2.5 11.7M21.7 8.7l1.2 7.4M23.8 9.2l-3.0 11.9M26.0 9.8l-0.7 9.3M28.2 10.3l2.6 10.7M30.3 10.9l0.3 11.4M32.5 11.4l0.5 9.9M34.7 11.9l-4.1 7.5M36.8 12.5l-0.0 8.4M39.0 13.0l-0.2 11.8M41.2 13.5l-0.3 10.0M43.3 14.0l0.3 11.3M45.5 14.5l0.5 11.6M47.7 15.0l-3.3 10.3M49.8 15.5l0.5 7.1M52.0 15.9l4.0 7.6M54.2 16.4l-3.9 8.6M56.3 16.8l-0.6 7.5M58.5 17.3l-3.0 9.3M60.7 17.7l-4.0 10.9M62.8 18.1l2.5 10.1M65.0 18.6l-4.0 7.2M67.2 19.0l-0.7 8.3M69.3 19.3l-4.2 8.1M71.5 19.7l-1.2 9.9M73.7 20.1l1.3 11.3M75.8 20.5l-1.4 11.5M78.0 20.8l-1.8 9.4M80.2 21.1l-1.1 8.3M82.3 21.5l-3.1 7.7M84.5 21.8l-1.2 8.1M86.7 22.1l-0.9 10.5M88.8 22.3l4.3 10.7M91.0 22.6l1.4 8.6M93.2 22.9l-2.9 8.9M95.3 23.1l0.4 11.5M97.5 23.3l-1.9 8.4M99.7 23.5l-4.3 10.7M101.8 23.7l0.1 7.9M104.0 23.9l-2.5 9.6M106.2 24.1l0.1 7.9M108.3 24.3l2.5 8.8M110.5 24.4l-2.7 9.9M112.7 24.5l-2.6 10.1M114.8 24.6l4.4 9.2M117.0 24.7l-4.3 9.0M119.2 24.8l-1.1 8.1M121.3 24.9l2.9 8.0M123.5 24.9l-3.8 7.0M125.7 25.0l3.4 8.8M127.8 25.0l-1.3 11.6M130.0 25.0l1.5 11.6M132.2 25.0l2.2 10.4M134.3 25.0l0.8 7.3M136.5 24.9l-0.0 9.7M138.7 24.9l-2.0 10.5M140.8 24.8l4.2 11.0M143.0 24.7l0.1 10.9M145.2 24.6l2.2 10.5M147.3 24.5l2.8 8.2M149.5 24.4l2.2 9.4M151.7 24.3l-2.5 11.6M153.8 24.1l-3.4 8.8M156.0 23.9l-3.0 10.9M158.2 23.7l4.2 9.6M160.3 23.5l-0.4 7.1M162.5 23.3l-2.4 7.7M164.7 23.1l0.7 10.4M166.8 22.9l-1.2 11.6M169.0 22.6l-1.4 9.7M171.2 22.3l3.7 7.4M173.3 22.1l2.8 9.7M175.5 21.8l-1.4 7.8M177.7 21.5l3.6 11.6M179.8 21.1l-1.5 11.9M182.0 20.8l1.7 11.1M184.2 20.5l-0.8 8.8M186.3 20.1l-2.1 9.6M188.5 19.7l-0.2 9.6M190.7 19.3l4.4 10.6M192.8 19.0l-4.3 10.2M195.0 18.6l-2.5 8.1M197.2 18.1l-4.2 11.2M199.3 17.7l0.8 11.9M201.5 17.3l-1.5 11.4M203.7 16.8l-0.8 11.4M205.8 16.4l3.6 9.5M208.0 15.9l4.4 8.8M210.2 15.5l0.5 10.0M212.3 15.0l-2.8 9.5M214.5 14.5l3.9 8.9M216.7 14.0l1.5 10.9M218.8 13.5l-3.4 7.3M221.0 13.0l-2.7 10.2M223.2 12.5l3.1 11.9M225.3 11.9l4.1 10.5M227.5 11.4l-2.0 11.8M229.7 10.9l-1.0 9.6M231.8 10.3l4.5 7.4M234.0 9.8l-1.9 7.8M236.2 9.2l2.9 7.7M238.3 8.7l4.1 10.7M240.5 8.1l3.7 8.0M242.7 7.6l-1.8 10.2M244.8 7.0l-1.4 10.7M247.0 6.4l-0.7 9.6M249.2 5.9l0.9 7.4M251.3 5.3l0.6 7.5M253.5 4.7l0.9 11.7M255.7 4.2l-0.0 9.0M257.8 3.6l-2.7 11.5M260.0 3.0l3.6 8.5' stroke='%232b935e' stroke-width='1.3' stroke-linecap='round' fill='none'/%3E%3Cpath d='M0.0 4.0l1.4 5.8M4.3 5.2l0.6 6.6M8.7 6.3l-3.1 6.1M13.0 7.4l1.2 7.3M17.3 8.6l-2.8 7.7M21.7 9.7l-1.6 7.9M26.0 10.8l3.2 6.0M30.3 11.9l0.1 8.1M34.7 12.9l1.7 6.3M39.0 14.0l0.1 6.3M43.3 15.0l2.3 8.4M47.7 16.0l1.2 5.8M52.0 16.9l3.3 8.2M56.3 17.8l-1.0 8.9M60.7 18.7l3.0 6.6M65.0 19.6l3.2 5.3M69.3 20.3l1.4 5.8M73.7 21.1l-3.0 6.0M78.0 21.8l0.4 8.4M82.3 22.5l-2.3 5.6M86.7 23.1l3.1 6.2M91.0 23.6l3.4 5.4M95.3 24.1l-0.5 7.6M99.7 24.5l3.2 6.9M104.0 24.9l-1.4 6.2M108.3 25.3l0.6 6.7M112.7 25.5l1.4 7.2M117.0 25.7l3.4 7.4M121.3 25.9l0.1 7.4M125.7 26.0l-1.5 6.1M130.0 26.0l-2.7 8.0M134.3 26.0l-1.4 6.1M138.7 25.9l2.9 8.8M143.0 25.7l0.6 7.1M147.3 25.5l1.8 7.7M151.7 25.3l2.4 8.9M156.0 24.9l-1.4 6.2M160.3 24.5l1.5 7.7M164.7 24.1l0.9 5.1M169.0 23.6l1.5 8.6M173.3 23.1l-0.3 5.3M177.7 22.5l-2.1 8.8M182.0 21.8l0.1 7.3M186.3 21.1l0.5 6.1M190.7 20.3l2.6 7.5M195.0 19.6l3.1 8.5M199.3 18.7l-0.3 6.1M203.7 17.8l-3.1 7.0M208.0 16.9l-2.9 5.9M212.3 16.0l0.9 8.7M216.7 15.0l0.4 8.2M221.0 14.0l-1.8 8.8M225.3 12.9l-1.7 8.1M229.7 11.9l-3.1 5.7M234.0 10.8l0.4 6.9M238.3 9.7l0.9 5.3M242.7 8.6l2.8 6.3M247.0 7.4l2.4 7.6M251.3 6.3l0.7 6.5M255.7 5.2l-1.4 6.0M260.0 4.0l1.9 6.2' stroke='%2372d399' stroke-width='1.0' stroke-linecap='round' fill='none'/%3E%3Cpath d='M-2 4Q65 24 130 25T262 4' fill='none' stroke='%23a87918' stroke-width='2.4'/%3E%3Cpath d='M-2 4Q65 24 130 25T262 4' fill='none' stroke='%23f5c451' stroke-width='1.4'/%3E%3Cpath d='M-2 3.5Q65 23.5 130 24.5T262 3.5' fill='none' stroke='%23fff3c4' stroke-width='0.65' stroke-opacity='.85'/%3E%3Ccircle cx='8.7' cy='4.1' r='1.4' fill='%23f4f8ff' fill-opacity='.75'/%3E%3Ccircle cx='30.3' cy='9.7' r='1.4' fill='%23f4f8ff' fill-opacity='.75'/%3E%3Ccircle cx='52.0' cy='14.7' r='1.7' fill='%23f4f8ff' fill-opacity='.75'/%3E%3Ccircle cx='73.7' cy='18.9' r='1.9' fill='%23f4f8ff' fill-opacity='.75'/%3E%3Ccircle cx='95.3' cy='21.9' r='2.0' fill='%23f4f8ff' fill-opacity='.75'/%3E%3Ccircle cx='117.0' cy='23.5' r='1.9' fill='%23f4f8ff' fill-opacity='.75'/%3E%3Ccircle cx='138.7' cy='23.7' r='1.4' fill='%23f4f8ff' fill-opacity='.75'/%3E%3Ccircle cx='160.3' cy='22.3' r='1.9' fill='%23f4f8ff' fill-opacity='.75'/%3E%3Ccircle cx='182.0' cy='19.6' r='1.6' fill='%23f4f8ff' fill-opacity='.75'/%3E%3Ccircle cx='203.7' cy='15.6' r='2.0' fill='%23f4f8ff' fill-opacity='.75'/%3E%3Ccircle cx='225.3' cy='10.7' r='2.0' fill='%23f4f8ff' fill-opacity='.75'/%3E%3Ccircle cx='247.0' cy='5.2' r='1.9' fill='%23f4f8ff' fill-opacity='.75'/%3E%3Ccircle cx='34.4' cy='16.3' r='1.5' fill='%23d13441'/%3E%3Ccircle cx='37.6' cy='16.9' r='1.5' fill='%23d13441'/%3E%3Ccircle cx='36' cy='14.9' r='1.4' fill='%23ff6b72'/%3E%3Ccircle cx='96.4' cy='27.4' r='1.5' fill='%23d13441'/%3E%3Ccircle cx='99.6' cy='28.0' r='1.5' fill='%23d13441'/%3E%3Ccircle cx='98' cy='26.0' r='1.4' fill='%23ff6b72'/%3E%3Ccircle cx='160.4' cy='27.4' r='1.5' fill='%23d13441'/%3E%3Ccircle cx='163.6' cy='28.0' r='1.5' fill='%23d13441'/%3E%3Ccircle cx='162' cy='26.0' r='1.4' fill='%23ff6b72'/%3E%3Ccircle cx='222.4' cy='16.3' r='1.5' fill='%23d13441'/%3E%3Ccircle cx='225.6' cy='16.9' r='1.5' fill='%23d13441'/%3E%3Ccircle cx='224' cy='14.9' r='1.4' fill='%23ff6b72'/%3E%3Cpath d='M62 16v10.7' stroke='%23c9a24b' stroke-width='1'/%3E%3Crect x='60' y='24.2' width='4' height='3' rx='0.6' fill='%23f5c451'/%3E%3Ccircle cx='62' cy='31' r='6.7' fill='%23f5c451' fill-opacity='.18'/%3E%3Ccircle cx='62' cy='31' r='4.3' fill='%23f5c451'/%3E%3Cpath d='M58.9 31.9Q62 34.4 65.1 31.9' fill='none' stroke='%23fff2c2' stroke-width='1.2' stroke-opacity='.72'/%3E%3Ccircle cx='60.5' cy='29.5' r='1.2' fill='%23fff' fill-opacity='.78'/%3E%3Cpath d='M130 24v10.6' stroke='%23c9a24b' stroke-width='1'/%3E%3Crect x='128' y='32.1' width='4' height='3' rx='0.6' fill='%23f5c451'/%3E%3Ccircle cx='130' cy='40' r='7.8' fill='%23d13441' fill-opacity='.18'/%3E%3Ccircle cx='130' cy='40' r='5.4' fill='%23d13441'/%3E%3Cpath d='M126.1 41.1Q130 44.2 133.9 41.1' fill='none' stroke='%23ff9ea6' stroke-width='1.2' stroke-opacity='.72'/%3E%3Ccircle cx='128.2' cy='38.2' r='1.5' fill='%23fff' fill-opacity='.78'/%3E%3Cpath d='M198 16v10.7' stroke='%23c9a24b' stroke-width='1'/%3E%3Crect x='196' y='24.2' width='4' height='3' rx='0.6' fill='%23f5c451'/%3E%3Ccircle cx='198' cy='31' r='6.7' fill='%238ecfff' fill-opacity='.18'/%3E%3Ccircle cx='198' cy='31' r='4.3' fill='%238ecfff'/%3E%3Cpath d='M194.9 31.9Q198 34.4 201.1 31.9' fill='none' stroke='%23e6f5ff' stroke-width='1.2' stroke-opacity='.72'/%3E%3Ccircle cx='196.5' cy='29.5' r='1.2' fill='%23fff' fill-opacity='.78'/%3E%3Ccircle cx='0' cy='4' r='4.2' fill='%23d13441'/%3E%3Ccircle cx='260' cy='4' r='4.2' fill='%23d13441'/%3E%3Ccircle cx='0' cy='3' r='1.3' fill='%23ffe9a8'/%3E%3Ccircle cx='260' cy='3' r='1.3' fill='%23ffe9a8'/%3E%3C/svg%3E");
+  --festive-swag-gold: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='26' viewBox='0 0 180 26' preserveAspectRatio='none'%3E%3Cpath d='M-3 3Q90 19 183 3' fill='none' stroke='%239b6e12' stroke-width='5' stroke-linecap='butt'/%3E%3Cpath d='M-3 3Q90 19 183 3' fill='none' stroke='%23f5c451' stroke-width='3.2' stroke-linecap='butt'/%3E%3Cpath d='M-3 3Q90 19 183 3' fill='none' stroke='%23fff0be' stroke-width='1.2' stroke-linecap='butt'/%3E%3Cpath d='M0.0 2.0l-0.7 6.0M2.1 2.3l0.3 7.0M4.2 2.6l3.5 5.9M6.3 2.9l1.9 7.2M8.4 3.2l-0.8 8.6M10.5 3.5l3.9 6.8M12.6 3.7l1.2 7.8M14.7 4.0l0.6 7.7M16.7 4.3l-0.1 8.8M18.8 4.6l-1.8 7.6M20.9 4.9l0.5 6.0M23.0 5.1l-1.7 6.0M25.1 5.4l-2.7 7.2M27.2 5.7l-1.7 8.3M29.3 5.9l-3.8 6.8M31.4 6.2l-2.3 8.2M33.5 6.4l-0.7 8.1M35.6 6.7l-4.0 6.9M37.7 6.9l-0.3 8.5M39.8 7.1l-3.7 6.8M41.9 7.3l-1.9 8.3M44.0 7.6l-0.2 5.7M46.0 7.8l-1.9 8.0M48.1 8.0l2.2 6.2M50.2 8.1l-3.5 6.7M52.3 8.3l-3.2 6.3M54.4 8.5l1.3 8.5M56.5 8.7l1.9 8.9M58.6 8.8l-2.3 8.0M60.7 9.0l2.3 7.6M62.8 9.1l-3.1 6.7M64.9 9.2l-1.2 6.6M67.0 9.4l3.9 6.7M69.1 9.5l-0.7 7.3M71.2 9.6l-1.7 8.8M73.3 9.7l-1.7 8.5M75.3 9.7l0.9 8.4M77.4 9.8l1.5 8.4M79.5 9.9l1.5 6.9M81.6 9.9l-2.3 8.4M83.7 10.0l1.2 5.9M85.8 10.0l-0.5 5.8M87.9 10.0l-2.3 6.9M90.0 10.0l-3.0 8.2M92.1 10.0l-0.8 6.5M94.2 10.0l1.4 6.2M96.3 10.0l-0.3 8.8M98.4 9.9l-3.2 6.4M100.5 9.9l-3.6 6.0M102.6 9.8l-1.8 8.6M104.7 9.7l0.8 7.4M106.7 9.7l3.7 5.8M108.8 9.6l-0.9 8.1M110.9 9.5l3.2 6.8M113.0 9.4l2.9 7.7M115.1 9.2l3.8 7.8M117.2 9.1l1.7 5.9M119.3 9.0l-0.1 6.8M121.4 8.8l-2.3 6.3M123.5 8.7l3.3 7.7M125.6 8.5l-3.3 6.6M127.7 8.3l1.4 6.1M129.8 8.1l1.9 5.5M131.9 8.0l3.1 8.8M134.0 7.8l3.5 6.1M136.0 7.6l1.3 7.2M138.1 7.3l0.7 7.3M140.2 7.1l2.4 7.4M142.3 6.9l3.2 7.7M144.4 6.7l1.5 6.1M146.5 6.4l1.9 6.9M148.6 6.2l-1.3 8.4M150.7 5.9l-1.7 6.8M152.8 5.7l2.8 6.2M154.9 5.4l3.6 6.4M157.0 5.1l3.2 6.7M159.1 4.9l0.4 5.8M161.2 4.6l-3.1 7.4M163.3 4.3l-1.0 6.9M165.3 4.0l2.7 7.0M167.4 3.7l0.6 8.9M169.5 3.5l2.3 7.2M171.6 3.2l-3.9 8.7M173.7 2.9l3.3 8.4M175.8 2.6l3.1 8.3M177.9 2.3l0.2 8.5M180.0 2.0l3.4 8.6' stroke='%23a87918' stroke-width='1.25' stroke-linecap='round' fill='none'/%3E%3Cpath d='M0.0 2.5l3.1 8.4M2.1 2.8l-0.5 8.7M4.2 3.1l3.4 7.0M6.3 3.4l0.9 5.5M8.4 3.7l-2.6 6.4M10.5 4.0l2.7 7.0M12.6 4.2l-2.6 6.6M14.7 4.5l-1.6 7.1M16.7 4.8l1.5 7.1M18.8 5.1l-0.1 8.0M20.9 5.4l1.2 8.7M23.0 5.6l3.2 7.6M25.1 5.9l-0.4 7.9M27.2 6.2l-1.2 7.5M29.3 6.4l-1.9 6.2M31.4 6.7l2.2 6.4M33.5 6.9l2.3 5.3M35.6 7.2l-0.3 8.5M37.7 7.4l-3.3 7.5M39.8 7.6l2.9 6.7M41.9 7.8l3.0 7.6M44.0 8.1l-1.6 8.6M46.0 8.3l-1.1 7.3M48.1 8.5l-0.9 6.2M50.2 8.6l-2.5 7.6M52.3 8.8l-0.9 8.8M54.4 9.0l2.7 5.1M56.5 9.2l-1.4 5.5M58.6 9.3l-1.7 7.6M60.7 9.5l-2.8 8.2M62.8 9.6l3.1 7.7M64.9 9.7l1.4 5.0M67.0 9.9l3.5 8.6M69.1 10.0l1.4 6.1M71.2 10.1l-0.9 7.6M73.3 10.2l2.9 7.2M75.3 10.2l2.9 7.8M77.4 10.3l3.1 6.9M79.5 10.4l-1.0 8.2M81.6 10.4l3.0 5.0M83.7 10.5l-1.2 8.0M85.8 10.5l1.7 7.5M87.9 10.5l-2.9 7.1M90.0 10.5l2.1 6.1M92.1 10.5l0.0 5.1M94.2 10.5l3.0 7.2M96.3 10.5l-1.3 5.8M98.4 10.4l-3.5 6.2M100.5 10.4l0.7 7.8M102.6 10.3l-1.0 6.8M104.7 10.2l0.6 8.3M106.7 10.2l-1.2 6.4M108.8 10.1l2.1 7.0M110.9 10.0l2.4 8.0M113.0 9.9l2.1 7.0M115.1 9.7l2.8 6.7M117.2 9.6l1.1 8.6M119.3 9.5l2.7 7.7M121.4 9.3l-2.8 6.9M123.5 9.2l-2.9 6.0M125.6 9.0l1.8 8.4M127.7 8.8l2.9 8.5M129.8 8.6l-1.3 6.6M131.9 8.5l1.3 5.6M134.0 8.3l-2.3 8.1M136.0 8.1l0.3 8.5M138.1 7.8l1.4 5.4M140.2 7.6l0.4 8.3M142.3 7.4l-2.4 5.4M144.4 7.2l-2.2 6.9M146.5 6.9l-1.1 8.6M148.6 6.7l-0.7 6.9M150.7 6.4l-2.3 5.1M152.8 6.2l-3.5 7.0M154.9 5.9l1.3 6.4M157.0 5.6l1.4 5.8M159.1 5.4l-1.9 7.0M161.2 5.1l3.1 8.5M163.3 4.8l-2.6 5.8M165.3 4.5l1.4 7.5M167.4 4.2l-2.5 5.8M169.5 4.0l-1.1 8.4M171.6 3.7l-1.4 7.1M173.7 3.4l-2.1 8.1M175.8 3.1l3.4 7.6M177.9 2.8l0.4 6.1M180.0 2.5l2.5 5.2' stroke='%23f5c451' stroke-width='1.15' stroke-linecap='round' fill='none'/%3E%3Cpath d='M0.0 2.2l1.2 5.2M4.2 2.8l2.1 5.1M8.4 3.4l-1.9 6.2M12.6 3.9l-0.6 7.1M16.7 4.5l-0.5 6.6M20.9 5.1l0.6 6.3M25.1 5.6l-0.2 5.5M29.3 6.1l0.1 7.3M33.5 6.6l-2.5 5.1M37.7 7.1l-1.4 4.8M41.9 7.5l0.1 5.2M46.0 8.0l-2.9 6.3M50.2 8.3l0.1 6.4M54.4 8.7l-0.3 6.2M58.6 9.0l-2.7 7.3M62.8 9.3l-1.3 5.5M67.0 9.6l2.4 7.2M71.2 9.8l-1.7 7.3M75.3 9.9l-0.7 4.8M79.5 10.1l-0.2 6.6M83.7 10.2l1.6 6.0M87.9 10.2l2.1 7.4M92.1 10.2l2.4 5.3M96.3 10.2l2.1 5.8M100.5 10.1l-0.1 7.2M104.7 9.9l-0.6 5.1M108.8 9.8l2.1 4.8M113.0 9.6l-2.6 5.5M117.2 9.3l3.0 6.1M121.4 9.0l-2.7 4.7M125.6 8.7l0.3 5.3M129.8 8.3l-2.4 5.4M134.0 8.0l1.6 6.5M138.1 7.5l-1.3 6.2M142.3 7.1l1.3 7.4M146.5 6.6l-2.2 5.0M150.7 6.1l-1.8 6.2M154.9 5.6l2.0 6.0M159.1 5.1l-1.3 6.6M163.3 4.5l-2.0 4.8M167.4 3.9l-1.4 5.1M171.6 3.4l0.4 6.6M175.8 2.8l-0.0 5.9M180.0 2.2l0.1 5.9' stroke='%23fff0be' stroke-width='0.9' stroke-linecap='round' fill='none'/%3E%3Ccircle cx='45' cy='8.5' r='1.2' fill='%23fff'/%3E%3Ccircle cx='135' cy='8.5' r='1.2' fill='%23fff'/%3E%3Cpath d='M90 10v7.4' stroke='%23c9a24b' stroke-width='1'/%3E%3Crect x='88' y='14.9' width='4' height='3' rx='0.6' fill='%23f5c451'/%3E%3Ccircle cx='90' cy='21' r='6.0' fill='%23d13441' fill-opacity='.18'/%3E%3Ccircle cx='90' cy='21' r='3.6' fill='%23d13441'/%3E%3Cpath d='M87.4 21.7Q90 23.8 92.6 21.7' fill='none' stroke='%23f5c451' stroke-width='1.2' stroke-opacity='.72'/%3E%3Ccircle cx='88.8' cy='19.8' r='1.0' fill='%23fff' fill-opacity='.78'/%3E%3C/svg%3E");
+  --festive-tinsel: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='12' viewBox='0 0 48 12' preserveAspectRatio='none'%3E%3Cpath d='M-2 5.5H50' stroke='%239b6e12' stroke-width='5'/%3E%3Cpath d='M-2 5.5H50' stroke='%23f5c451' stroke-width='3.2'/%3E%3Cpath d='M-2 5H50' stroke='%23fff0be' stroke-width='1.1'/%3E%3Cpath d='M0.0 2l1.9 6.9M1.7 2l-2.3 6.9M3.4 2l-1.3 8.4M5.1 2l-2.9 6.7M6.9 2l-3.0 6.6M8.6 2l0.1 6.8M10.3 2l-2.5 8.0M12.0 2l0.2 7.2M13.7 2l-1.8 6.5M15.4 2l1.9 6.6M17.1 2l1.9 7.8M18.9 2l-1.0 6.7M20.6 2l2.4 7.8M22.3 2l-2.0 7.9M24.0 2l2.4 7.9M25.7 2l2.0 7.1M27.4 2l-1.8 8.1M29.1 2l-1.2 6.8M30.9 2l-2.0 6.7M32.6 2l-3.0 7.4M34.3 2l1.5 7.4M36.0 2l-2.4 7.2M37.7 2l-2.3 8.5M39.4 2l-2.4 6.9M41.1 2l2.0 7.9M42.9 2l-2.3 6.9M44.6 2l-0.0 7.9M46.3 2l-1.3 8.8M48.0 2l2.5 7.8' stroke='%23a87918' stroke-width='1.2' stroke-linecap='round' fill='none'/%3E%3Cpath d='M0.0 2l-0.9 6.7M1.7 2l-0.1 8.7M3.4 2l0.4 6.4M5.1 2l-1.4 6.8M6.9 2l-0.7 7.4M8.6 2l1.4 7.5M10.3 2l-2.9 7.1M12.0 2l-0.2 7.3M13.7 2l0.2 7.6M15.4 2l0.2 7.9M17.1 2l1.2 8.4M18.9 2l0.4 6.1M20.6 2l-2.3 8.5M22.3 2l-1.5 6.1M24.0 2l0.1 8.6M25.7 2l2.8 6.3M27.4 2l-2.6 6.5M29.1 2l1.4 7.1M30.9 2l-2.2 8.5M32.6 2l1.8 7.5M34.3 2l1.5 7.2M36.0 2l0.3 7.5M37.7 2l0.8 6.2M39.4 2l0.2 8.4M41.1 2l1.6 6.0M42.9 2l0.9 6.2M44.6 2l1.6 8.3M46.3 2l-2.5 8.1M48.0 2l-0.5 8.1' stroke='%23f5c451' stroke-width='1.05' stroke-linecap='round' fill='none'/%3E%3Cpath d='M0.0 1.5l2.2 8.1M1.7 1.5l2.4 5.8M3.4 1.5l1.2 7.8M5.1 1.5l1.1 6.9M6.9 1.5l-1.6 6.2M8.6 1.5l-1.5 6.9M10.3 1.5l1.9 6.9M12.0 1.5l-0.2 7.4M13.7 1.5l1.6 6.6M15.4 1.5l1.7 8.0M17.1 1.5l0.5 6.7M18.9 1.5l-0.8 7.1M20.6 1.5l-0.3 6.4M22.3 1.5l2.2 6.9M24.0 1.5l-1.5 6.5M25.7 1.5l0.8 7.2M27.4 1.5l0.8 5.9M29.1 1.5l-0.2 6.0M30.9 1.5l-2.4 6.2M32.6 1.5l-2.5 5.9M34.3 1.5l1.6 7.7M36.0 1.5l-2.2 6.2M37.7 1.5l-1.4 7.8M39.4 1.5l1.6 7.9M41.1 1.5l-1.6 7.7M42.9 1.5l1.5 6.0M44.6 1.5l1.6 5.9M46.3 1.5l1.1 7.9M48.0 1.5l-0.6 6.2' stroke='%23fff0be' stroke-width='0.85' stroke-linecap='round' fill='none'/%3E%3Ccircle cx='12' cy='4.5' r='1' fill='%23fff'/%3E%3Ccircle cx='36' cy='6.5' r='1' fill='%23fff'/%3E%3C/svg%3E");
+  --festive-orn-l: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='154' viewBox='0 0 120 154'%3E%3Cpath d='M30 0v118' stroke='%23c9a24b' stroke-width='1'/%3E%3Cpath d='M30 118v3.0' stroke='%23c9a24b' stroke-width='1'/%3E%3Crect x='28' y='118.5' width='4' height='3' rx='0.6' fill='%23f5c451'/%3E%3Ccircle cx='30' cy='133' r='14.5' fill='%23d13441' fill-opacity='.18'/%3E%3Ccircle cx='30' cy='133' r='12' fill='%23d13441'/%3E%3Cpath d='M21.4 135.4Q30 142.4 38.6 135.4' fill='none' stroke='%23f5c451' stroke-width='1.2' stroke-opacity='.72'/%3E%3Ccircle cx='25.9' cy='128.9' r='3.2' fill='%23fff' fill-opacity='.78'/%3E%3Cpath d='M84 0v54' stroke='%23c9a24b' stroke-width='1'/%3E%3Cg stroke='%23dbeeff' stroke-linecap='round' fill='none'%3E%3Cpath d='M70 72h28M84 58v28M74 62l20 20M74 82l20 -20' stroke-width='2.2'/%3E%3Cpath d='M84 62l-3 3m3-3l3 3M84 82l-3-3m3 3l3-3M74 72l3-3m-3 3l3 3M94 72l-3-3m3 3l-3 3' stroke-width='1.2'/%3E%3C/g%3E%3Ccircle cx='84' cy='72' r='3' fill='%23fff'/%3E%3C/svg%3E");
+  --festive-orn-r: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='154' viewBox='0 0 120 154'%3E%3Cpath d='M36 0v64' stroke='%23c9a24b' stroke-width='1'/%3E%3Cpath d='M36 62l3.8 10 10.6.6-8.2 6.8 2.6 10.2-8.8-5.6-8.8 5.6 2.6-10.2-8.2-6.8 10.6-.6z' fill='%23f5c451'/%3E%3Cpath d='M36 65l2.6 7 7.2.4-5.6 4.6 1.8 6.8-6-3.8-6 3.8 1.8-6.8-5.6-4.6 7.2-.4z' fill='%23fff0be' fill-opacity='.65'/%3E%3Cpath d='M90 0v112' stroke='%23c9a24b' stroke-width='1'/%3E%3Cpath d='M90 112v3.0' stroke='%23c9a24b' stroke-width='1'/%3E%3Crect x='88' y='112.5' width='4' height='3' rx='0.6' fill='%23f5c451'/%3E%3Ccircle cx='90' cy='127' r='14.5' fill='%23218555' fill-opacity='.18'/%3E%3Ccircle cx='90' cy='127' r='12' fill='%23218555'/%3E%3Cpath d='M81.4 129.4Q90 136.4 98.6 129.4' fill='none' stroke='%23f5c451' stroke-width='1.2' stroke-opacity='.72'/%3E%3Ccircle cx='85.9' cy='122.9' r='3.2' fill='%23fff' fill-opacity='.78'/%3E%3C/svg%3E");
+  --festive-icicles: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='10' viewBox='0 0 60 10' preserveAspectRatio='none'%3E%3Cpath d='M0 0L4 9L8 0L11 5L14 0L19 10L24 0L27.5 6L31 0L35.5 8L40 0L43 4L46 0L50 9L54 0L57 6L60 0Z' fill='%23dbeeff' fill-opacity='.85'/%3E%3C/svg%3E");
+  --festive-flakes: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240' viewBox='0 0 240 240'%3E%3Cpath d='M24 40h12M30 34v12M25.8 35.8l8.4 8.4M25.8 44.2l8.4 -8.4' stroke='%23dbeeff' stroke-opacity='0.16' stroke-width='1.5' fill='none'/%3E%3Cpath d='M146 22h8M150 18v8M147.2 19.2l5.6 5.6M147.2 24.8l5.6 -5.6' stroke='%23dbeeff' stroke-opacity='0.12' stroke-width='1' fill='none'/%3E%3Cpath d='M198 110h14M205 103v14M200.1 105.1l9.8 9.8M200.1 114.9l9.8 -9.8' stroke='%23dbeeff' stroke-opacity='0.14' stroke-width='1.75' fill='none'/%3E%3Cpath d='M86 130h8M90 126v8M87.2 127.2l5.6 5.6M87.2 132.8l5.6 -5.6' stroke='%23dbeeff' stroke-opacity='0.1' stroke-width='1' fill='none'/%3E%3Cpath d='M35 200h10M40 195v10M36.5 196.5l7 7M36.5 203.5l7 -7' stroke='%23dbeeff' stroke-opacity='0.13' stroke-width='1.25' fill='none'/%3E%3Cpath d='M164 205h12M170 199v12M165.8 200.8l8.4 8.4M165.8 209.2l8.4 -8.4' stroke='%23dbeeff' stroke-opacity='0.1' stroke-width='1.5' fill='none'/%3E%3C/svg%3E");
+  --festive-panel-flakes: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240' viewBox='0 0 240 240'%3E%3Cpath d='M24 40h12M30 34v12M25.8 35.8l8.4 8.4M25.8 44.2l8.4 -8.4M146 22h8M150 18v8M147.2 19.2l5.6 5.6M147.2 24.8l5.6 -5.6M198 110h14M205 103v14M200.1 105.1l9.8 9.8M200.1 114.9l9.8 -9.8' stroke='%23dbeeff' stroke-opacity='.045' stroke-width='1.5' fill='none'/%3E%3C/svg%3E");
+  --festive-holly: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' shape-rendering='crispEdges'%3E%3Cpath d='M1 6h2V5h3v1h1v3H6v1H3V9H1zM9 6h1V5h3v1h2v3h-2v1h-3V9H9z' fill='%2330a46c'/%3E%3Cpath d='M6 9h4v2H9v1H7v-1H6z' fill='%23e5484d'/%3E%3Cpath d='M7 9h1v1H7z' fill='%23fff'/%3E%3C/svg%3E");
+  --festive-flake: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' shape-rendering='crispEdges'%3E%3Cpath d='M5 0h2v3h3v2H7v2h3v2H7v3H5v-3H2V7h3V5H2V3h3z' fill='%23dbeeff'/%3E%3Cpath d='M4 4h1v1H4zM7 4h1v1H7zM4 7h1v1H4zM7 7h1v1H7z' fill='%23ffffff'/%3E%3C/svg%3E");
+  --festive-winter-scene: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='64' viewBox='0 0 180 64' shape-rendering='crispEdges'%3E%3Cpath d='M0 56Q36 48 72 56T144 54T180 55V64H0Z' fill='%23dbeeff' fill-opacity='.82'/%3E%3Cpath d='M82 44V25H74L87 8L100 25H92V44Z' fill='%23218555'/%3E%3Cpath d='M84 31H90M84 38H90' stroke='%23f5c451' stroke-width='2'/%3E%3Cpath d='M110 50V38H120V50Z' fill='%23d13441'/%3E%3Cpath d='M114 38V50M110 42H120' stroke='%23f5c451' stroke-width='2'/%3E%3Cpath d='M130 51V40H140V51Z' fill='%23218555'/%3E%3Cpath d='M134 40V51M130 44H140' stroke='%23f5c451' stroke-width='2'/%3E%3Cpath d='M38 50V35H52V50Z' fill='%23b82734'/%3E%3Cpath d='M44 35V50M38 41H52' stroke='%23f5c451' stroke-width='2'/%3E%3C/svg%3E");
+  --festive-pine-branch: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='58' viewBox='0 0 220 58' shape-rendering='crispEdges'%3E%3Cpath d='M12 8Q98 14 206 2' fill='none' stroke='%23b8863b' stroke-width='2'/%3E%3Cpath d='M22 9L12 3M30 10L21 2M40 10L32 3M51 11L43 3M62 12L55 4M73 13L66 5M84 13L78 5M96 14L90 6M108 13L103 6M120 12L116 5M132 11L129 4M144 9L142 3' stroke='%23218555' stroke-width='4' stroke-linecap='square'/%3E%3Cpath d='M74 16V34M128 11V28M177 6V23' stroke='%23c9a24b' stroke-width='1'/%3E%3Ccircle cx='74' cy='38' r='5' fill='%23d13441'/%3E%3Ccircle cx='128' cy='32' r='5' fill='%23f5c451'/%3E%3Ccircle cx='177' cy='27' r='5' fill='%23218555' stroke='%23f5c451' stroke-width='1'/%3E%3C/svg%3E");
+}
+
+/* ---------- Слои canvas ---------- */
+html[data-festive="on"] .festive-snow,
+html[data-festive="on"] .festive-walkers {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+html[data-festive="on"] .festive-snow {
+  z-index: -1;
+}
+
+html[data-festive="on"] .festive-walkers {
+  z-index: 90;
+  image-rendering: pixelated;
+}
+
+html[data-festive="on"][data-festive-paused] .festive-snow,
+html[data-festive="on"][data-festive-paused] .festive-walkers {
+  visibility: hidden;
+}
+
+/* ---------- Новогодняя тема (пресет палитры без перезаписи пользовательской темы) ---------- */
+html[data-festive="on"]:not([data-festive-theme="off"]) body {
+  --dark: #071310;
+  --dark-2: #0c1f1a;
+  --dark-3: #122b24;
+  --accent: #d13441;
+  --accent-rgb: 209, 52, 65;
+  --accent-alt: #b82734;
+  --accent-glow: rgba(209, 52, 65, 0.42);
+  --glass-border: rgba(245, 196, 81, 0.16);
+  --glass-border-strong: rgba(245, 196, 81, 0.3);
+  --header-bg: rgba(8, 22, 18, 0.68);
+  --modal-bg: rgba(6, 18, 15, 0.88);
+  --modal-bg-solid: #0f211c;
+  --modal-surface: #152b24;
+  --modal-surface-2: #1b362d;
+  --suggestion-bg: rgba(8, 22, 18, 0.96);
+  --scrollbar-thumb-color: #d13441;
+  --title-gradient: linear-gradient(100deg, var(--festive-snow) 0%, var(--festive-gold) 45%, var(--festive-red) 100%);
+  --end-title-gradient: linear-gradient(100deg, var(--festive-gold), var(--festive-red));
+  --modal-title-gradient: linear-gradient(110deg, #fff5d6, var(--festive-gold));
+  --body-bg:
+    radial-gradient(1100px 680px at 82% -14%, rgba(209, 52, 65, 0.12), transparent 60%),
+    radial-gradient(960px 620px at -8% 22%, rgba(33, 133, 85, 0.14), transparent 56%),
+    radial-gradient(900px 560px at 56% 115%, rgba(245, 196, 81, 0.08), transparent 62%),
+    #071310;
+}
+
+/* ---------- Палитра сайта и эффект метели ---------- */
+html[data-festive="on"] body::before {
+  background:
+    radial-gradient(36vmax 28vmax at 72% 16%, rgba(209, 52, 65, 0.11), transparent 62%),
+    radial-gradient(32vmax 26vmax at 20% 70%, rgba(33, 133, 85, 0.11), transparent 60%),
+    radial-gradient(26vmax 22vmax at 84% 86%, rgba(245, 196, 81, 0.08), transparent 65%);
+}
+
+html[data-festive="on"][data-festive-blizzard="on"]::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 89;
+  pointer-events: none;
+  background: radial-gradient(ellipse at center, transparent 58%, rgba(184, 227, 255, 0.18) 100%);
+}
+
+html[data-festive="on"] h1 {
+  background-image: linear-gradient(100deg, var(--festive-snow) 0%, var(--festive-gold) 45%, var(--festive-red) 100%);
+}
+
+html[data-festive="on"] h1::before {
+  content: '';
+  flex: none;
+  width: 0.8em;
+  height: 0.8em;
+  margin-right: 0.22em;
+  background: var(--festive-hat) center / contain no-repeat;
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+
+html[data-festive="on"] .end-of-results-title {
+  background-image: linear-gradient(100deg, var(--festive-gold), var(--festive-red));
+}
+
+html[data-festive="on"] .app-mode-btn.active {
+  box-shadow: inset 0 -3px 0 var(--festive-gold);
+}
+
+html[data-festive="on"] .mobile-nav-item.active {
+  color: var(--festive-gold);
+}
+
+/* ---------- Гирлянды ---------- */
+html[data-festive="on"]:not([data-festive-lights="off"]) .app-mode-tabs,
+html[data-festive="on"]:not([data-festive-lights="off"]) .r34-search-block {
+  position: relative;
+}
+
+html[data-festive="on"]:not([data-festive-lights="off"]) .app-mode-tabs::before,
+html[data-festive="on"]:not([data-festive-lights="off"]) .app-mode-tabs::after,
+html[data-festive="on"]:not([data-festive-lights="off"]) .r34-search-block::before,
+html[data-festive="on"]:not([data-festive-lights="off"]) .r34-search-block::after,
+html[data-festive="on"]:not([data-festive-lights="off"]) .mobile-bottom-nav::before,
+html[data-festive="on"]:not([data-festive-lights="off"]) .mobile-bottom-nav::after {
+  content: '';
+  position: absolute;
+  top: -4px;
+  left: 0;
+  right: 0;
+  height: 22px;
+  pointer-events: none;
+  background-repeat: repeat-x;
+  background-position: left top;
+  background-size: 120px 22px;
+}
+
+html[data-festive="on"]:not([data-festive-lights="off"]) .r34-search-block::before,
+html[data-festive="on"]:not([data-festive-lights="off"]) .r34-search-block::after {
+  left: 16px;
+  right: 16px;
+}
+
+html[data-festive="on"]:not([data-festive-lights="off"]) .app-mode-tabs::before,
+html[data-festive="on"]:not([data-festive-lights="off"]) .r34-search-block::before,
+html[data-festive="on"]:not([data-festive-lights="off"]) .mobile-bottom-nav::before {
+  background-image: var(--festive-garland-a);
+  animation: festiveBulbA 1.8s ease-in-out infinite;
+}
+
+html[data-festive="on"]:not([data-festive-lights="off"]) .app-mode-tabs::after,
+html[data-festive="on"]:not([data-festive-lights="off"]) .r34-search-block::after,
+html[data-festive="on"]:not([data-festive-lights="off"]) .mobile-bottom-nav::after {
+  background-image: var(--festive-garland-b);
+  animation: festiveBulbB 1.8s ease-in-out infinite;
+}
+
+html[data-festive="on"]:not([data-festive-lights="off"]) .mobile-bottom-nav::before,
+html[data-festive="on"]:not([data-festive-lights="off"]) .mobile-bottom-nav::after {
+  top: -4px;
+  height: 15px;
+  background-size: 80px 15px;
+}
+
+/* ---------- Плавающий, свёрнутый и раскрытый блок поиска ---------- */
+html[data-festive="on"]:not([data-festive-lights="off"]) .r34-search-mini {
+  background-color: rgba(8, 22, 18, 0.88);
+  background-image: linear-gradient(
+    90deg,
+    rgba(209, 52, 65, 0.9) 0%,
+    rgba(245, 196, 81, 0.95) 50%,
+    rgba(33, 133, 85, 0.9) 100%
+  );
+  background-repeat: no-repeat;
+  background-position: left top;
+  background-size: 100% 2px;
+  border-color: rgba(245, 196, 81, 0.34);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.38), inset 0 1px 0 rgba(219, 238, 255, 0.22);
+}
+
+html[data-festive="on"]:not([data-festive-lights="off"]) .r34-search-mini-icon {
+  stroke: var(--festive-gold);
+}
+
+html[data-festive="on"]:not([data-festive-lights="off"]) body.can-hover .r34-search-mini:hover,
+html[data-festive="on"]:not([data-festive-lights="off"]) body:not(.can-hover) .r34-search-mini:active {
+  background-color: rgba(14, 38, 30, 0.94);
+  border-color: rgba(245, 196, 81, 0.56);
+  color: #fff;
+}
+
+html[data-festive="on"]:not([data-festive-lights="off"]) .r34-mini-actions {
+  background: rgba(8, 22, 18, 0.88);
+  border-color: rgba(245, 196, 81, 0.32);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.38), inset 0 1px 0 rgba(219, 238, 255, 0.18);
+}
+
+html[data-festive="on"]:not([data-festive-lights="off"]) .r34-mini-action.active {
+  background: linear-gradient(135deg, var(--festive-red) 0%, #b82734 100%);
+  color: #fff;
+  box-shadow: 0 4px 14px rgba(209, 52, 65, 0.42);
+}
+
+/* При прокрутке высокая гирлянда сменяется тонкой золотистой лентой, не мешая ленте. */
+html[data-festive="on"]:not([data-festive-lights="off"]) .search-container.is-floating .r34-search-block,
+html[data-festive="on"]:not([data-festive-lights="off"]) .search-container.is-peek .r34-search-block,
+html[data-festive="on"]:not([data-festive-lights="off"]) .search-container.is-compact .r34-search-block {
+  border-color: rgba(245, 196, 81, 0.32);
+  background-image: var(--festive-flakes);
+  background-repeat: repeat;
+  background-position: center top;
+  background-size: 220px 220px;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.46), inset 0 1px 0 rgba(219, 238, 255, 0.22);
+}
+
+html[data-festive="on"]:not([data-festive-lights="off"]) .search-container.is-compact.is-compact-open .r34-search-block {
+  border-color: rgba(245, 196, 81, 0.44);
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.52), 0 0 0 1px rgba(245, 196, 81, 0.16), inset 0 1px 0 rgba(219, 238, 255, 0.26);
+}
+
+html[data-festive="on"]:not([data-festive-lights="off"]) .search-container.is-floating .r34-search-block::before,
+html[data-festive="on"]:not([data-festive-lights="off"]) .search-container.is-peek .r34-search-block::before,
+html[data-festive="on"]:not([data-festive-lights="off"]) .search-container.is-compact .r34-search-block::before {
+  top: 0;
+  left: 30px;
+  right: 30px;
+  height: 2px;
+  border-radius: 0 0 2px 2px;
+  background-image: repeating-linear-gradient(
+    90deg,
+    var(--festive-red) 0 16px,
+    var(--festive-snow) 16px 24px,
+    var(--festive-green) 24px 40px,
+    var(--festive-gold) 40px 52px
+  );
+  background-size: 52px 2px;
+  opacity: 0.92;
+  animation: none;
+}
+
+html[data-festive="on"] .search-container.is-floating .r34-search-block::after,
+html[data-festive="on"] .search-container.is-peek .r34-search-block::after,
+html[data-festive="on"] .search-container.is-compact .r34-search-block::after {
+  content: none;
+}
+
+html[data-festive="on"]:not([data-festive-lights="off"]) .r34-search-row:focus-within {
+  border-color: rgba(245, 196, 81, 0.65);
+  box-shadow: 0 0 0 2px rgba(245, 196, 81, 0.18);
+}
+
+html[data-festive="on"]:not([data-festive-lights="off"]) .r34-search-filters-btn {
+  color: var(--festive-gold);
+  border-color: rgba(245, 196, 81, 0.34);
+}
+
+html[data-festive="on"]:not([data-festive-lights="off"]) .r34-search-arrow-btn {
+  background: linear-gradient(135deg, var(--festive-red) 0%, #b82734 100%);
+  color: #fff;
+  box-shadow: 0 4px 14px rgba(209, 52, 65, 0.38);
+}
+
+html[data-festive="on"]:not([data-festive-lights="off"]) .active-tags .tag {
+  border-color: rgba(48, 164, 108, 0.45);
+  background: rgba(33, 133, 85, 0.22);
+}
+
+html[data-festive="on"]:not([data-festive-lights="off"]) .active-tags .tag.inactive {
+  border-color: rgba(184, 227, 255, 0.42);
+  background: rgba(184, 227, 255, 0.12);
+  color: var(--festive-ice);
+}
+
+html[data-festive="on"]:not([data-festive-lights="off"]) .suggestions-container {
+  border-color: rgba(245, 196, 81, 0.32);
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(219, 238, 255, 0.16);
+}
+
+html[data-festive="on"][data-festive-quality="lite"] .app-mode-tabs::before,
+html[data-festive="on"][data-festive-quality="lite"] .app-mode-tabs::after,
+html[data-festive="on"][data-festive-quality="lite"] .r34-search-block::before,
+html[data-festive="on"][data-festive-quality="lite"] .r34-search-block::after,
+html[data-festive="on"][data-festive-quality="lite"] .mobile-bottom-nav::before,
+html[data-festive="on"][data-festive-quality="lite"] .mobile-bottom-nav::after {
+  animation: none;
+}
+
+html[data-festive="on"][data-festive-quality="static"] .app-mode-tabs::before,
+html[data-festive="on"][data-festive-quality="static"] .app-mode-tabs::after,
+html[data-festive="on"][data-festive-quality="static"] .r34-search-block::before,
+html[data-festive="on"][data-festive-quality="static"] .r34-search-block::after,
+html[data-festive="on"][data-festive-quality="static"] .mobile-bottom-nav::before,
+html[data-festive="on"][data-festive-quality="static"] .mobile-bottom-nav::after {
+  animation: none;
+}
+
+html[data-festive="on"][data-festive-paused] .app-mode-tabs::before,
+html[data-festive="on"][data-festive-paused] .app-mode-tabs::after,
+html[data-festive="on"][data-festive-paused] .r34-search-block::before,
+html[data-festive="on"][data-festive-paused] .r34-search-block::after,
+html[data-festive="on"][data-festive-paused] .mobile-bottom-nav::before,
+html[data-festive="on"][data-festive-paused] .mobile-bottom-nav::after {
+  animation-play-state: paused;
+}
+
+@keyframes festiveBulbA {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.55; }
+}
+
+@keyframes festiveBulbB {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 1; }
+}
+
+/* ---------- Мишура и подвески у верхнего края страницы ---------- */
+/* Один узел под контентом (z-index: -1): прокручивается вместе со страницей и ничего не закрывает. */
+html[data-festive="on"] .festive-tinsel {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 196px;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+  background: var(--festive-swag) repeat-x left top / 260px 48px;
+}
+
+html[data-festive="on"] .festive-tinsel::before,
+html[data-festive="on"] .festive-tinsel::after {
+  content: '';
+  position: absolute;
+  top: 26px;
+  width: 120px;
+  height: 154px;
+  transform-origin: 50% 0;
+  background: var(--festive-orn-l) center top / contain no-repeat;
+  animation: festiveSwing 5.5s ease-in-out infinite alternate;
+}
+
+html[data-festive="on"] .festive-tinsel::before {
+  left: 3%;
+}
+
+html[data-festive="on"] .festive-tinsel::after {
+  right: 3%;
+  background-image: var(--festive-orn-r);
+  animation-duration: 6.5s;
+}
+
+html[data-festive="on"][data-festive-quality="lite"] .festive-tinsel::before,
+html[data-festive="on"][data-festive-quality="lite"] .festive-tinsel::after,
+html[data-festive="on"][data-festive-quality="static"] .festive-tinsel::before,
+html[data-festive="on"][data-festive-quality="static"] .festive-tinsel::after {
+  animation: none;
+}
+
+html[data-festive="on"][data-festive-paused] .festive-tinsel::before,
+html[data-festive="on"][data-festive-paused] .festive-tinsel::after {
+  animation-play-state: paused;
+}
+
+@keyframes festiveSwing {
+  from { transform: rotate(-3deg); }
+  to { transform: rotate(3deg); }
+}
+
+@media (max-width: 1099px) {
+  html[data-festive="on"] .festive-tinsel {
+    height: 30px;
+    background-size: 162px 30px;
+  }
+
+  html[data-festive="on"] h1 {
+    padding-top: 26px;
+  }
+
+  html[data-festive="on"] .festive-tinsel::before,
+  html[data-festive="on"] .festive-tinsel::after {
+    content: none;
+  }
+}
+
+/* ---------- Мелкие украшения (вне медиа) ---------- */
+html[data-festive="on"] .end-of-results-block::after {
+  content: '';
+  position: absolute;
+  top: -8px;
+  left: 14px;
+  right: 14px;
+  height: 10px;
+  pointer-events: none;
+  background: var(--festive-drift) repeat-x left bottom / 160px 10px;
+}
+
+html[data-festive="on"] .scroll-to-top-btn {
+  border-color: rgba(245, 196, 81, 0.45);
+  color: var(--festive-gold);
+}
+
+html[data-festive="on"] .r34-toast-success {
+  border-color: rgba(48, 164, 108, 0.55);
+}
+
+html[data-festive="on"] ::-webkit-scrollbar-thumb {
+  background-image: repeating-linear-gradient(
+    135deg,
+    var(--festive-red) 0 6px,
+    var(--festive-snow) 6px 12px
+  );
+}
+
+html[data-festive="on"] body.can-hover .app-mode-btn:hover {
+  color: var(--festive-gold);
+}
+
+/* Экран безопасности выглядит нейтрально: праздник на нём скрыт. */
+html[data-festive="on"] .safe-screen-overlay ~ .festive-walkers {
+  display: none;
+}
+
+/* ---------- Настройки: праздничное оформление модалки ---------- */
+html[data-festive="on"]:not([data-festive-lights="off"]) .settings-modal-card {
+  position: relative;
+  isolation: isolate;
+  border-color: rgba(245, 196, 81, 0.3);
+}
+
+html[data-festive="on"]:not([data-festive-lights="off"]) .settings-modal-card::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  background: var(--festive-flakes) repeat center top / 240px 240px;
+}
+
+html[data-festive="on"]:not([data-festive-lights="off"]) .settings-modal-card::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 10px;
+  z-index: 3;
+  pointer-events: none;
+  background: var(--festive-drift) repeat-x left bottom / 160px 10px;
+}
+
+html[data-festive="on"]:not([data-festive-lights="off"]) .settings-modal-card .settings-modal-body {
+  padding-bottom: 24px;
+}
+
+html[data-festive="on"]:not([data-festive-lights="off"]) .settings-modal-header {
+  position: relative;
+}
+
+html[data-festive="on"]:not([data-festive-lights="off"]) .settings-modal-header::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    135deg,
+    var(--festive-red) 0 8px,
+    var(--festive-snow) 8px 16px,
+    var(--festive-green) 16px 24px,
+    var(--festive-snow) 24px 32px
+  );
+}
+
+html[data-festive="on"]:not([data-festive-lights="off"]) .settings-modal-header::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -2px;
+  height: 10px;
+  pointer-events: none;
+  background: var(--festive-tinsel) repeat-x left top / 48px 10px;
+  opacity: 0.92;
+}
+
+html[data-festive="on"]:not([data-festive-lights="off"]) .settings-modal-header h2 {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--festive-gold);
+}
+
+html[data-festive="on"]:not([data-festive-lights="off"]) .settings-modal-header h2::before {
+  content: '';
+  flex: none;
+  width: 20px;
+  height: 20px;
+  pointer-events: none;
+  background: var(--festive-hat) center / contain no-repeat;
+  image-rendering: pixelated;
+}
+
+html[data-festive="on"]:not([data-festive-lights="off"]) .settings-modal-header .tutorial-badge-btn {
+  color: var(--festive-gold);
+  border-color: rgba(245, 196, 81, 0.45);
+  background: rgba(245, 196, 81, 0.1);
+}
+
+html[data-festive="on"]:not([data-festive-lights="off"]) .settings-tabs .settings-tab-btn.active {
+  color: var(--festive-gold);
+  border-bottom-color: var(--festive-gold);
+  box-shadow: inset 0 -3px 0 var(--festive-gold);
+}
+
+@media (min-width: 769px) and (min-height: 501px) {
+  html[data-festive="on"]:not([data-festive-lights="off"]) .settings-tabs .settings-tab-btn.active {
+    border-bottom-color: transparent;
+    border-left-color: var(--festive-gold);
+    box-shadow: none;
+  }
+}
+
+html[data-festive="on"]:not([data-festive-lights="off"]) .settings-modal-card .settings-section-title {
+  color: var(--festive-gold);
+  border-bottom-color: rgba(245, 196, 81, 0.28);
+}
+
+html[data-festive="on"]:not([data-festive-lights="off"]) .settings-modal-card .settings-section-title .section-icon {
+  color: var(--festive-gold);
+}
+
+html[data-festive="on"]:not([data-festive-lights="off"]) .settings-modal-card .settings-option {
+  border-color: rgba(184, 227, 255, 0.16);
+}
+
+html[data-festive="on"]:not([data-festive-lights="off"]) .settings-modal-card .info-help-box {
+  border-left-color: var(--festive-gold);
+  background: rgba(245, 196, 81, 0.08);
+}
+
+/* ---------- Блок информации о посте: 1 колонка, многоколоночный инспектор, полноэкранная панель ---------- */
+html[data-festive="on"]:not([data-festive-lights="off"]) .media-details-drawer-card {
+  position: relative;
+}
+
+html[data-festive="on"]:not([data-festive-lights="off"]) .media-details-drawer-card,
+html[data-festive="on"]:not([data-festive-lights="off"]) .r34-grid-inspector,
+html[data-festive="on"]:not([data-festive-lights="off"]) .fullscreen-info-drawer {
+  isolation: isolate;
+  border-color: rgba(245, 196, 81, 0.26);
+}
+
+html[data-festive="on"]:not([data-festive-lights="off"]) .media-details-drawer-card::before,
+html[data-festive="on"]:not([data-festive-lights="off"]) .r34-grid-inspector::before,
+html[data-festive="on"]:not([data-festive-lights="off"]) .fullscreen-info-drawer::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  background:
+    var(--festive-flakes) repeat center top / 240px 240px,
+    var(--festive-drift) repeat-x left bottom / 160px 10px;
+}
+
+html[data-festive="on"]:not([data-festive-lights="off"]) .media-details-drawer-card::after,
+html[data-festive="on"]:not([data-festive-lights="off"]) .r34-grid-inspector::after,
+html[data-festive="on"]:not([data-festive-lights="off"]) .fullscreen-info-drawer::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 8px;
+  z-index: 2;
+  pointer-events: none;
+  background: var(--festive-icicles) repeat-x left top / 60px 8px;
+  opacity: 0.78;
+}
+
+html[data-festive="on"]:not([data-festive-lights="off"]) .r34-grid-inspector-body,
+html[data-festive="on"]:not([data-festive-lights="off"]) .media-details-drawer-card,
+html[data-festive="on"]:not([data-festive-lights="off"]) .fullscreen-info-body {
+  padding-bottom: 22px;
+}
+
+html[data-festive="on"]:not([data-festive-lights="off"]) .r34-grid-inspector-header,
+html[data-festive="on"]:not([data-festive-lights="off"]) .fullscreen-info-header {
+  position: relative;
+  border-bottom-color: rgba(245, 196, 81, 0.26);
+  background: linear-gradient(180deg, rgba(245, 196, 81, 0.07), transparent);
+}
+
+html[data-festive="on"]:not([data-festive-lights="off"]) .r34-grid-inspector-header::after,
+html[data-festive="on"]:not([data-festive-lights="off"]) .fullscreen-info-header::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -2px;
+  height: 10px;
+  pointer-events: none;
+  background: var(--festive-tinsel) repeat-x left top / 48px 10px;
+  opacity: 0.92;
+}
+
+html[data-festive="on"]:not([data-festive-lights="off"]) .r34-inspector-kicker {
+  color: var(--festive-gold);
+}
+
+html[data-festive="on"]:not([data-festive-lights="off"]) .r34-inspector-kicker::before {
+  content: '';
+  display: inline-block;
+  width: 13px;
+  height: 13px;
+  margin-right: 6px;
+  vertical-align: -1px;
+  pointer-events: none;
+  background: var(--festive-flake) center / contain no-repeat;
+  image-rendering: pixelated;
+}
+
+html[data-festive="on"]:not([data-festive-lights="off"]) .fullscreen-info-title {
+  color: var(--festive-gold);
+}
+
+html[data-festive="on"]:not([data-festive-lights="off"]) .fullscreen-info-title::before {
+  content: '';
+  flex: none;
+  width: 18px;
+  height: 18px;
+  pointer-events: none;
+  background: var(--festive-hat) center / contain no-repeat;
+  image-rendering: pixelated;
+}
+
+html[data-festive="on"]:not([data-festive-lights="off"]) .fullscreen-info-title svg {
+  color: var(--festive-gold);
+  filter: none;
+}
+
+html[data-festive="on"]:not([data-festive-lights="off"]) .media-details-drawer .media-tags-group,
+html[data-festive="on"]:not([data-festive-lights="off"]) .media-details-drawer .media-authors-group,
+html[data-festive="on"]:not([data-festive-lights="off"]) .media-details-drawer .media-characters-group,
+html[data-festive="on"]:not([data-festive-lights="off"]) .r34-grid-inspector-body .media-tags-group,
+html[data-festive="on"]:not([data-festive-lights="off"]) .r34-grid-inspector-body .media-authors-group,
+html[data-festive="on"]:not([data-festive-lights="off"]) .r34-grid-inspector-body .media-characters-group,
+html[data-festive="on"]:not([data-festive-lights="off"]) .fullscreen-info-body .media-tags-group,
+html[data-festive="on"]:not([data-festive-lights="off"]) .fullscreen-info-body .media-authors-group,
+html[data-festive="on"]:not([data-festive-lights="off"]) .fullscreen-info-body .media-characters-group {
+  border-color: rgba(245, 196, 81, 0.18);
+}
+
+html[data-festive="on"]:not([data-festive-lights="off"]) .media-details-drawer .media-tag.active-tag:not(.excluded-tag),
+html[data-festive="on"]:not([data-festive-lights="off"]) .r34-grid-inspector-body .media-tag.active-tag:not(.excluded-tag),
+html[data-festive="on"]:not([data-festive-lights="off"]) .fullscreen-info-body .media-tag.active-tag:not(.excluded-tag) {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 0 10px rgba(245, 196, 81, 0.26);
+}
+
+html[data-festive="on"]:not([data-festive-lights="off"]) :is(
+  .media-details-drawer-card,
+  .r34-grid-inspector-body,
+  .fullscreen-info-body
+) :is(.r34-source-block, .media-source-block, .media-meta, .fullscreen-meta-card, .media-authors-group, .media-characters-group, .media-copyrights-group, .media-tags-group) {
+  position: relative;
+}
+
+html[data-festive="on"]:not([data-festive-lights="off"]) :is(
+  .media-details-drawer-card,
+  .r34-grid-inspector-body,
+  .fullscreen-info-body
+) :is(.r34-source-block, .media-source-block, .media-meta, .fullscreen-meta-card, .media-authors-group, .media-characters-group, .media-copyrights-group, .media-tags-group)::before,
+html[data-festive="on"]:not([data-festive-lights="off"]) .settings-option::before,
+html[data-festive="on"]:not([data-festive-lights="off"]) .settings-preview-area::before {
+  content: '';
+  position: absolute;
+  top: -3px;
+  left: 14px;
+  right: 14px;
+  height: 7px;
+  pointer-events: none;
+  background: var(--festive-section-cap) repeat-x left top / auto 7px;
+  filter: drop-shadow(0 1px 2px rgba(220, 234, 248, 0.34));
+  opacity: 0.9;
+}
+
+html[data-festive="on"]:not([data-festive-lights="off"]) :is(
+  .media-details-drawer-card,
+  .r34-grid-inspector-body,
+  .fullscreen-info-body
+) :is(.r34-source-row, .r34-source-block, .media-source-block, .media-meta, .fullscreen-meta-card, .media-authors-group, .media-characters-group, .media-copyrights-group, .media-tags-group) .media-group-title {
+  position: relative;
+}
+
+html[data-festive="on"]:not([data-festive-lights="off"]) :is(
+  .media-details-drawer-card,
+  .r34-grid-inspector-body,
+  .fullscreen-info-body
+) .media-copyrights-group .media-group-title::before {
+  content: '';
+  display: inline-block;
+  width: 13px;
+  height: 13px;
+  margin-right: 6px;
+  vertical-align: -2px;
+  pointer-events: none;
+  background: var(--festive-gift) center / contain no-repeat;
+}
+
+html[data-festive="on"]:not([data-festive-lights="off"]) :is(
+  .media-details-drawer-card,
+  .r34-grid-inspector-body,
+  .fullscreen-info-body
+) .media-general-group .media-group-title::before {
+  content: '';
+  display: inline-block;
+  width: 13px;
+  height: 13px;
+  margin-right: 6px;
+  vertical-align: -2px;
+  pointer-events: none;
+  background: var(--festive-flake) center / contain no-repeat;
+  image-rendering: pixelated;
+}
+
+html[data-festive="on"]:not([data-festive-lights="off"]) :is(
+  .media-details-drawer-card,
+  .r34-grid-inspector-body,
+  .fullscreen-info-body
+) .media-group-title--authors .media-group-icon,
+html[data-festive="on"]:not([data-festive-lights="off"]) :is(
+  .media-details-drawer-card,
+  .r34-grid-inspector-body,
+  .fullscreen-info-body
+) .media-group-title--characters .media-group-icon {
+  position: relative;
+}
+
+html[data-festive="on"]:not([data-festive-lights="off"]) :is(
+  .media-details-drawer-card,
+  .r34-grid-inspector-body,
+  .fullscreen-info-body
+) .media-group-title--authors .media-group-icon::after {
+  content: '';
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  width: 9px;
+  height: 9px;
+  pointer-events: none;
+  background: var(--festive-hat) center / contain no-repeat;
+  image-rendering: pixelated;
+}
+
+html[data-festive="on"]:not([data-festive-lights="off"]) :is(
+  .media-details-drawer-card,
+  .r34-grid-inspector-body,
+  .fullscreen-info-body
+) .media-group-title--characters .media-group-icon::after {
+  content: '✦';
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  color: var(--festive-gold);
+  font-size: 10px;
+  line-height: 1;
+  pointer-events: none;
+}
+
+html[data-festive="on"]:not([data-festive-lights="off"]) :is(
+  .media-details-drawer-card,
+  .r34-grid-inspector-body,
+  .fullscreen-info-body
+) .media-tags-title::before {
+  content: '';
+  display: inline-block;
+  width: 13px;
+  height: 13px;
+  margin-right: 6px;
+  vertical-align: -2px;
+  pointer-events: none;
+  background: var(--festive-flake) center / contain no-repeat;
+  image-rendering: pixelated;
+}
+
+html[data-festive="on"]:not([data-festive-lights="off"]) :is(
+  .media-details-drawer-card,
+  .r34-grid-inspector-body,
+  .fullscreen-info-body
+) .media-tag:not(.excluded-tag) {
+  border-color: rgba(245, 196, 81, 0.26);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+
+html[data-festive="on"]:not([data-festive-lights="off"]) :is(
+  .media-details-drawer-card,
+  .r34-grid-inspector-body,
+  .fullscreen-info-body
+) .media-tag.active-tag:not(.excluded-tag) {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 0 10px rgba(245, 196, 81, 0.26);
+}
+
+html[data-festive="on"]:not([data-festive-lights="off"]) :is(
+  .media-details-drawer-card,
+  .r34-grid-inspector-body,
+  .fullscreen-info-body
+) .media-tags-toggle-btn {
+  position: relative;
+  isolation: isolate;
+}
+
+html[data-festive="on"]:not([data-festive-lights="off"]) :is(
+  .media-details-drawer-card,
+  .r34-grid-inspector-body,
+  .fullscreen-info-body
+) .media-tags-toggle-btn::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  padding: 1px;
+  border-radius: inherit;
+  pointer-events: none;
+  background: repeating-linear-gradient(135deg, #d13441 0 4px, rgba(255, 255, 255, 0.92) 4px 8px);
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+}
+
+html[data-festive="on"]:not([data-festive-lights="off"]) .r34-grid-inspector-body,
+html[data-festive="on"]:not([data-festive-lights="off"]) .fullscreen-info-body {
+  display: flex;
+  flex-direction: column;
+  isolation: isolate;
+  background-image: var(--festive-panel-flakes);
+  background-repeat: repeat;
+  background-size: 240px 240px;
+}
+
+html[data-festive="on"]:not([data-festive-lights="off"]) .r34-grid-inspector-body::after,
+html[data-festive="on"]:not([data-festive-lights="off"]) .fullscreen-info-body::after {
+  content: '';
+  display: block;
+  flex: 0 0 64px;
+  order: 999;
+  width: min(180px, 100%);
+  max-width: 180px;
+  margin: auto 0 0 auto;
+  pointer-events: none;
+  background: var(--festive-winter-scene) right bottom / contain no-repeat;
+}
+
+html[data-festive="on"]:not([data-festive-lights="off"]) .settings-option {
+  position: relative;
+}
+
+html[data-festive="on"]:not([data-festive-lights="off"]) .settings-tabs {
+  position: relative;
+}
+
+html[data-festive="on"]:not([data-festive-lights="off"]) .app-mode-tabs {
+  position: relative;
+  z-index: 91;
+}
+
+html[data-festive="on"]:not([data-festive-lights="off"]) .app-mode-tabs > .app-mode-btn {
+  position: relative;
+  z-index: 1;
+}
+
+html[data-festive="on"]:not([data-festive-lights="off"]) .settings-modal-body {
+  background-image: var(--festive-panel-flakes);
+  background-repeat: repeat;
+  background-size: 240px 240px;
+}
+
+html[data-festive="on"]:not([data-festive-lights="off"]) .settings-modal .r34-toggle-switch input:checked + .r34-slider {
+  background: repeating-linear-gradient(135deg, #d13441 0 6px, rgba(255, 255, 255, 0.94) 6px 12px);
+  border-color: rgba(245, 196, 81, 0.72);
+  box-shadow: 0 0 10px rgba(245, 196, 81, 0.18);
+}
+
+html[data-festive="on"]:not([data-festive-lights="off"]) .settings-modal input.r34-range::-webkit-slider-thumb {
+  background: linear-gradient(135deg, #fff1bc, var(--festive-gold));
+  border-color: rgba(255, 255, 255, 0.94);
+}
+
+html[data-festive="on"]:not([data-festive-lights="off"]) .settings-modal input.r34-range::-moz-range-thumb {
+  background: linear-gradient(135deg, #fff1bc, var(--festive-gold));
+  border-color: rgba(255, 255, 255, 0.94);
+}
+
+html[data-festive="on"]:not([data-festive-lights="off"]) .r34-results-count::before,
+html[data-festive="on"]:not([data-festive-lights="off"]) .r34-results-count::after {
+  content: '❄';
+  display: inline-block;
+  margin: 0 8px;
+  color: var(--festive-ice);
+  -webkit-text-fill-color: var(--festive-ice);
+  background: none;
+  pointer-events: none;
+}
+
+html[data-festive="on"]:not([data-festive-lights="off"]) .suggestions-container::before {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  left: 12px;
+  right: 12px;
+  height: 6px;
+  pointer-events: none;
+  background: var(--festive-drift) repeat-x left top / auto 6px;
+}
+
+html[data-festive="on"]:not([data-festive-lights="off"]) .gallery-empty-msg {
+  position: relative;
+  isolation: isolate;
+}
+
+html[data-festive="on"]:not([data-festive-lights="off"]) .gallery-empty-msg .favorites-heart-wrap {
+  position: relative;
+  display: inline-block;
+  vertical-align: middle;
+}
+
+html[data-festive="on"]:not([data-festive-lights="off"]) .gallery-empty-msg .favorites-heart-wrap::after {
+  content: '';
+  position: absolute;
+  top: -6px;
+  right: -5px;
+  width: 14px;
+  height: 14px;
+  pointer-events: none;
+  background: var(--festive-hat) center / contain no-repeat;
+  image-rendering: pixelated;
+}
+
+html[data-festive="on"]:not([data-festive-lights="off"]) .gallery-empty-msg::before,
+html[data-festive="on"]:not([data-festive-lights="off"]) .gallery-empty-msg::after {
+  content: '';
+  position: absolute;
+  top: -12px;
+  width: 12px;
+  height: 12px;
+  pointer-events: none;
+  background: var(--festive-flake) center / contain no-repeat;
+  image-rendering: pixelated;
+}
+
+html[data-festive="on"]:not([data-festive-lights="off"]) .gallery-empty-msg::before {
+  left: 8px;
+}
+
+html[data-festive="on"]:not([data-festive-lights="off"]) .gallery-empty-msg::after {
+  right: 8px;
+}
+
+html[data-festive="on"]:not([data-festive-lights="off"]) .scroll-to-top-btn {
+  position: fixed;
+}
+
+html[data-festive="on"]:not([data-festive-lights="off"]) .scroll-to-top-btn::after {
+  content: '';
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  width: 12px;
+  height: 12px;
+  pointer-events: none;
+  background: var(--festive-hat) center / contain no-repeat;
+  image-rendering: pixelated;
+}
+
+html[data-festive="on"]:not([data-festive-lights="off"]) .r34-pagination-btn {
+  position: relative;
+}
+
+html[data-festive="on"]:not([data-festive-lights="off"]) .r34-pagination-btn::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 7px;
+  right: 7px;
+  height: 5px;
+  pointer-events: none;
+  background: var(--festive-drift) repeat-x left top / auto 5px;
+}
+
+html[data-festive="on"]:not([data-festive-lights="off"]) .end-of-results-subtitle::after {
+  content: '';
+  display: block;
+  width: min(180px, 100%);
+  height: 64px;
+  margin: 10px auto 0;
+  pointer-events: none;
+  background: var(--festive-winter-scene) center / contain no-repeat;
+}
+
+@media (min-width: 769px) and (min-height: 700px) {
+  html[data-festive="on"]:not([data-festive-lights="off"]) .settings-tabs::before,
+  html[data-festive="on"]:not([data-festive-lights="off"]) .settings-tabs::after {
+    content: '';
+    display: block;
+    pointer-events: none;
+  }
+
+  html[data-festive="on"]:not([data-festive-lights="off"]) .settings-tabs::before {
+    order: 99;
+    flex: 0 0 58px;
+    margin-top: auto;
+    background: var(--festive-pine-branch) center / contain no-repeat;
+  }
+
+  html[data-festive="on"]:not([data-festive-lights="off"]) .settings-tabs::after {
+    order: 100;
+    flex: 0 0 64px;
+    width: 100%;
+    background: var(--festive-winter-scene) center / contain no-repeat;
+  }
+
+  html[data-festive="on"]:not([data-festive-lights="off"]) .settings-tab-btn {
+    position: relative;
+    padding-right: 34px;
+  }
+
+  html[data-festive="on"]:not([data-festive-lights="off"]) .settings-tabs .settings-tab-btn.active::after {
+    content: '✦';
+    position: absolute;
+    right: 13px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--festive-gold);
+    font-size: 13px;
+    pointer-events: none;
+  }
+}
+
+@media (max-width: 768px), (max-height: 699px) {
+  html[data-festive="on"]:not([data-festive-lights="off"]) .r34-grid-inspector-body::after,
+  html[data-festive="on"]:not([data-festive-lights="off"]) .settings-tabs::before,
+  html[data-festive="on"]:not([data-festive-lights="off"]) .settings-tabs::after {
+    display: none;
+  }
+}
+
+@media (max-height: 699px) {
+  html[data-festive="on"]:not([data-festive-lights="off"]) .fullscreen-info-body::after {
+    display: none;
+  }
+}
+
+@media (max-width: 768px) and (min-height: 700px) {
+  html[data-festive="on"]:not([data-festive-lights="off"]) .fullscreen-info-body::after {
+    display: none;
+  }
+
+  html[data-festive="on"]:not([data-festive-lights="off"]) .fullscreen-info-body[data-festive-scene="available"]::after {
+    display: block;
+  }
+}
+
+@media (max-width: 768px) {
+  html[data-festive="on"]:not([data-festive-lights="off"]) .settings-option {
+    min-width: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-festive="on"] .festive-tinsel::before,
+  html[data-festive="on"] .festive-tinsel::after,
+  html[data-festive="on"] .app-mode-tabs::before,
+  html[data-festive="on"] .app-mode-tabs::after,
+  html[data-festive="on"] .r34-search-block::before,
+  html[data-festive="on"] .r34-search-block::after,
+  html[data-festive="on"] .mobile-bottom-nav::before,
+  html[data-festive="on"] .mobile-bottom-nav::after {
+    animation: none;
+  }
+}

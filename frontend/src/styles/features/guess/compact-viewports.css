@@ -1,0 +1,219 @@
+@media (orientation: landscape) and (max-height: 560px) and (max-width: 900px) {
+  .game-overlay.guess-mobile-shell .guess-shell {
+    gap: 6px;
+    padding-top: max(8px, env(safe-area-inset-top, 8px));
+    padding-bottom: max(8px, env(safe-area-inset-bottom, 8px));
+  }
+
+  .game-overlay.guess-mobile-shell .guess-header {
+    padding: 0 0 2px;
+  }
+
+  .game-overlay.guess-mobile-shell .guess-vs-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    flex: 1 1 auto;
+    align-items: stretch;
+    gap: 10px;
+    min-height: 0;
+  }
+
+  .game-overlay.guess-mobile-shell .guess-slot {
+    min-width: 0;
+    padding: 6px;
+    gap: 4px;
+  }
+
+  .game-overlay.guess-mobile-shell .guess-img-wrap,
+  .game-overlay.guess-mobile-shell .guess-online-shell .guess-img-wrap {
+    height: clamp(120px, 34dvh, 170px);
+    min-height: 0;
+    max-height: none;
+  }
+
+  .game-overlay.guess-mobile-shell .guess-art-nav {
+    top: 50%;
+    bottom: auto;
+    transform: translateY(-50%);
+    width: 34px;
+    height: 34px;
+  }
+  .game-overlay.guess-mobile-shell .guess-art-nav:active {
+    transform: translateY(-50%) scale(0.9);
+  }
+
+  .game-overlay.guess-mobile-shell .guess-vs-badge {
+    top: 40%;
+  }
+
+  .game-overlay.guess-mobile-shell .guess-vs-badge span {
+    width: 28px;
+    height: 28px;
+  }
+
+  .game-overlay.guess-mobile-shell .guess-name {
+    min-height: 1.25em;
+    font-size: 0.84rem;
+    -webkit-line-clamp: 1;
+  }
+
+  .game-overlay.guess-mobile-shell .guess-type {
+    min-height: 20px;
+  }
+
+  .game-overlay.guess-mobile-shell .guess-type-chip {
+    min-height: 20px;
+    padding: 3px 7px;
+    font-size: 0.65rem;
+  }
+
+  .game-overlay.guess-mobile-shell .guess-count {
+    font-size: clamp(1rem, 4vw, 1.3rem);
+  }
+
+  .game-overlay.guess-mobile-shell .guess-count-label {
+    font-size: 0.62rem;
+  }
+
+  .game-overlay.guess-mobile-shell .guess-prompt {
+    min-height: 0;
+    padding: 6px 9px;
+    font-size: 0.78rem;
+    line-height: 1.25;
+  }
+
+  .game-overlay.guess-mobile-shell .guess-prompt:not(.guess-next) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 6px;
+    padding: 6px 9px;
+  }
+
+  .game-overlay.guess-mobile-shell .guess-prompt-num {
+    padding: 3px 8px;
+    font-size: 0.85rem;
+  }
+
+  .game-overlay.guess-mobile-shell .guess-actions {
+    gap: 8px;
+    padding-top: 6px;
+  }
+
+  .game-overlay.guess-mobile-shell .guess-btn {
+    min-height: 48px;
+    padding: 8px;
+    border-radius: 12px;
+    font-size: 0.9rem;
+    gap: 5px;
+  }
+
+  .game-overlay.guess-mobile-shell .guess-question {
+    min-height: 0;
+    font-size: 0.95rem;
+  }
+}
+
+@media (orientation: portrait) and (max-height: 800px) and (max-width: 720px) {
+  .game-overlay.guess-mobile-shell .guess-shell {
+    gap: 6px;
+    padding-top: max(8px, env(safe-area-inset-top, 8px));
+    padding-bottom: max(8px, env(safe-area-inset-bottom, 8px));
+  }
+
+  .game-overlay.guess-mobile-shell .guess-header {
+    padding: 0 0 2px;
+  }
+
+  .game-overlay.guess-mobile-shell .guess-close {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .game-overlay.guess-mobile-shell .guess-question {
+    flex-shrink: 0;
+    min-height: 1.2em;
+    font-size: 0.9rem;
+  }
+
+  .game-overlay.guess-mobile-shell .guess-vs-row {
+    gap: 7px;
+  }
+
+  .game-overlay.guess-mobile-shell .guess-slot {
+    padding: 5px 5px 8px;
+    gap: 4px;
+  }
+
+  .game-overlay.guess-mobile-shell .guess-img-wrap {
+    height: clamp(190px, 34dvh, 255px);
+    min-height: 0;
+    max-height: none;
+  }
+
+  .game-overlay.guess-mobile-shell .guess-online-shell .guess-img-wrap {
+    height: clamp(168px, 28.5dvh, 225px);
+    max-height: none;
+  }
+
+  .game-overlay.guess-mobile-shell .guess-vs-badge {
+    top: clamp(92px, 17dvh, 126px);
+  }
+
+  .game-overlay.guess-mobile-shell .guess-vs-badge span {
+    width: 26px;
+    height: 26px;
+    font-size: 0.52rem;
+  }
+
+  .game-overlay.guess-mobile-shell .guess-name {
+    min-height: 2.25em;
+    font-size: 0.82rem;
+    line-height: 1.15;
+  }
+
+  .game-overlay.guess-mobile-shell .guess-type {
+    min-height: 22px;
+  }
+
+  .game-overlay.guess-mobile-shell .guess-type-chip {
+    min-height: 21px;
+    padding: 2px 8px;
+    font-size: 0.67rem;
+  }
+
+  .game-overlay.guess-mobile-shell .guess-count {
+    font-size: 1.14rem;
+  }
+
+  .game-overlay.guess-mobile-shell .guess-count-label {
+    font-size: 0.6rem;
+  }
+
+  .game-overlay.guess-mobile-shell .guess-prompt:not(.guess-next) {
+    gap: 1px;
+    padding: 5px 8px;
+    font-size: 0.78rem;
+    line-height: 1.2;
+  }
+
+  .game-overlay.guess-mobile-shell .guess-prompt-num {
+    padding: 3px 7px;
+    font-size: 0.82rem;
+  }
+
+  .game-overlay.guess-mobile-shell .guess-actions {
+    gap: 8px;
+    padding: 6px 0 0;
+  }
+
+  .game-overlay.guess-mobile-shell .guess-btn {
+    min-height: 48px;
+    padding: 8px;
+    border-radius: 12px;
+    font-size: 0.9rem;
+    gap: 5px;
+  }
+}
+

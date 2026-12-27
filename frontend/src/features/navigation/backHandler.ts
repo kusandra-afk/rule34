@@ -10,7 +10,7 @@
  *     second press (double-back to close the app).
  */
 
-import { getSafeScreen } from '../../app/state/safeScreenState';
+import { getSafeScreen } from '../../shared/state/safeScreenState';
 
 function click(selector: string): boolean {
     const el = document.querySelector<HTMLElement>(selector);

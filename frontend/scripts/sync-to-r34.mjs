@@ -8,6 +8,8 @@ const distDir = resolve(rootDir, 'frontend/dist');
 const r34Dir = resolve(rootDir, 'R34');
 const r34StaticDir = resolve(r34Dir, 'static');
 const r34AssetsDir = resolve(r34StaticDir, 'assets');
+const distIconsDir = resolve(distDir, 'static/icons');
+const r34IconsDir = resolve(r34StaticDir, 'icons');
 const r34VendorDir = resolve(r34StaticDir, 'js/vendor');
 
 if (!existsSync(resolve(distDir, 'index.html')) || !existsSync(resolve(distDir, 'login.html'))) {
@@ -31,6 +33,13 @@ if (existsSync(distAssetsDir)) {
   cpSync(distAssetsDir, r34AssetsDir, { recursive: true });
 }
 
+if (existsSync(r34IconsDir)) {
+  rmSync(r34IconsDir, { recursive: true, force: true });
+}
+if (existsSync(distIconsDir)) {
+  cpSync(distIconsDir, r34IconsDir, { recursive: true });
+}
+
 // Keep local PeerJS runtime at the exact URL expected by services/multiplayer.ts.
 const distPeerJs = resolve(distDir, 'static/js/vendor/peerjs.min.js');
 if (existsSync(distPeerJs)) {
@@ -38,4 +47,4 @@ if (existsSync(distPeerJs)) {
   copyFileSync(distPeerJs, resolve(r34VendorDir, 'peerjs.min.js'));
 }
 
-console.log('Synced frontend/dist -> R34/ (index.html, login.html, static/assets, static/js/vendor/peerjs.min.js)');
+console.log('Synced frontend/dist -> R34/ (index.html, login.html, static/assets, static/icons, static/js/vendor/peerjs.min.js)');

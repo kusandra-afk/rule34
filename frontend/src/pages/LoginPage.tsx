@@ -1,13 +1,16 @@
 import React, { useEffect, useState } from 'react';
-import { useI18n } from '../shared/i18n/useI18n';
+import { useLoginI18n } from '../shared/i18n/loginI18n';
 import type { Language, LoginResponse } from '../shared/types/index';
+import { IS_WEB } from '../shared/runtime';
+import { setWebCredentials } from '../shared/services/webCreds';
+import { apiFetch } from '../shared/services/backend';
 
 /**
  * 1:1 React + TypeScript port of R34/login.html + R34/static/js/login.js.
  * Keeps identical DOM structure, CSS classes, IDs, API contract, and i18n behavior.
  */
 export function LoginPage() {
-  const { language, setLanguage, t } = useI18n();
+  const { language, setLanguage, t } = useLoginI18n();
   const [userId, setUserId] = useState('');
   const [apiKey, setApiKey] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -34,22 +37,66 @@ export function LoginPage() {
       return;
     }
 
+    if (IS_WEB && !/^\d+$/.test(trimmedUserId)) {
+      setError(t('User ID должен состоять только из цифр!'));
+      return;
+    }
+
     setSubmitting(true);
     const controller = new AbortController();
     const timeoutId = window.setTimeout(() => controller.abort(), 30000);
 
     try {
-      const resp = await fetch('/api_key_login_ajax', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ user_id: trimmedUserId, api_key: trimmedApiKey }),
-        signal: controller.signal,
-      });
-      const data = (await resp.json()) as LoginResponse;
-      if (data.ok) {
-        window.location.href = '/';
+      if (IS_WEB) {
+        const params = new URLSearchParams({
+          page: 'dapi',
+          s: 'post',
+          q: 'index',
+          json: '1',
+          limit: '1',
+          user_id: trimmedUserId,
+          api_key: trimmedApiKey,
+        });
+        const resp = await fetch(`https://api.rule34.xxx/index.php?${params.toString()}`, {
+          signal: controller.signal,
+          cache: 'no-store',
+        });
+        const text = await resp.text();
+        let parsed: unknown = null;
+        try {
+          parsed = JSON.parse(text);
+        } catch {
+          parsed = null;
+        }
+        const errorObject =
+          parsed !== null &&
+          typeof parsed === 'object' &&
+          !Array.isArray(parsed) &&
+          Object.prototype.hasOwnProperty.call(parsed, 'error');
+        if (
+          !resp.ok ||
+          text.includes('Missing authentication') ||
+          errorObject ||
+          !Array.isArray(parsed)
+        ) {
+          setError(t('Ошибка! Неверный user_id или api_key. Проверьте данные и повторите попытку.'));
+          return;
+        }
+        setWebCredentials({ user_id: trimmedUserId, api_key: trimmedApiKey });
+        window.location.href = './';
       } else {
-        setError(data.error || t('Ошибка! Неверный user_id или api_key.'));
+        const resp = await apiFetch('/api_key_login_ajax', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ user_id: trimmedUserId, api_key: trimmedApiKey }),
+          signal: controller.signal,
+        });
+        const data = (await resp.json()) as LoginResponse;
+        if (data.ok) {
+          window.location.href = '/';
+        } else {
+          setError(data.error || t('Ошибка! Неверный user_id или api_key.'));
+        }
       }
     } catch (err) {
       console.error('Login request error:', err);
@@ -85,7 +132,7 @@ export function LoginPage() {
               <path d="M7 11V7a5 5 0 0 1 10 0v4" />
             </svg>
           </div>
-          <h2>{t('Вход через Rule34 API')}</h2>
+          <h1>{t('Вход через Rule34 API')}</h1>
           <div
             className="login-lang-switch"
             id="loginLangSwitch"

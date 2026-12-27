@@ -5,6 +5,14 @@
  * никогда не блокирует саму механику игры.
  */
 import { fetchPosts } from '../../../shared/services/api';
+import { IS_WEB } from '../../../shared/runtime';
+import { showToast } from '../../../shared/utils/toast';
+import {
+    hasCachedGuessClassification,
+    prefetchGuessClassifications,
+    requestGuessClassification,
+    type GuessClassificationResult,
+} from './guessClassification';
 
 const BEST_SCORE_KEY = 'r34_guess_best_score';
 
@@ -240,6 +248,8 @@ export interface GuessResult {
 }
 
 export class GuessGame {
+    private _webClassificationNoticeShown = false;
+
     getGallery: () => any;
     pool: GuessEntry[];
     byTag: Map<string, GuessEntry>;
@@ -250,7 +260,7 @@ export class GuessGame {
     score: number;
     best: number;
     active: boolean;
-    _classifyCache: Map<string, any>;
+    _classifyCache: Map<string, GuessClassificationResult>;
     _warmedKeys: Set<string>;
 
     constructor({ getGallery }: { getGallery?: () => any } = {}) {
@@ -581,19 +591,20 @@ export class GuessGame {
         return `${entry.tag}|${(entry.copyrightTags || []).join('|')}`;
     }
 
-    async classify(entry: GuessEntry): Promise<any> {
+    async classify(entry: GuessEntry): Promise<GuessClassificationResult | null> {
         const key = this._entryClassifyKey(entry);
         const cached = this._classifyCache.get(key);
         if (cached) return cached;
         try {
-            const resp = await fetch('/api/game/classify', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ characterTag: entry.tag, copyrightTags: entry.copyrightTags }),
-            });
-            if (!resp.ok) return null;
-            const data = await resp.json();
-            const result = data && data.ok ? data.result : null;
+            const outcome = await requestGuessClassification(entry.tag, entry.copyrightTags);
+            if (!outcome.result) {
+                if (IS_WEB && outcome.status === 503 && !this._webClassificationNoticeShown) {
+                    this._webClassificationNoticeShown = true;
+                    showToast('Определение франшизы временно недоступно в веб-версии.', 'info');
+                }
+                return null;
+            }
+            const result = outcome.result;
             if (result && !result.degraded && !result.failed) {
                 this._classifyCache.set(key, result);
             }
@@ -612,17 +623,21 @@ export class GuessGame {
 
         for (const e of candidates) {
             const key = this._entryClassifyKey(e);
-            if (this._classifyCache.has(key) || this._warmedKeys.has(key)) continue;
+            if (
+                this._classifyCache.has(key) ||
+                this._warmedKeys.has(key) ||
+                hasCachedGuessClassification(e.tag, e.copyrightTags)
+            ) {
+                continue;
+            }
             this._warmedKeys.add(key);
             items.push({ characterTag: e.tag, copyrightTags: e.copyrightTags });
             if (items.length >= 8) break;
         }
 
         if (!items.length) return;
-        fetch('/api/game/prefetch', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ items }),
-        }).catch(() => {});
+        void prefetchGuessClassifications(items).catch((error) => {
+            console.warn('[GuessGame] Classification prefetch failed:', error);
+        });
     }
 }

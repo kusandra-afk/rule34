@@ -1,0 +1,16 @@
+@media (max-width: 390px) {
+    .puzzle-title-sub,
+    .puzzle-badge-label {
+        display: none;
+    }
+
+    .puzzle-stats-row {
+        gap: 4px 10px;
+    }
+
+    .puzzle-overlay .puzzle-badge.puzzle-completed-btn {
+        padding: 4px 8px;
+        font-size: 0.72rem;
+    }
+}
+

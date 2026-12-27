@@ -1,0 +1,306 @@
+/* ═══════════════════════════════════════════════════════════════
+   ОБЩАЯ ОБОЛОЧКА МЕНЮ, НАСТРОЙКИ КОМНАТЫ И ЛОББИ ДЛЯ ВСЕХ ИГР
+   Единый полноэкранный workspace (100vw × 100dvh), созданный по
+   эталону Пазлов: шапка во всю ширину, центрированная рабочая
+   область (--gm-rail), закреплённая нижняя панель действий,
+   карточки режимов, список игроков, логи подключения и экран синка.
+
+   Игры подключают свои уникальные блоки (например, превью картинки
+   в пазле или выбор цели по очкам в «Больше / Меньше») отдельными
+   CSS-файлами поверх этих базовых классов `.gm-*`.
+   ═══════════════════════════════════════════════════════════════ */
+
+@keyframes gmShellFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.game-overlay.gm-overlay {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  justify-content: safe center;
+  overscroll-behavior: contain;
+}
+
+.game-overlay.gm-overlay > .game-card {
+  flex: 0 0 auto;
+  margin: 0 auto;
+}
+
+.game-overlay.gm-overlay.gm-overlay--shell {
+  padding: 0;
+  justify-content: stretch;
+  align-items: stretch;
+  overflow: hidden;
+  background: radial-gradient(circle at 50% -10%, rgba(28, 26, 46, 0.99), rgba(10, 11, 18, 1));
+}
+
+.game-card.gm-modal-shell {
+  --gm-rail: 940px;
+  background: radial-gradient(circle at 50% -10%, rgba(28, 26, 46, 0.985), rgba(10, 11, 18, 0.995));
+  color: #f8fafc;
+  width: 100%;
+  max-width: 100%;
+  height: 100%;
+  height: 100dvh;
+  max-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  gap: 0;
+  border-radius: 0;
+  border: none;
+  box-shadow: none;
+  text-align: left;
+  overflow: hidden;
+  margin: 0;
+  position: relative;
+  animation: gmShellFadeIn 0.18s var(--ease);
+}
+
+.game-card.gm-modal-shell.gm-shell--setup {
+  --gm-rail: 1020px;
+}
+
+.game-card.gm-modal-shell.gm-shell--lobby {
+  --gm-rail: 1140px;
+}
+
+.game-card.gm-modal-shell.gm-shell--sync {
+  --gm-rail: 520px;
+}
+
+/* ═══ Полноширинная шапка (содержимое выровнено по --gm-rail) ═══ */
+.gm-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: max(16px, env(safe-area-inset-top, 16px));
+  padding-bottom: 14px;
+  padding-left: max(24px, env(safe-area-inset-left, 0px), calc((100% - var(--gm-rail, 940px)) / 2));
+  padding-right: max(24px, env(safe-area-inset-right, 0px), calc((100% - var(--gm-rail, 940px)) / 2));
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(15, 17, 26, 0.72);
+  flex-shrink: 0;
+}
+
+.gm-modal-header-main {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.gm-hero-badge {
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--accent, #ff3b6b);
+  background: rgba(var(--accent-rgb), 0.14);
+  border: 1px solid rgba(var(--accent-rgb), 0.3);
+}
+
+.gm-hero-badge--online {
+  color: #fbbf24;
+  background: rgba(245, 158, 11, 0.14);
+  border-color: rgba(245, 158, 11, 0.32);
+}
+
+.gm-title-group {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.gm-modal-title {
+  font-size: clamp(1.14rem, 2.2vw, 1.45rem);
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: -0.015em;
+  margin: 0;
+  color: #fff;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.gm-modal-subtitle {
+  font-size: 0.85rem;
+  color: rgba(255, 255, 255, 0.62);
+  margin: 3px 0 0;
+  line-height: 1.35;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gm-icon-btn,
+.gm-close-btn {
+  flex-shrink: 0;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: rgba(255, 255, 255, 0.84);
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease);
+}
+
+body.can-hover .gm-icon-btn:hover,
+body.can-hover .gm-close-btn:hover {
+  background: rgba(255, 255, 255, 0.14);
+  border-color: var(--accent, #ff3b6b);
+  color: #fff;
+}
+
+.gm-icon-btn:active,
+.gm-close-btn:active {
+  background: rgba(255, 255, 255, 0.18);
+  border-color: var(--accent, #ff3b6b);
+  color: #fff;
+  transform: scale(0.94);
+}
+
+.gm-beta {
+  font-size: 0.62rem;
+  background: rgba(245, 158, 11, 0.16);
+  border: 1px solid rgba(245, 158, 11, 0.42);
+  color: #fcd34d;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  line-height: 1.3;
+}
+
+/* ═══ Прокручиваемая рабочая область ═══ */
+.gm-modal-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding-top: 24px;
+  padding-bottom: max(24px, env(safe-area-inset-bottom, 24px));
+  padding-left: max(24px, env(safe-area-inset-left, 0px), calc((100% - var(--gm-rail, 940px)) / 2));
+  padding-right: max(24px, env(safe-area-inset-right, 0px), calc((100% - var(--gm-rail, 940px)) / 2));
+}
+
+.gm-shell--menu .gm-modal-body,
+.gm-shell--setup .gm-modal-body,
+.gm-shell--sync .gm-modal-body {
+  justify-content: flex-start;
+  justify-content: safe center;
+}
+
+@media (min-width: 900px) {
+  .gm-shell--setup .gm-modal-body {
+    justify-content: flex-start;
+    padding-top: 28px;
+    gap: 16px;
+  }
+}
+
+/* ═══ Нижняя панель действий во всю ширину ═══ */
+.gm-modal-footer {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 14px;
+  padding-bottom: max(14px, env(safe-area-inset-bottom, 14px));
+  padding-left: max(24px, env(safe-area-inset-left, 0px), calc((100% - var(--gm-rail, 940px)) / 2));
+  padding-right: max(24px, env(safe-area-inset-right, 0px), calc((100% - var(--gm-rail, 940px)) / 2));
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(12, 14, 22, 0.9);
+}
+
+.gm-modal-footer .game-back-btn {
+  min-height: 44px;
+  padding: 10px 18px;
+  border-radius: 12px;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.gm-modal-footer--lobby {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: stretch;
+  gap: 12px;
+}
+
+.gm-modal-footer--lobby .gm-leave {
+  order: 1;
+  width: auto;
+  min-height: 46px;
+  padding: 10px 20px;
+  border-radius: 14px;
+  font-size: 0.9rem;
+}
+
+.gm-modal-footer--lobby .gm-start {
+  order: 2;
+  width: 100%;
+  min-height: 48px;
+  border-radius: 14px;
+}
+
+.gm-start:disabled {
+  opacity: 0.58;
+  cursor: not-allowed;
+  box-shadow: none;
+  filter: saturate(0.55);
+}
+
+.gm-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.gm-section-title {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--accent, #ff3b6b);
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  margin: 0;
+}
+
+.gm-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.56);
+}
+
+.gm-hint {
+  font-size: 0.76rem;
+  color: rgba(255, 255, 255, 0.5);
+}
+

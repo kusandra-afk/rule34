@@ -1,4 +1,5 @@
 import { fetchPuzzleCompleted, savePuzzleCompleted, fetchPostById } from '../../../shared/services/api';
+import { apiFetch } from '../../../shared/services/backend';
 
 export class PuzzleStorage {
     static getVariantPieces(variant: any): number {
@@ -121,7 +122,7 @@ export class PuzzleStorage {
     }
 
     static async _postAction(action: string, postId: string): Promise<boolean> {
-        const resp = await fetch('/api/puzzle-completed', {
+            const resp = await apiFetch('/api/puzzle-completed', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ action, postId })
@@ -144,7 +145,7 @@ export class PuzzleStorage {
 
     static async fetchTrash(): Promise<any[]> {
         try {
-            const resp = await fetch('/api/puzzle-completed?includeDeleted=1');
+            const resp = await apiFetch('/api/puzzle-completed?includeDeleted=1');
             if (!resp.ok) return [];
             const data = await resp.json();
             const list = Array.isArray(data.puzzles) ? data.puzzles : [];

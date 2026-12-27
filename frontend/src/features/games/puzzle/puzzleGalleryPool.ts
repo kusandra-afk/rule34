@@ -1,6 +1,6 @@
 import { buildGalleryQuery, fetchPosts, isGifFileUrl } from '../../../shared/services/api';
-import { setForceLoadPosts } from '../../../app/state/puzzleState';
-import { getSavedExcludedTags } from '../../../app/init/initServerSync';
+import { setForceLoadPosts } from '../../../shared/state/puzzleState';
+import { getSavedExcludedTags } from '../../../shared/services/serverSync';
 import type { Post } from '../../../shared/types/index';
 
 interface BackgroundPuzzlePoolState {

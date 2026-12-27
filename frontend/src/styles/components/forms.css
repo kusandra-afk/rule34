@@ -18,8 +18,6 @@
   font-size: 0.92rem;
   font-family: inherit;
   outline: none;
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
   transition: border-color var(--dur, 0.2s) var(--ease-out), box-shadow var(--dur, 0.2s) var(--ease-out), background var(--dur, 0.2s) var(--ease-out);
 }
 
@@ -81,8 +79,6 @@ body.can-hover .r34-input-mini:hover, body:not(.can-hover) .r34-input-mini:activ
   cursor: pointer;
   appearance: none;
   -webkit-appearance: none;
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
   transition: border-color var(--dur, 0.2s) var(--ease-out), box-shadow var(--dur, 0.2s) var(--ease-out), background var(--dur, 0.2s) var(--ease-out);
 }
 
@@ -133,8 +129,6 @@ body.can-hover .r34-select:hover, body:not(.can-hover) .r34-select:active {
   gap: 8px;
   cursor: pointer;
   text-align: left;
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
   transition: background-color var(--transition-speed, 0.2s) var(--ease),
               border-color var(--transition-speed, 0.2s) var(--ease),
               box-shadow var(--transition-speed, 0.2s) var(--ease);
@@ -196,8 +190,6 @@ body.can-hover .r34-custom-dropdown-trigger:hover, body:not(.can-hover) .r34-cus
   background: var(--suggestion-bg, rgba(13, 15, 22, 0.96));
   border: 1px solid var(--glass-border-strong);
   border-radius: var(--radius-md, 14px);
-  backdrop-filter: blur(28px);
-  -webkit-backdrop-filter: blur(28px);
   box-shadow: 0 16px 40px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.05);
   opacity: 0;
   visibility: hidden;

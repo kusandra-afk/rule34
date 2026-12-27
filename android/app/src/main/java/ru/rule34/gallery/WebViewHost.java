@@ -60,7 +60,7 @@ public class WebViewHost {
         // не отдаёт в JavaScript, и вызовы молча падают.
         webView.addJavascriptInterface(new UpdateManager.UpdateBridge(updates), "R34AppUpdate");
         webView.addJavascriptInterface(
-                new FullscreenController.FullscreenBridge(fullscreen, ui), "R34AppShell");
+                new FullscreenController.FullscreenBridge(fullscreen, ui, activity.getApplicationContext()), "R34AppShell");
         webView.addJavascriptInterface(new ClipboardBridge(activity), "R34Clipboard");
         webView.addJavascriptInterface(new MediaDownloads.DownloadBridge(downloads), "R34Download");
         webView.addJavascriptInterface(backup, "R34Backup");
@@ -124,11 +124,12 @@ public class WebViewHost {
             public void onPageFinished(WebView view, String url) {
                 overlay.setVisibility(LinearLayout.GONE);
                 // Отступ от строки состояния уже даёт оболочка (applyInsets).
-                // Без этого поиск прилипает ещё ниже на высоту строки состояния.
+                // Вместо инъекции <style> с !important помечаем платформу:
+                // правило html[data-platform="android"] .search-container { top: 0; }
+                // живёт в frontend/src/styles/search.css.
                 view.evaluateJavascript(
-                        "(function(){var s=document.createElement('style');" +
-                        "s.textContent='.search-container{top:0 !important;}';" +
-                        "document.head.appendChild(s);})();", null);
+                        "(function(){document.documentElement.dataset.platform='android';})();",
+                        null);
             }
         });
 

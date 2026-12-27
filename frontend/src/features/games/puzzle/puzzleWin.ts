@@ -1,6 +1,6 @@
 import { icon } from '../../../shared/utils/icons';
 import { playSound } from './puzzleAudio';
-import { spawnConfetti } from './puzzleConfetti';
+import { shouldSkipConfetti, spawnConfetti } from './puzzleConfetti';
 import { PuzzleStorage } from './puzzleStorage';
 import { clearResume } from './resume';
 
@@ -91,8 +91,23 @@ export function onWin(game: any): void {
     if (game.isOnline && game.onlineManager) {
         game.onlineManager.sendWinEvent(game.seconds, game.moves, game.isSurrendered);
     }
+    const isLiteMode = Boolean(game.lowPowerMode || game.puzzlePerfMode || game.reducedMotion || shouldSkipConfetti());
     if (game.board) {
         game.board.classList.add('won');
+        if (!isLiteMode) {
+            const maxRow = Math.max(1, (game.rows || 1) - 1);
+            game.tiles?.forEach((tile: any) => {
+                const el = game.tileElements?.get(tile.id) as HTMLElement | undefined;
+                if (el) {
+                    const delay = ((tile.correctRow || 0) / maxRow) * 0.55;
+                    el.style.setProperty('--win-row-delay', `${delay.toFixed(3)}s`);
+                }
+            });
+            game.board.classList.add('won-wave');
+            setTimeout(() => {
+                game.board?.classList.remove('won-wave');
+            }, 1250);
+        }
     }
     game.stopTimer();
     playSound('success');

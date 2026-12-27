@@ -1,0 +1,32 @@
+.app-crash {
+    box-sizing: border-box;
+    min-height: 100vh;
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: 1rem;
+    padding: 2rem;
+    color: var(--text-primary, #f5f5f7);
+    background: var(--bg-surface, #111218);
+    text-align: center;
+}
+
+.app-crash h1 {
+    margin: 0;
+}
+
+.app-crash p {
+    max-width: 34rem;
+    margin: 0;
+    color: var(--text-secondary, #c4c4cb);
+}
+
+.app-crash button {
+    border: 0;
+    border-radius: var(--radius-md, 0.6rem);
+    padding: 0.7rem 1.1rem;
+    color: var(--text-on-accent, #fff);
+    background: var(--accent);
+    font: inherit;
+    cursor: pointer;
+}

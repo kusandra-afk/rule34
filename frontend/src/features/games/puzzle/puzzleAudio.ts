@@ -1,15 +1,41 @@
-import { isSafeScreenActive } from '../../../app/state/safeScreenState';
+import { isSafeScreenActive } from '../../../shared/state/safeScreenState';
 
 // ============================================================
 // Web Audio API Retro Sound Effects
 // ============================================================
+export interface PuzzleSoundOptions {
+    progressRatio?: number;
+    streak?: number;
+    pitch?: number;
+}
+
 let audioCtx: AudioContext | null = null;
-let _cachedPerfMode: boolean | null = null;
 const activeOscillators = new Set<OscillatorNode>();
 
 function trackOscillator(osc: OscillatorNode): void {
     activeOscillators.add(osc);
     osc.addEventListener('ended', () => activeOscillators.delete(osc), { once: true });
+}
+
+function isAudioMutedByPerfMode(): boolean {
+    try {
+        if (typeof localStorage === 'undefined') return false;
+        return (
+            localStorage.getItem('r34_low_power_mode') === 'true' ||
+            localStorage.getItem('r34_reduced_motion') === 'true' ||
+            localStorage.getItem('r34_puzzle_perf_mode') === 'true'
+        );
+    } catch {
+        return false;
+    }
+}
+
+export function getSnapPitchMultiplier(options: PuzzleSoundOptions = {}): number {
+    const rawProgress = Number(options.progressRatio ?? 0);
+    const progress = Number.isFinite(rawProgress) ? Math.max(0, Math.min(1, rawProgress)) : 0;
+    const rawStreak = Number(options.streak ?? 0);
+    const streak = Number.isFinite(rawStreak) ? Math.max(0, Math.min(6, Math.floor(rawStreak))) : 0;
+    return Number((1 + streak * 0.055 + progress * 0.12).toFixed(4));
 }
 
 export function stopPuzzleSounds(): void {
@@ -23,15 +49,14 @@ export function stopPuzzleSounds(): void {
     activeOscillators.clear();
 }
 
-export function playSound(type: string): void {
+export function playSound(type: string, options: PuzzleSoundOptions = {}): void {
     if (isSafeScreenActive()) return;
-    if (_cachedPerfMode === null) {
-        _cachedPerfMode = localStorage.getItem('r34_low_power_mode') === 'true' || localStorage.getItem('r34_reduced_motion') === 'true' || localStorage.getItem('r34_puzzle_perf_mode') === 'true';
-    }
-    if (_cachedPerfMode) return;
+    if (isAudioMutedByPerfMode()) return;
+    if (typeof window === 'undefined') return;
     try {
         if (!audioCtx) {
-            const Ctx = window.AudioContext || (window as any).webkitAudioContext;
+            const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+            if (!Ctx) return;
             audioCtx = new Ctx();
         }
         if (audioCtx.state === 'suspended') {
@@ -69,13 +94,17 @@ export function playSound(type: string): void {
             osc.start(now);
             osc.stop(now + 0.22);
         } else if (type === 'correct') {
+            const pitch =
+                typeof options.pitch === 'number' && Number.isFinite(options.pitch)
+                    ? options.pitch
+                    : getSnapPitchMultiplier(options);
             osc.type = 'sine';
-            osc.frequency.setValueAtTime(660, now);
-            osc.frequency.exponentialRampToValueAtTime(880, now + 0.08);
-            gain.gain.setValueAtTime(0.05, now);
-            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+            osc.frequency.setValueAtTime(660 * pitch, now);
+            osc.frequency.exponentialRampToValueAtTime(880 * pitch, now + 0.09);
+            gain.gain.setValueAtTime(0.055, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
             osc.start(now);
-            osc.stop(now + 0.08);
+            osc.stop(now + 0.09);
         } else if (type === 'tray' || type === 'fold') {
             osc.type = 'sine';
             osc.frequency.setValueAtTime(320, now);

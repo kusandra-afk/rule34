@@ -6,6 +6,12 @@
  * картинки в Пазле или выбор цели по очкам в «Больше / Меньше»), а вся
  * общая оболочка (`.gm-*`) и формулировки событий берутся отсюда.
  */
+import '../../styles/features/games/shell/shell-layout.css';
+import '../../styles/features/games/shell/mode-menu.css';
+import '../../styles/features/games/shell/room-setup.css';
+import '../../styles/features/games/shell/room-lobby.css';
+import '../../styles/features/games/shell/sync-and-rejoin.css';
+import '../../styles/features/games/shell/responsive.css';
 import { icon } from '../../shared/utils/icons';
 import { escapeHtml } from '../../shared/utils/utils';
 
@@ -59,6 +65,7 @@ export interface SetupScreenOptions {
     createPasswordInputId: string;
     createBtnId: string;
     backBtnId: string;
+    roomDirectoryId?: string;
 }
 
 export interface LobbyScreenOptions {
@@ -202,13 +209,31 @@ export function renderSetupScreenHtml(opts: SetupScreenOptions): string {
     const noticeHtml = opts.hasTurnKey
         ? ''
         : `
-            <div class="gm-notice">
+            <button type="button" class="gm-notice gm-notice--action" data-action="open-turn-settings">
                 ${icon('warning', { size: 16 })}
-                <div>
-                    <b>TURN-релей не настроен.</b> Онлайн использует STUN напрямую; для разных сетей укажите свой TURN-сервер в меню игр (5 кликов по заголовку).
-                </div>
-            </div>
+                <span class="gm-notice-text">
+                    <b>TURN-релей не настроен.</b> Онлайн использует STUN напрямую; для разных сетей укажите свой TURN-сервер в меню игр.
+                </span>
+                <span class="gm-notice-cta" aria-hidden="true">Настроить ${icon('chevronRight', { size: 15 })}</span>
+            </button>
         `;
+    const roomDirectoryHtml = opts.roomDirectoryId
+        ? `
+            <section id="${escapeHtml(opts.roomDirectoryId)}" class="gm-room-directory" aria-labelledby="${escapeHtml(opts.roomDirectoryId)}Title">
+                <div class="gm-room-directory-head">
+                    <div>
+                        <h3 class="gm-panel-title" id="${escapeHtml(opts.roomDirectoryId)}Title">Открытые комнаты</h3>
+                        <p class="gm-panel-desc">Комнаты из веб-версии и локального приложения.</p>
+                    </div>
+                    <button type="button" class="game-btn-secondary gm-room-directory-refresh" data-room-refresh aria-label="Обновить список комнат">
+                        ${icon('refresh', { size: 15 })} Обновить
+                    </button>
+                </div>
+                <p class="gm-room-directory-status" role="status" aria-live="polite">Загружаем комнаты...</p>
+                <div class="gm-room-directory-list" role="list"></div>
+            </section>
+        `
+        : '';
 
     return `
         ${renderShellHeader({
@@ -256,6 +281,7 @@ export function renderSetupScreenHtml(opts: SetupScreenOptions): string {
                     </button>
                 </section>
             </div>
+            ${roomDirectoryHtml}
         </div>
 
         <div class="gm-modal-footer">

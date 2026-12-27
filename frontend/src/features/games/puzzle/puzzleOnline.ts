@@ -5,7 +5,7 @@
 import { BaseOnlineEngine } from '../../../shared/services/multiplayer';
 import { OnlineSync } from './onlineSync';
 import { OnlineUI } from './onlineUI';
-import { getLoadMorePostsForPuzzle } from '../../../app/state/puzzleState';
+import { getLoadMorePostsForPuzzle } from '../../../shared/state/puzzleState';
 import {
     filterEligiblePuzzlePosts,
     getPuzzleGalleryPosts,

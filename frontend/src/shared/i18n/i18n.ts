@@ -5,6 +5,7 @@
  */
 
 import type { Language } from '../types/index';
+import { apiFetch } from '../services/backend';
 
 const STORAGE_KEY = 'r34_language';
 const SUPPORTED: readonly Language[] = ['ru', 'en'];
@@ -61,7 +62,35 @@ function hasCyrillic(value: string): boolean {
   return /[А-Яа-яЁё]/.test(value);
 }
 
+function englishDetail(value: string): string {
+  return hasCyrillic(value) ? 'check the server for details' : value;
+}
+
 const PATTERNS: PatternRule[] = [
+  [/^(\d+)\/(\d+) игроков(?: · (Совместно|Гонка))?(?: · С паролем)?$/, (m) => {
+    const mode = m[3] ? ` · ${m[3] === 'Совместно' ? 'Co-op' : 'Race'}` : '';
+    const password = m[0].includes('С паролем') ? ' · Password protected' : '';
+    return `${m[1]}/${m[2]} players${mode}${password}`;
+  }],
+  [/^Присоединиться к комнате (.+)$/, (m) => `Join room ${m[1]}`],
+  [/^Найдено комнат: (\d+)$/, (m) => `Rooms found: ${m[1]}`],
+  [/^(.+) \(из тегов поста\)$/, (m) => `${m[1]} (from post tags)`],
+  [/^Подключение есть, но не удалось загрузить данные \(избранное: HTTP (\d+), пазлы: HTTP (\d+)\)\.$/, (m) => `Connected, but data could not be loaded (favorites: HTTP ${m[1]}, puzzles: HTTP ${m[2]}).`],
+  [/^Подключение есть, но синхронизация данных не прошла: (.+)$/, (m) => `Connected, but data sync failed: ${m[1] === 'неверный ответ API' ? 'invalid API response' : englishDetail(m[1])}`],
+  [/^✓ Синхронизация активна\. Избранное: (\d+), пазлы: (\d+)\.(.*)$/, (m) => {
+    const detail = m[3].replace(' Избранное и пазлы доступны для чтения.', ' Favorites and puzzles are available to read.');
+    const safeDetail = hasCyrillic(detail) ? ' The server returned a localized message.' : detail;
+    return `✓ Sync is active. Favorites: ${m[1]}, puzzles: ${m[2]}.${safeDetail}`;
+  }],
+  [/^Подключение есть, но не удалось проверить загрузку: (.+)$/, (m) => `Connected, but data loading could not be checked: ${englishDetail(m[1])}`],
+  [/^⚠ Соединение есть, но переключатель выключен\.(.*)$/, (m) => {
+    const detail = m[1].replace(' Избранное и пазлы доступны для чтения.', ' Favorites and puzzles are available to read.');
+    const safeDetail = hasCyrillic(detail) ? ' The server returned a localized message.' : detail;
+    return `⚠ Connection is available, but sync is off.${safeDetail}`;
+  }],
+  [/^Настройки сохранены, но проверка БД не пройдена: (.+)$/, (m) => `Settings were saved, but the database check failed: ${m[1] === 'проверьте параметры' ? 'check your settings' : englishDetail(m[1])}`],
+  [/^Не удалось проверить настройки: (.+)$/, (m) => `Could not verify settings: ${englishDetail(m[1])}`],
+  [/^Сеть: (.+)$/, (m) => `Network: ${englishDetail(m[1])}`],
   [/^Найдено ([\d\s.,]+) публикаци[йия] • Страница (\d+) из (\d+)$/, (m) => `Found ${m[1]} posts • Page ${m[2]} of ${m[3]}`],
   [/^([\d.,\s]+[KMkm]?)\s+результат(?:ов|а)?$/, (m) => `${m[1]} ${Number(m[1]) === 1 ? 'result' : 'results'}`],
   [/^Всего постов в избранном: (\d+)$/, (m) => `Total favorites: ${m[1]}`],
@@ -403,7 +432,7 @@ async function persistLanguage(lang: Language, notifyServer = true): Promise<voi
   }
   if (notifyServer) {
     try {
-      await fetch('/api/app-language', {
+      await apiFetch('/api/app-language', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ lang }),
@@ -470,7 +499,7 @@ export async function initI18n(): Promise<Language> {
 
     if (!isLanguage(lang)) {
       if (!serverLanguagePromise) {
-        serverLanguagePromise = fetch('/api/app-language')
+        serverLanguagePromise = apiFetch('/api/app-language')
           .then(async (response) => {
             if (!response.ok) return null;
             const data = (await response.json()) as { lang?: unknown };

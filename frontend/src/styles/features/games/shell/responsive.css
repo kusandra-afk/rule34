@@ -1,0 +1,203 @@
+/* ═══ Адаптив общей оболочки ═══ */
+@media (max-width: 880px) {
+  .gm-lobby {
+    grid-template-columns: 1fr;
+  }
+  .gm-players {
+    max-height: none;
+    overflow-y: visible;
+  }
+}
+
+@media (max-width: 720px) {
+  .gm-modal-header {
+    padding-top: max(14px, env(safe-area-inset-top, 14px));
+    padding-bottom: 12px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+  }
+  .gm-modal-subtitle {
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+  }
+  .gm-modal-body {
+    padding-top: 16px;
+    padding-bottom: max(18px, env(safe-area-inset-bottom, 18px));
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    gap: 14px;
+  }
+  .gm-modal-footer {
+    padding-top: 12px;
+    padding-bottom: max(12px, env(safe-area-inset-bottom, 12px));
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+  }
+  .gm-setup-grid {
+    grid-template-columns: 1fr;
+  }
+  .gm-nickbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .gm-nick-input {
+    max-width: none;
+  }
+}
+
+@media (max-width: 520px) {
+  .gm-room-directory {
+    padding: 14px;
+  }
+  .gm-room-directory-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .gm-room-directory-join {
+    width: 100%;
+  }
+}
+
+@media (max-width: 600px) {
+  .gm-modes {
+    grid-template-columns: 1fr;
+  }
+  .gm-mode {
+    min-height: 0;
+    padding: 16px;
+    gap: 12px;
+  }
+  .gm-rejoin {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .gm-rejoin-actions {
+    justify-content: space-between;
+  }
+  .gm-rejoin-btn {
+    flex: 1 1 auto;
+  }
+  .gm-modal-footer--lobby {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+  .gm-modal-footer--lobby .gm-start {
+    order: 1;
+  }
+  .gm-modal-footer--lobby .gm-leave {
+    order: 2;
+    width: 100%;
+  }
+}
+
+@media (max-width: 520px) {
+  .gm-switch {
+    padding: 10px;
+    gap: 8px;
+  }
+}
+
+@media (hover: none), (pointer: coarse), (max-width: 720px) {
+  .gm-modal-subtitle,
+  .gm-modal-body p {
+    font-size: 16px;
+  }
+  .gm-icon-btn,
+  .gm-close-btn {
+    width: 44px;
+    height: 44px;
+  }
+  .gm-btn-sm,
+  .gm-rejoin-btn,
+  .gm-rejoin-dismiss {
+    min-height: 44px;
+  }
+  .gm-rejoin-dismiss {
+    min-width: 44px;
+  }
+  .gm-modal-shell .game-input,
+  .gm-modal-shell .gm-code-input {
+    font-size: 16px;
+  }
+}
+
+@media (max-height: 540px) {
+  .game-overlay.gm-overlay.gm-overlay--shell {
+    padding: 0;
+  }
+  .gm-modal-header {
+    padding-top: max(8px, env(safe-area-inset-top, 8px));
+    padding-bottom: 8px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px), calc((100% - var(--gm-rail, 940px)) / 2));
+    padding-right: max(16px, env(safe-area-inset-right, 0px), calc((100% - var(--gm-rail, 940px)) / 2));
+  }
+  .gm-hero-badge {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+  }
+  .gm-modal-subtitle,
+  .gm-intro-note {
+    display: none;
+  }
+  .gm-modal-body {
+    padding-top: 12px;
+    padding-bottom: max(12px, env(safe-area-inset-bottom, 12px));
+    padding-left: max(16px, env(safe-area-inset-left, 0px), calc((100% - var(--gm-rail, 940px)) / 2));
+    padding-right: max(16px, env(safe-area-inset-right, 0px), calc((100% - var(--gm-rail, 940px)) / 2));
+    gap: 12px;
+  }
+  .gm-modal-footer {
+    padding-top: 8px;
+    padding-bottom: max(8px, env(safe-area-inset-bottom, 8px));
+    padding-left: max(16px, env(safe-area-inset-left, 0px), calc((100% - var(--gm-rail, 940px)) / 2));
+    padding-right: max(16px, env(safe-area-inset-right, 0px), calc((100% - var(--gm-rail, 940px)) / 2));
+  }
+  .gm-modal-footer--lobby {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 10px;
+  }
+  .gm-modal-footer--lobby .gm-leave {
+    order: 1;
+    width: auto;
+    min-height: 44px;
+  }
+  .gm-modal-footer--lobby .gm-start {
+    order: 2;
+    min-height: 44px;
+  }
+  .gm-mode {
+    min-height: 0;
+    padding: 14px;
+    gap: 8px;
+  }
+}
+
+@media (max-height: 540px) and (min-width: 560px) {
+  .gm-modes {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-height: 540px) and (min-width: 620px) {
+  .gm-setup-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .gm-nickbar {
+    flex-direction: row;
+    align-items: center;
+  }
+  .gm-nick-input {
+    max-width: 240px;
+  }
+}
+
+@media (max-height: 540px) and (min-width: 720px) {
+  .gm-lobby {
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+  }
+  .gm-players {
+    max-height: none;
+    overflow-y: visible;
+  }
+}

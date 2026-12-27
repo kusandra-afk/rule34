@@ -1,0 +1,237 @@
+/* ── Счёт ── */
+.guess-stats {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-grow: 1;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.guess-stats-spacer { flex-grow: 1; }
+
+.guess-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.05);
+  white-space: nowrap;
+}
+
+.guess-chip span {
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.4);
+}
+
+.guess-chip b { font-size: 0.9rem; font-weight: 800; color: rgba(255, 255, 255, 0.75); line-height: 1; }
+
+.guess-chip-score {
+  background: rgba(var(--accent-rgb, 16, 185, 129), 0.15);
+  border-color: rgba(var(--accent-rgb, 16, 185, 129), 0.3);
+}
+.guess-chip-score span { color: rgba(var(--accent-rgb, 16, 185, 129), 0.85); }
+.guess-chip-score b { font-size: 1.05rem; font-weight: 900; color: var(--accent, #10b981); }
+
+.guess-chip-streak {
+  background: rgba(245, 158, 11, 0.12);
+  border-color: rgba(245, 158, 11, 0.28);
+  color: #fbbf24;
+  animation: tagPopIn var(--dur-slow) var(--ease-bounce, cubic-bezier(0.34, 1.56, 0.64, 1));
+}
+.guess-chip-streak b { color: #fbbf24; }
+
+/* ── Вопрос / вердикт ── */
+.guess-question {
+  text-align: center;
+  font-size: clamp(1.05rem, 2.1vw, 1.75rem);
+  font-weight: 800;
+  color: #fff;
+  letter-spacing: -0.015em;
+  line-height: 1.25;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 1.7em;
+}
+
+.guess-verdict-ok { color: var(--success, #34d399); animation: tagPopIn var(--dur-slow) var(--ease-bounce, cubic-bezier(0.34, 1.56, 0.64, 1)); }
+.guess-verdict-fail { color: #f87171; animation: errorShake var(--dur-slow) var(--ease); }
+
+/* ── Карточки персонажей ── */
+.guess-vs-row {
+  display: flex;
+  align-items: stretch;
+  gap: 14px;
+}
+
+.guess-slot {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: clamp(10px, 1.1vw, 14px);
+  border-radius: 22px;
+  background: linear-gradient(165deg, rgba(255, 255, 255, 0.045), rgba(255, 255, 255, 0.015));
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-sizing: border-box;
+  overflow: hidden;
+  transition: border-color var(--dur-slow) var(--ease), box-shadow var(--dur-slow) var(--ease), background var(--dur-slow) var(--ease);
+}
+
+.guess-slot-riddle {
+  border-color: rgba(var(--accent-rgb, 16, 185, 129), 0.28);
+}
+
+.guess-slot-win {
+  border-color: rgba(16, 185, 129, 0.72);
+  background: linear-gradient(165deg, rgba(16, 185, 129, 0.16), rgba(16, 185, 129, 0.04));
+  box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.2), 0 0 38px rgba(16, 185, 129, 0.26);
+}
+
+.guess-slot-lose {
+  border-color: rgba(239, 68, 68, 0.7);
+  background: linear-gradient(165deg, rgba(239, 68, 68, 0.16), rgba(239, 68, 68, 0.04));
+  box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.2), 0 0 34px rgba(239, 68, 68, 0.24);
+}
+
+.guess-vs-badge {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  padding-bottom: 72px;
+}
+
+.guess-vs-badge span {
+  width: clamp(34px, 3.6vw, 58px);
+  height: clamp(34px, 3.6vw, 58px);
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 0 24px rgba(var(--accent-rgb, 16, 185, 129), 0.18);
+  font-size: clamp(0.64rem, 0.9vw, 0.95rem);
+  font-weight: 900;
+  color: rgba(255, 255, 255, 0.55);
+}
+
+.guess-img-wrap {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  border-radius: 20px;
+  overflow: hidden;
+  background: rgba(0, 0, 0, 0.3);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  transition: border-color var(--dur-slow) var(--ease), box-shadow var(--dur-slow) var(--ease);
+}
+
+/* contain, а не cover: картинка должна помещаться в блок ЦЕЛИКОМ — на кропе
+   часть арта просто не видно, а угадывать надо по персонажу. Пустота по краям
+   не остаётся чёрными полосами: под картинкой лежит её же размытая копия,
+   растянутая по cover, и блок выглядит заполненным при любых пропорциях. */
+.guess-img {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.guess-img-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  filter: blur(22px) brightness(0.45) saturate(1.2);
+  transform: scale(1.15); /* прячем прозрачные края, которые даёт размытие */
+  pointer-events: none;
+}
+
+/* Загаданный персонаж: арт и франшиза видны полностью, скрыто ТОЛЬКО число.
+   Что именно загадано, показывает акцентная рамка и метка, а не размытие. */
+.guess-slot-riddle .guess-img-wrap {
+  border-color: rgba(var(--accent-rgb, 16, 185, 129), 0.45);
+  box-shadow: 0 0 0 3px rgba(var(--accent-rgb, 16, 185, 129), 0.12),
+              0 0 28px rgba(var(--accent-rgb, 16, 185, 129), 0.18);
+}
+
+.guess-slot-win .guess-img-wrap {
+  border-color: rgba(var(--accent-rgb, 16, 185, 129), 0.65);
+  box-shadow: 0 0 0 3px rgba(var(--accent-rgb, 16, 185, 129), 0.2),
+              0 0 34px rgba(var(--accent-rgb, 16, 185, 129), 0.35);
+}
+.guess-slot-lose .guess-img-wrap {
+  border-color: rgba(239, 68, 68, 0.6);
+  box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.16), 0 0 30px rgba(239, 68, 68, 0.28);
+}
+
+.guess-riddle-badge {
+  position: absolute;
+  z-index: 3;
+  left: 50%;
+  top: 8px;
+  transform: translateX(-50%);
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: var(--accent, #10b981);
+  color: var(--btn-primary-color, #03140e);
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  box-shadow: 0 4px 16px rgba(var(--accent-rgb, 16, 185, 129), 0.35);
+}
+
+.guess-result-stamp {
+  position: absolute;
+  z-index: 4;
+  left: 50%;
+  top: 10px;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 14px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  pointer-events: none;
+  animation: guessStampPop 0.32s var(--ease-bounce, cubic-bezier(0.34, 1.56, 0.64, 1));
+}
+
+.guess-result-stamp.is-win {
+  background: #10b981;
+  color: #03140e;
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.28), 0 8px 24px rgba(16, 185, 129, 0.45);
+}
+
+.guess-result-stamp.is-lose {
+  background: #ef4444;
+  color: #fff;
+  box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.28), 0 8px 24px rgba(239, 68, 68, 0.45);
+}
+
+@keyframes guessStampPop {
+  0% { transform: translateX(-50%) scale(0.65); opacity: 0; }
+  100% { transform: translateX(-50%) scale(1); opacity: 1; }
+}
+

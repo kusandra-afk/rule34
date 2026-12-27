@@ -6,10 +6,7 @@
 """
 from flask import Blueprint, request, jsonify
 
-from handlers import sync_handler
-from handlers.core_utils import (
-    enrich_favorites_with_post_data,
-    get_saved_api_key,
+from core.storage import (
     load_excluded_tags,
     load_settings,
     load_sync_config,
@@ -17,8 +14,11 @@ from handlers.core_utils import (
     save_excluded_tags,
     save_settings,
     save_sync_config,
-    session as http_session,
 )
+from services.credentials import get_saved_api_key
+from services.favorites_store import enrich_favorites_with_post_data
+from services.rule34_api import session as http_session
+from services.sync import remote as sync_handler
 from services import favorites as favorites_service
 from services import puzzles as puzzles_service
 from services.errors import ApiError

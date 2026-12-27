@@ -1,4 +1,5 @@
-import { isPuzzleGameActive } from '../../app/state/puzzleState';
+import { isPuzzleGameActive } from '../../shared/state/puzzleState';
+import { apiFetch } from '../../shared/services/backend';
 import { formatCount } from '../../shared/utils/utils';
 import { localeTag } from '../../shared/i18n/i18n';
 import { icon } from '../../shared/utils/icons';
@@ -7,6 +8,7 @@ import { FullscreenViewer } from './fullscreenViewer';
 import type { FullscreenGalleryHost, FullscreenHandlers } from './fullscreen/fullscreenTypes';
 import { FavoritesManager, type FavoritesGalleryHost } from './favoritesManager';
 import { PhotoViewer } from './photoViewer';
+import { getDefaultGalleryColumns } from '../../shared/config/galleryDefaults';
 import { applyColumnsStyle, getDisplayedColumns, setColumns } from './galleryLayout';
 import { GalleryVideoState } from './galleryVideoState';
 import { hydrateAllPlaceholders, hydrateCard, unloadMedia, virtualizeCard } from './galleryVirtualization';
@@ -171,9 +173,10 @@ export class Gallery
         this._lowPowerMode = this.isLowPowerMode();
         this.preloadMode = localStorage.getItem('r34_preload_mode') || 'near';
 
-        const savedCols = localStorage.getItem('r34_gallery_cols') || '1';
+        const defaultCols = getDefaultGalleryColumns();
+        const savedCols = localStorage.getItem('r34_gallery_cols');
         const savedIsCustom = localStorage.getItem('r34_gallery_is_custom') === 'true';
-        this.currentColumns = parseInt(savedCols, 10) || 1;
+        this.currentColumns = savedCols ? (parseInt(savedCols, 10) || defaultCols) : defaultCols;
         this.isCustomColumns = savedIsCustom;
 
         this._lastResizeWidth = window.innerWidth;
@@ -678,7 +681,7 @@ export class Gallery
         });
 
         try {
-            await fetch('/api/my-favorites', {
+            await apiFetch('/api/my-favorites', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -692,7 +695,7 @@ export class Gallery
         }
 
         try {
-            await fetch('/api/favorite', {
+            await apiFetch('/api/favorite', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ postId: normalizedPostId, action: newLikedState ? 'add' : 'delete' }),

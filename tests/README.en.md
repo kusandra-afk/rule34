@@ -9,16 +9,21 @@
 ![Python](https://img.shields.io/badge/Python-3.8%2B-3776AB?style=flat-square&logo=python&logoColor=white)
 ![Deps](https://img.shields.io/badge/dependencies-stdlib%20only-2ea44f?style=flat-square)
 ![Node](https://img.shields.io/badge/node-optional-339933?style=flat-square&logo=node.js&logoColor=white)
-![Checks](https://img.shields.io/badge/checks-109-8b5cf6?style=flat-square)
-![Time](https://img.shields.io/badge/run-~11%20s-f59e0b?style=flat-square)
+![Checks](https://img.shields.io/badge/checks-142-8b5cf6?style=flat-square)
+![Time](https://img.shields.io/badge/run-~26%20s-f59e0b?style=flat-square)
 
 </div>
 
-One file, `tests/run_tests.py`, no frameworks: Python standard library only.
-The suite itself does not launch Playwright or a real browser and does not
-replace browser audit; the live server is exercised through Flask's test client.
-The suite walks the project, finds pages, modules, styles and dictionaries by
-itself, and every failure names the file, the line and the reason.
+The main check suite runs through `tests/run_tests.py` and uses only the Python
+standard library. Separate TypeScript tests live in `tests/*.test.ts`;
+`webHosting.test.ts` checks the public version's browser runtime, including API
+routing, storage and DB sync, duration filtering, and Worker rooms. The Python
+suite does not run these files. `webHosting.test.ts` needs the web profile
+(`VITE_RUNTIME=web`) and a Worker API base; the other TS tests use the local
+profile. Neither suite launches Playwright or a real
+browser or replaces a browser audit; the live server is exercised through
+Flask's test client. The Python suite walks the project, and every failure
+names the file, line and reason.
 
 AI also wrote this README: DeepSeek, Beam 1.0, Claude, GitHub Copilot, ChatGPT, Gemini, Grok and Qwen.
 
@@ -46,8 +51,8 @@ python tests/run_tests.py --lang en   # English output
 | `--pause` / `--no-pause` | wait for Enter at the end or not |
 
 No Python dependencies — standard library only. `node`, `typescript`, and
-`esbuild` from `frontend/node_modules` are used for `tsc --noEmit`, dictionary
-checks, and `initServerSync.ts`; without them those checks are reported as
+`esbuild` from the installed frontend dependencies are used for `tsc --noEmit`,
+dictionary checks, and server-sync initialization; without them those checks are reported as
 skipped (a failure under `--strict`).
 
 Exit code: `0` — clean, `1` — failures, `2` — unknown group. In a terminal it
@@ -119,7 +124,7 @@ not tell you what it is:
 
 ```
     × 176 functions and classes are used
-        handlers/console_ui.py:430 — step is never used · def step(self, text, glyph='•••'):
+        core/console.py:430 — step is never used · def step(self, text, glyph='•••'):
     × 110 JS exports are used
         R34/static/js/a.js:12 — export RippleEffect is never used · export class RippleEffect {
 ```
@@ -146,11 +151,12 @@ The console shows the first 6 problems per check and collapses the rest into
 | `ASSETS` | `assets` | static links on every page, duplicate `id`s per page, HTML tag pairing, CSS braces, undefined `var(--x)`, `url()`/`@import` |
 | `SERVICES` | `services` | routes without direct file work, favorites and puzzle rules, Safe Screen, storage fault → JSON error, Android host class split |
 | `INLINE-СТИЛИ` | `inline` | inline styles and `!important` stay within `INLINE_BASELINE.json` (skipped cleanly when the file is absent) |
-| `TS/JS: MODULES` | `js` | relative TS/TSX/JS imports and exports, remote nickname XSS escaping, module contracts, `tsc --noEmit` |
+| `TS/JS: MODULES` | `js` | relative TS/TSX/JS imports and exports, dependency direction and no imports between `features/<feature>/`, DOM ID contract (each lookup has an HTML/JSX/dynamic-markup definition), remote nickname XSS escaping, module contracts, `tsc --noEmit` |
 | `TRANSLATIONS` | `i18n` | ru→en pairs from `locales/*.ts` (bundled via `esbuild`), the `EN` dictionary, translations with no matching text in markup/TS/JS/Python (with HTML entity unescaping and JSX space normalization), console strings in both languages |
 | `CONSOLE` | `console` | duration format, log filter, startup report |
 | `DEV PANEL` | `panel` | wiring (`App.tsx`, `devPanelLoader.ts`, `styles/index.ts`), visibility inside mini-games, dragging with saved position, phone styles, labels; if the build has no panel at all the group is skipped, not failed |
 | `GAMES MENU` | `games` | games menu triggers, lazy `import()` cache reset and error handling, `#game-choice-modal` resilience to blocked `localStorage` and valid icons, `R34` chunk/export graph, DOM smoke check opening the menu from the built bundle |
+| `QUALITY` | `quality` | UI/UX regression checks and production build checks |
 | `DEAD CODE` | `dead` | modules with no imports/`<script>`, functions and classes with no calls, unused `export`s, CSS with no `<link>` or TS/JS import, dead CSS variables |
 | `LAUNCHERS` | `launchers` | `.bat` in UTF-8/CRLF with `chcp 65001`, the termux script |
 | `LOCAL DATA` | `data` | every JSON in the project (`game_data`, `.secrets`, new configs) |

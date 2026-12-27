@@ -6,7 +6,7 @@ export interface GameServices {
     galleryController?: any;
 }
 
-let gameChoicePromise: Promise<typeof import('../../modals/gameChoiceModal')> | undefined;
+let gameChoicePromise: Promise<typeof import('./gameChoiceModal')> | undefined;
 let puzzleLauncherPromise: Promise<typeof import('./puzzle/puzzleLauncher')> | undefined;
 let guessUIPromise: Promise<typeof import('./guess/guessUI')> | undefined;
 
@@ -23,16 +23,17 @@ function reportLoadError(error: unknown, message: string): void {
 
 export function openGameChoiceModal(
     onStartPuzzle: () => void = startPuzzleGame,
-    onStartGuess: () => void = startGuessGame
+    onStartGuess: () => void = startGuessGame,
+    options?: { openTurnSettings?: boolean }
 ): Promise<void> {
     if (!gameChoicePromise) {
-        gameChoicePromise = import('../../modals/gameChoiceModal').catch((error) => {
+        gameChoicePromise = import('./gameChoiceModal').catch((error) => {
             gameChoicePromise = undefined;
             throw error;
         });
     }
     return gameChoicePromise
-        .then(({ openGameChoiceModal: open }) => open(onStartPuzzle, onStartGuess))
+        .then(({ openGameChoiceModal: open }) => open(onStartPuzzle, onStartGuess, options))
         .catch((error) => {
             gameChoicePromise = undefined;
             reportLoadError(error, 'Не удалось открыть меню игр. Обновите страницу.');

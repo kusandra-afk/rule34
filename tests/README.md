@@ -9,16 +9,22 @@
 ![Python](https://img.shields.io/badge/Python-3.8%2B-3776AB?style=flat-square&logo=python&logoColor=white)
 ![Deps](https://img.shields.io/badge/dependencies-stdlib%20only-2ea44f?style=flat-square)
 ![Node](https://img.shields.io/badge/node-optional-339933?style=flat-square&logo=node.js&logoColor=white)
-![Checks](https://img.shields.io/badge/checks-109-8b5cf6?style=flat-square)
-![Time](https://img.shields.io/badge/run-~11%20s-f59e0b?style=flat-square)
+![Checks](https://img.shields.io/badge/checks-142-8b5cf6?style=flat-square)
+![Time](https://img.shields.io/badge/run-~26%20s-f59e0b?style=flat-square)
 
 </div>
 
-Один файл `tests/run_tests.py`, никаких фреймворков: только стандартная
-библиотека Python. Сам набор не запускает Playwright/реальный браузер и не
-заменяет browser-аудит; живой сервер проверяется через встроенный Flask test
-client. Тест сам обходит проект, находит страницы, модули, стили и словари —
-и на каждый провал показывает файл, строку и причину.
+Основной набор запускается через `tests/run_tests.py` и использует только
+стандартную библиотеку Python. Отдельные TypeScript-тесты лежат в
+`tests/*.test.ts`; `webHosting.test.ts` проверяет поведение публичной версии
+в браузерном окружении, включая маршрутизацию API, хранение и синхронизацию
+данных, фильтр длительности и комнаты через Worker. Python-набор эти файлы
+не запускает. Для `webHosting.test.ts` нужен web-профиль (`VITE_RUNTIME=web`)
+и адрес API Worker; остальные TS-тесты запускаются в локальном профиле. Ни один
+из наборов не запускает Playwright/реальный браузер и
+не заменяет browser-аудит; живой сервер проверяется через встроенный Flask
+test client. Python-набор обходит проект и на каждый провал показывает файл,
+строку и причину.
 
 Этот README тоже написан ИИ: DeepSeek, Beam 1.0, Claude, GitHub Copilot, ChatGPT, Gemini, Grok и Qwen.
 
@@ -27,7 +33,7 @@ client. Тест сам обходит проект, находит страни
 ## ⚡ Быстрый старт
 
 ```bash
-python tests/run_tests.py             # всё (~11 с), язык — как в настройках приложения
+python tests/run_tests.py             # всё (~20 с), язык — как в настройках приложения
 python tests/run_tests.py --fast      # без HTTP-прогона и tsc --noEmit
 python tests/run_tests.py --only js,live
 python tests/run_tests.py --list      # список групп
@@ -46,8 +52,8 @@ python tests/run_tests.py --lang en   # вывод по-английски
 | `--pause` / `--no-pause` | ждать Enter в конце или нет |
 
 Зависимостей Python нет — только стандартная библиотека. `node`, `typescript`
-и `esbuild` из `frontend/node_modules` нужны для `tsc --noEmit`, словарей и
-проверки `initServerSync.ts`; без них эти проверки помечаются пропущенными
+и `esbuild` из установленных зависимостей frontend нужны для `tsc --noEmit`,
+словарей и проверки инициализации синхронизации; без них эти проверки помечаются пропущенными
 (с `--strict` это провал).
 
 Код возврата: `0` — чисто, `1` — есть провалы, `2` — неизвестная группа.
@@ -117,7 +123,7 @@ python tests/run_tests.py --lang ru   # русский
 
 ```
     × 176 функций и классов используются
-        handlers/console_ui.py:430 — step нигде не используется · def step(self, text, glyph='•••'):
+        core/console.py:430 — step нигде не используется · def step(self, text, glyph='•••'):
     × 110 экспортов JS используются
         R34/static/js/a.js:12 — export RippleEffect нигде не используется · export class RippleEffect {
 ```
@@ -144,11 +150,12 @@ python tests/run_tests.py --lang ru   # русский
 | `СТАТИКА` | `assets` | ссылки на статику со всех страниц, дубли `id` на странице, парность тегов HTML, скобки в CSS, неопределённые `var(--x)`, `url()`/`@import` |
 | `СЕРВИСЫ` | `services` | маршруты без прямой работы с файлами, правила избранного и пазлов, Safe Screen, сбой хранилища → JSON-ошибка, состав классов Android host |
 | `INLINE-СТИЛИ` | `inline` | inline-стили и `!important` не больше базовой линии `INLINE_BASELINE.json` (если файла нет — проверка пропускается) |
-| `TS/JS: МОДУЛИ` | `js` | относительные импорты и экспорты TS/TSX/JS, защита от XSS ника, контракты модулей, `tsc --noEmit` |
+| `TS/JS: МОДУЛИ` | `js` | относительные импорты и экспорты TS/TSX/JS, направление зависимостей и запрет импортов между `features/<feature>/`, DOM ID-контракт (каждый lookup объявлен в HTML/JSX/динамической разметке), защита от XSS ника, контракты модулей, `tsc --noEmit` |
 | `ПЕРЕВОДЫ` | `i18n` | пары ru→en из `locales/*.ts` (через `esbuild`), словарь `EN`, переводы без текста в разметке/TS/JS/Python (с учётом HTML-сущностей и пробелов JSX), строки консоли в двух языках |
 | `КОНСОЛЬ` | `console` | формат времени, фильтр лога, стартовый отчёт |
 | `СЛУЖЕБНАЯ ПАНЕЛЬ` | `panel` | подключение (`App.tsx`, `devPanelLoader.ts`, `styles/index.ts`), видимость в мини-играх, перетаскивание с запоминанием места, мобильные стили, подписи; если панели в сборке нет вообще — группа пропускается, а не падает |
 | `МЕНЮ ИГР` | `games` | триггеры меню игр, сброс кэша ленивых `import()` и обработка ошибок, устойчивость `#game-choice-modal` к недоступному `localStorage` и валидность иконок, граф чанков/экспортов сборки `R34`, DOM smoke-проверка открытия меню из собранного бандла |
+| `КАЧЕСТВО` | `quality` | регрессионные проверки UI/UX и production-сборки |
 | `МЁРТВЫЙ КОД` | `dead` | модули без импортов/`<script>`, функции и классы без вызовов, неиспользуемые `export`, CSS без `<link>`/импорта в TS/JS, мёртвые переменные CSS |
 | `ЛАУНЧЕРЫ` | `launchers` | `.bat` в UTF-8/CRLF с `chcp 65001`, termux-скрипт |
 | `ЛОКАЛЬНЫЕ ДАННЫЕ` | `data` | все JSON проекта (`game_data`, `.secrets`, новые конфиги) |

@@ -1,6 +1,15 @@
 /**
  * UI для игры "Больше / Меньше"
  */
+import '../../../styles/features/lobby/lobby.css';
+import '../../../styles/features/guess/core-layout.css';
+import '../../../styles/features/guess/round-cards.css';
+import '../../../styles/features/guess/art-navigation.css';
+import '../../../styles/features/guess/mobile-responsive.css';
+import '../../../styles/features/guess/online-play.css';
+import '../../../styles/features/guess/mobile-shell.css';
+import '../../../styles/features/guess/compact-viewports.css';
+import '../../../styles/features/guess/room-lobby.css';
 import { GuessGame, JUNK_COPYRIGHT_TAGS, prettifyTag, postImageUrl, normalizeTag, MAX_ARTS_PER_ENTRY, type GuessEntry, type GuessResult } from './guessGame';
 import { icon } from '../../../shared/utils/icons';
 import { hasCustomTurnConfigured } from '../../../shared/config/networkConfig';

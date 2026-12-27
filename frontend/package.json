@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 0.0.0.0 --port 5173",
-    "build": "tsc --noEmit && vite build",
+    "build": "tsc --noEmit && node -e \"process.env.NODE_ENV='production';import('vite').then((m)=>m.build({mode:'production'}))\"",
+    "build:web": "tsc --noEmit && vite build --mode web",
     "typecheck": "tsc --noEmit",
     "preview": "vite preview --host 0.0.0.0 --port 4173"
   },

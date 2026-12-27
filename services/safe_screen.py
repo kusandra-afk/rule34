@@ -4,7 +4,7 @@ import time
 
 from werkzeug.utils import secure_filename
 
-from handlers.core_utils import SAFE_SCREEN_DIR
+from core.storage import SAFE_SCREEN_DIR
 from services.errors import ApiError
 
 # Разрешены только изображения и видео: файлы из этой папки отдаются обратно

@@ -4,13 +4,13 @@
 
 # 🟥 R34 Gallery
 
-**A local rule34.xxx gallery browser with its own interface, themes and games.**
+**A rule34.xxx gallery browser with its own interface, themes and games — locally and on the web.**
 
 ![Python](https://img.shields.io/badge/Python-3.8%2B-3776AB?style=flat-square&logo=python&logoColor=white)
 ![Flask](https://img.shields.io/badge/Flask-3.x-000000?style=flat-square&logo=flask&logoColor=white)
 ![Deps](https://img.shields.io/badge/backend-6%20pip%20packages-2ea44f?style=flat-square)
 ![Platform](https://img.shields.io/badge/Android%20%C2%B7%20Windows%20%C2%B7%20Linux%20%C2%B7%20macOS-supported-2ea44f?style=flat-square)
-![Local](https://img.shields.io/badge/self--hosted-local%20only-8b5cf6?style=flat-square)
+![Versions](https://img.shields.io/badge/versions-local%20%2B%20web-8b5cf6?style=flat-square)
 ![License](https://img.shields.io/badge/license-MIT-blue?style=flat-square)
 ![Age](https://img.shields.io/badge/18%2B-NSFW-c0392b?style=flat-square)
 
@@ -23,8 +23,8 @@
 > such content is legal where you live.
 
 The project started out of plain annoyance: existing sites were unpleasant to use, slow, or
-poor on phones. So this one ships its own frontend, its own themes and a fully local server —
-your keys and data never leave your machine.
+poor on phones. So this one ships its own frontend, themes and a local version with a Python server.
+A [public web version](https://rule34-gallery.pages.dev/) is also available and runs without a local server.
 
 <details>
 <summary><b>Contents</b></summary>
@@ -88,12 +88,13 @@ your keys and data never leave your machine.
 | 🔎 | **Search** | Tag search with suggestions, excluded tags, score filter, GIF-only, random search, endless feed, autocomplete |
 | 🖼 | **Gallery** | Grid with configurable columns, card rounding and borders, hover effects, preloading, fullscreen viewer, built-in video player |
 | ⭐ | **Favorites** | Saved posts, filtering, a dedicated mode for quick access |
-| 🎨 | **Appearance** | Ready-made theme presets, custom accent color, font and scale, header style, custom logo, expert style editor |
+| 🎨 | **Appearance** | Theme presets, custom accent color, font and scale, header style, custom logo, expert style editor, and festive decorations |
 | 📖 | **Tutorial** | Built-in cheat sheet in settings: how tags, filters and the key options work |
 | 🎮 | **Games** | Puzzle with offline and online modes, "Higher/Lower" (experimental) |
 | 📱 | **Mobile** | Bottom navigation, responsive settings, low-end device mode, traffic saving |
-| 🔐 | **Privacy** | API keys encrypted on disk, session cookie, "safe screen" hotkey, no telemetry |
+| 🔐 | **Privacy** | The local version encrypts API keys on disk and uses a session cookie; the web version stores the key in the browser. Safe screen; no telemetry |
 | ☁️ | **Sync** | Optional sync of favorites and solved puzzles via self-hosted libSQL/sqld, compatible cloud DB, or a custom JSON REST server |
+| 🧯 | **Reliable startup** | A feature initialization failure does not block other sections; React errors show a recovery screen |
 
 ---
 
@@ -142,6 +143,11 @@ http://127.0.0.1:3000
 A phone or another PC on the same network can use `http://<lan-ip>:3000` (printed at startup);
 that requires `lan` mode, see below.
 
+The public web version runs without Flask: Cloudflare Pages serves the interface, while a
+Cloudflare Worker backed by D1 handles game APIs and the open online-room directory. Both games
+use that shared room directory; browser favorites and puzzles are stored locally and can be synced
+separately with an external database.
+
 On first launch you'll be asked for a **user_id** and a **rule34 API key**. Both come from your
 [rule34.xxx account settings](https://rule34.xxx/index.php?page=account&s=options)
 (sign-in required; to make `api_key` appear, tick **Generate New Key** and hit **Save**) — the login page
@@ -186,6 +192,8 @@ shuffling and saved progress. Works offline and with two to four players over th
 
 By default **no setup is required** — if you and a friend are on the same Wi-Fi or a direct connection succeeds on its own, **STUN only** works out of the box.
 
+The room list is shared by local installations and the public version: rooms created on one local site are visible on another.
+
 You only need to adjust network settings in the game choice modal if connecting across different networks gets stuck:
 
 1. **Easiest method — paste JSON ("Custom TURN / STUN" tab):**
@@ -201,14 +209,13 @@ You only need to adjust network settings in the game choice modal if connecting 
 
 ### 🎲 Higher/Lower
 
-An experimental game inside the same window. Development has stopped — it is unstable; anyone
-who wants to finish it is welcome to.
+An experimental game inside the same window. Character classification runs in the browser in the public version and through Python in the local version.
 
 ---
 
 ## ☁️ DB sync (cloud or self-hosted)
 
-By default, favorites and solved puzzles are stored **only on your device** — setting up a database is completely optional. An external DB is only needed if you want to sync favorites and puzzles between your phone and PC or keep a cloud backup.
+By default, favorites and solved puzzles are stored **only on your device** (in the browser in the public version) — setting up a database is completely optional. An external DB is only needed if you want to sync favorites and puzzles between your phone and PC or keep a cloud backup.
 
 Configure it under **Settings → System and data → External DB sync**:
 
@@ -232,24 +239,25 @@ Configure it under **Settings → System and data → External DB sync**:
    - `POST <url>` accepts `{"type": "favorites", "favorites": [...]}` or `{"type": "puzzles", "puzzles": [...]}`
    - If set, the token is sent in `Authorization: Bearer <token>`.
 
-Connectivity tests run through your local backend (`/api/sync-test`), so even home network addresses work without CORS setup. Sync settings live in `R34/.secrets/sync_config.json`; the token is encrypted on disk and excluded from general settings sync.
+In the local version, connection tests run through the Python backend (`/api/sync-test`), so home network addresses work without CORS setup. Sync settings live in `R34/.secrets/sync_config.json`; the token is encrypted on disk and excluded from general settings sync. In the public web version, the browser connects directly to the database, so the database must allow requests from the site (CORS).
 
 ---
 
 ## 🌐 Interface language
 
 The interface switches between Russian and English without a page reload —
-**Settings → System and data → Interface language**. The choice is stored in the browser, in
-synced settings and on the server, so it follows you to other devices.
+**Settings → System and data → Interface language**. In the local version the choice is stored in
+the browser, synced settings and on the server; in the public version it is stored in the browser.
 
 The server-side startup language lives in `R34/.secrets/language.json`. Delete that file if you
 want the server to ask again, or pass `--lang en`.
 
-English strings live in `frontend/src/shared/i18n/locales/` ([`en.ts`](frontend/src/shared/i18n/locales/en.ts),
+The English UI covers the main sections, game screens, and dynamic messages. English strings live
+in `frontend/src/shared/i18n/locales/` ([`en.ts`](frontend/src/shared/i18n/locales/en.ts),
 [`en-ui.ts`](frontend/src/shared/i18n/locales/en-ui.ts), [`en-dynamic.ts`](frontend/src/shared/i18n/locales/en-dynamic.ts)):
 the dictionaries are lists of "Russian text → English" pairs. If some hint is still Russian, add a
-line to the matching dictionary and rebuild the frontend with `npm run build`
-(it updates `R34/` automatically).
+line to the matching dictionary and rebuild the relevant version: `npm run build` for the local
+version and APK, or `npm --prefix frontend run build:web` for the public web version.
 
 ---
 
@@ -258,20 +266,21 @@ line to the matching dictionary and rebuild the frontend with `npm run build`
 Settings include ready-made **theme presets** (they change the background and accent colors
 together) and a **custom accent color** for fine tuning. Also: interface font and base scale,
 header style, custom logo, card rounding and border, glow intensity, animation speed, and an
-expert style editor for detailed tweaks.
+expert style editor for detailed tweaks. The "New Year" settings let you enable snow, garlands,
+characters, and festive game effects independently. While festive mode is on, the app icon—the
+browser-tab favicon and APK launcher icon—switches to its winter version.
 
 ---
 
 ## 🔐 Data and privacy
 
-- The server listens only on your machine or your network — no external services are required
-  to browse the gallery.
-- Your rule34 API key is stored encrypted in `R34/.secrets/` and never sent to the browser.
-- User endpoints under `/api/*` are guarded by a session cookie: another computer on the same
+- In the local version, the server listens only on your machine or your network.
+- In the local version, your rule34 API key is encrypted in `R34/.secrets/`; in the public version,
+  it is stored in the browser and used for Rule34 requests.
+- User endpoints under `/api/*` in the local version are guarded by a session cookie: another computer on the same
   network can't read your settings and favorites without passing the login page.
-- No telemetry, no analytics. External DB sync is opt-in; tokens are optional for auth-less self-hosted servers and encrypted on disk.
-- Outbound connections happen only where they are unavoidable: requests to rule34.xxx,
-  PeerJS signaling (public or self-hosted), and your configured TURN relay (if set).
+- No telemetry or analytics. External DB sync is opt-in; its token is encrypted on disk locally and stored in the browser on the web.
+- External connections are used for Rule34, mini-game data sources, PeerJS signaling, your configured TURN relay, and an external DB if enabled.
 
 > **Never commit `R34/.secrets/`** — it holds your keys, favorites and settings.
 
@@ -287,25 +296,33 @@ expert style editor for detailed tweaks.
 - `LICENSE` — MIT.
 
 ### Backend
-- `handlers/` — `auth_routes.py` (login/session/pages), `proxy_routes.py` (Rule34 proxy), `user_routes.py` (settings/favorites/puzzles), `safescreen_routes.py`, `game_routes.py`, `room_routes.py`, `startup_sync.py`, `sync_handler.py`, plus `core_utils.py`, `storage_utils.py`, `crypto_utils.py`, `cache_utils.py`, `network_utils.py`, `console_ui.py`, `puzzle_store.py`.
-- `services/` — `favorites.py`, `puzzles.py`, `safe_screen.py`, `errors.py`.
+- `handlers/` contains HTTP routes and adapters; `services/` contains business logic for credentials, Rule34 access, favorites, puzzles, and database sync; `core/` contains shared storage, network, cache, crypto, and console infrastructure.
+- Dependency direction is `handlers/` → `services/` → `core/`.
 
 ### Frontend source — `frontend/`
 - `index.html`, `login.html` — Vite multi-page entrypoints.
-- `scripts/sync-to-r34.mjs` — copies `frontend/dist/` into `R34/` (never touches `R34/.secrets/`).
+- `scripts/sync-to-r34.mjs` — copies the generated frontend build into `R34/` (never touches `R34/.secrets/`).
 - `public/static/js/vendor/peerjs.min.js` — local PeerJS runtime.
-- `src/app/` — `App.tsx`, `main.tsx`, `login.tsx`, `init/`, `controllers/`, `state/`.
+- `src/app/` — entry points, composition wiring, and error boundaries.
 - `src/pages/` — `LoginPage.tsx`.
-- `src/features/` — `gallery/` (cards, favorites, video/photo/fullscreen viewer, virtualization, inspector), `search/` (`tagSearch`, `customDropdown`), `navigation/` (compact header, mobile bottom nav, range gradients), `safeScreen/`, `settings/` (all tabs + `appearance/`), `games/` (`gameLaunchers`, `gameTrigger`, `gameShell`, `puzzle/` with 29 modules + `guess/` with 4 modules), `devtools/` (`devPanel` + `expertStylesEditor` + lazy loaders).
+- `src/features/<feature>/` — isolated areas such as `gallery/`, `search/`, `navigation/`, `safeScreen/`, `settings/`, `games/`, `festive/`, and `devtools/`.
 - `src/modals/` — shared modal views and controllers.
-- `src/shared/` — `config/` (incl. `networkConfig.ts`), `services/` (`api`, `storage`, `dbSync`, `multiplayer`, `androidBridge`), `i18n/`, `theme/`, `types/`, `utils/`, `effects/`.
-- `src/styles/` — all 51 CSS files (including `features/gameShell.css` for the shared game menu shell) + `login.css`, imported in original cascade order via `index.ts`.
+- `src/shared/` — reusable `config/`, `events.ts`, `state/`, `ui/`, `services/`, `i18n/`, `theme/`, `types/`, `utils/`, and `effects/`.
+- `src/styles/features/<feature>/` — feature styles, imported in cascade order through the styles entry point.
 
-### Built web app — `R34/`
+`app/` is the composition root. Shared modules do not import `app/`, `features/`, `modals/`,
+or `pages/`; features never import other features directly. Communication goes through
+`shared/state/`, `shared/events.ts`, or wiring in `app/`. The checks enforce these boundaries
+and verify that DOM ID lookups have a definition in HTML, JSX, or dynamic markup.
+
+### Local built app — `R34/`
 - `index.html`, `login.html` — compiled entry pages served by Flask.
 - `.secrets/` — encrypted keys, session token, and local data (do not publish).
 - `static/assets/` — minified JS and CSS bundles generated by Vite.
 - `static/js/vendor/peerjs.min.js` — local PeerJS runtime.
+
+### Public web build
+- The web build is a static Cloudflare Pages site; a Worker with D1 handles game APIs and online-room discovery.
 
 ### Other
 - `game_data/` — cached game data; `safe_screen/` — safe screen files; `android/` — Android shell (Chaquopy + WebView, packages `R34/`); `tests/` — self-checking suite (`run_tests.py`, `README.en.md`).
@@ -320,27 +337,28 @@ expert style editor for detailed tweaks.
 Rebuilding is **only needed if you edit files inside `frontend/`** (React/TypeScript code, styles,
 or translations). It requires [Node.js](https://nodejs.org/).
 
-```bash
-# 1. Install frontend dependencies (once)
+```powershell
+# Windows: run npm from PowerShell
 npm --prefix frontend install
-
-# 2. Build React + TypeScript and update R34/ automatically
-npm run build
+npm --prefix frontend run build
+node frontend/scripts/sync-to-r34.mjs
 ```
 
-`npm run build` checks `server.py`, runs TypeScript (`tsc --noEmit`), builds the optimized Vite
-bundle into `frontend/dist/`, and syncs `index.html`, `login.html`, `static/assets/`, and
-`peerjs.min.js` into `R34/` via `frontend/scripts/sync-to-r34.mjs`. Your **`R34/.secrets/` folder
-is never touched**.
+`npm --prefix frontend run build` runs `tsc --noEmit` and Vite; the next command updates
+`R34/index.html`, `R34/login.html`, `R34/static/assets/`, and `peerjs.min.js`.
+On Linux/macOS, root `npm run build` compiles Python, builds the frontend, and syncs it to `R34/`.
+Your **`R34/.secrets/` folder is never touched**.
 
 Useful development commands:
 
 | Command | What it does |
 |---|---|
 | `npm run frontend:dev` | Starts the Vite dev server proxying `/api` and `/proxy` to Flask (`:3000`) |
-| `npm run lint` | Checks Python syntax and TypeScript types (`tsc --noEmit`) |
-| `npm run frontend:build` | Builds only `frontend/dist/` without syncing to `R34/` |
-| `npm run frontend:sync` | Copies the existing `frontend/dist/` build into `R34/` |
+| `python -m compileall -q server.py core handlers services` | Checks Python syntax |
+| `npm --prefix frontend run typecheck` | Checks TypeScript types (`tsc --noEmit`) |
+| `npm run frontend:build` | Builds the frontend without syncing it to `R34/` |
+| `npm run frontend:sync` | Copies the existing frontend build into `R34/` |
+| `npm --prefix frontend run build:web` | Builds the static Cloudflare Pages version |
 
 ---
 
@@ -360,7 +378,7 @@ Useful development commands:
 
 ## 🧪 Checks
 
-The project ships a self-checking test suite — a single file `tests/run_tests.py`,
+The project ships a self-checking suite with 142 strict checks — `tests/run_tests.py`,
 standard library only, no browser. It walks the project (pages, Python, JS, CSS,
 JSON, translations), finds entry points on its own and names the file, line and
 reason for every failure.
@@ -368,8 +386,13 @@ reason for every failure.
 ```bash
 python tests/run_tests.py             # everything (~11 s)
 python tests/run_tests.py --fast      # skip the HTTP run and node --check
+python tests/run_tests.py --strict    # skipped checks count as failures
 python tests/run_tests.py --lang en   # English output
 ```
+
+Separate TypeScript tests live in `tests/*.test.ts`: `webHosting.test.ts` requires the web
+profile (`VITE_RUNTIME=web`) and a Worker API base; the other tests use the local profile.
+The test README lists the current check groups.
 
 The output language defaults to the one chosen in the app (`R34/.secrets/language.json`);
 `--lang ru|en` overrides it. Details in [tests/README.md](tests/README.md)
@@ -395,23 +418,26 @@ cd android
 ./gradlew :app:assembleRelease --console=plain
 ```
 
-On Windows:
+On Windows PowerShell:
 
-```bat
+```powershell
 cd android
-gradlew.bat :app:assembleRelease --console=plain
+.\gradlew.bat assembleDebug assembleRelease
 ```
 
-Before the build, the `copyAppFiles` task copies `server.py`, `handlers/`, `services/` and `R34/` (including the already built React frontend) into `android/app/src/main/assets/project`. The `R34/.secrets/` folder is not included in the APK. If you edited files in `frontend/`, run `npm run build` in the project root before building the APK. The first build downloads Gradle dependencies and Chaquopy Python packages, so it needs internet access.
+Before the build, the `packAppFiles` task packages `server.py`, `core/`, `handlers/`, `services/` and `R34/` (including the already built React frontend) into `android/app/src/main/assets/project.zip`. The `R34/.secrets/` folder is not included in the APK. If you edited files in `frontend/`, run the frontend build and sync commands above before building the APK. The first build downloads Gradle dependencies and Chaquopy Python packages, so it needs internet access.
 
 Output files:
 
 - `android/app/build/outputs/apk/release/app-release.apk` — release build;
-- `android/app/build/outputs/apk/debug/app-debug.apk` — dev build (`./gradlew :app:assembleDebug`). If a release key is configured, it is signed with the same key and can be installed over the release build.
+- `android/app/build/outputs/apk/debug/app-debug.apk` — dev build (`.\gradlew.bat assembleDebug`).
+  Without `android/keystore.properties`, both variants use the Android debug key for testing.
+  When a release key is configured in `android/keystore.properties`, debug uses that same key
+  and can be installed over the release build; configure your own signing key for distribution.
 
-The version is set in `android/app/build.gradle`: `versionName` uses SemVer (for example, `0.2.1`), and `versionCode` is an integer that must grow with every release (otherwise Android will not install the APK as an update).
+The version is set in `android/app/build.gradle`: the current values are `versionName '0.4.0'` and `versionCode 37`; increase `versionCode` for each release.
 
-For signing, create `android/keystore.properties` (it is in `.gitignore`):
+For signing, create `android/keystore.properties` (excluded from Git):
 
 ```properties
 storeFile=keystore/rule34.jks

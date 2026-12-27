@@ -1,8 +1,16 @@
+import '../../../styles/features/puzzle/puzzleLibrary.css';
+import '../../../styles/features/lobby/lobby.css';
+import '../../../styles/features/puzzle/puzzleSetup.css';
+import '../../../styles/features/puzzle/puzzleLobby.css';
+import '../../../styles/features/puzzle/puzzleOnline.css';
+import '../../../styles/responsive/puzzle.css';
+import '../../../styles/features/puzzle/puzzleResults.css';
+import '../../../styles/features/puzzle/puzzleHud.css';
 import {
     setActivePuzzleGame,
     setPuzzleGameActive,
     setLoadMorePostsForPuzzle,
-} from '../../../app/state/puzzleState';
+} from '../../../shared/state/puzzleState';
 import {
     filterEligiblePuzzlePosts,
     getPuzzleGalleryPosts,
@@ -22,8 +30,9 @@ import { PuzzleGame } from './puzzleGame';
 import { PuzzleOnlineManager } from './puzzleOnline';
 import { loadResume, clearResume } from './resume';
 import { icon } from '../../../shared/utils/icons';
-import { getSavedExcludedTags } from '../../../app/init/initServerSync';
+import { getSavedExcludedTags } from '../../../shared/services/serverSync';
 import { createGameShellElements, renderShellHeader, renderModeCard, renderKeyWarningBox } from '../gameShell';
+import { fetchPuzzleCompleted } from '../../../shared/services/api';
 
 export interface PuzzleServices {
     gallery?: any;
@@ -338,6 +347,19 @@ export function startPuzzleGame(options: PuzzleServices = {}): void {
 
         menuModal.appendChild(card);
         document.body.appendChild(menuModal);
+
+        const solvedCountValue = menuModal.querySelector<HTMLElement>('#pzSolvedCountValue');
+        if (solvedCountValue) {
+            void fetchPuzzleCompleted()
+                .then((puzzles) => {
+                    if (Array.isArray(puzzles)) {
+                        solvedCountValue.textContent = String(Math.max(solvedCount, puzzles.length));
+                    }
+                })
+                .catch((error) => {
+                    console.error('[Puzzle] Failed to refresh solved puzzle count:', error);
+                });
+        }
 
         const resumeSnapshot: any = loadResume();
         if (resumeSnapshot && resumeSnapshot.post) {

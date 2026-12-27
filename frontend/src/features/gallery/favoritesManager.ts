@@ -2,6 +2,8 @@ import { StorageManager } from '../../shared/services/storage';
 import { getMaxAllowedColumns } from '../../shared/utils/utils';
 import { showToast } from '../../shared/utils/toast';
 import type { Post } from '../../shared/types/index';
+import { apiFetch } from '../../shared/services/backend';
+import { getDefaultGalleryColumns } from '../../shared/config/galleryDefaults';
 import type { MediaCardElement } from './galleryTypes';
 
 export interface FavoritesGalleryHost {
@@ -30,7 +32,7 @@ export interface FavoritesGalleryHost {
 export class FavoritesManager {
     static async syncFavorites(_gallery?: FavoritesGalleryHost): Promise<void> {
         try {
-            const myResp = await fetch('/api/my-favorites');
+            const myResp = await apiFetch('/api/my-favorites');
             if (myResp.ok) {
                 const myData = await myResp.json() as { ok?: boolean; favorites?: Post[] };
                 if (myData.ok && Array.isArray(myData.favorites)) {
@@ -46,7 +48,7 @@ export class FavoritesManager {
         }
 
         try {
-            const response = await fetch('/api/favorites');
+            const response = await apiFetch('/api/favorites');
             if (response.ok) {
                 const favorites = await response.json() as unknown;
                 if (Array.isArray(favorites)) {
@@ -103,7 +105,7 @@ export class FavoritesManager {
             document.body.setAttribute('data-gallery-cols', savedCols);
             delete document.body.dataset.savedGalleryCols;
         } else {
-            const cols = localStorage.getItem('r34_gallery_cols') || '1';
+            const cols = localStorage.getItem('r34_gallery_cols') || String(getDefaultGalleryColumns());
             document.body.setAttribute('data-gallery-cols', cols);
         }
 
@@ -260,7 +262,7 @@ export class FavoritesManager {
             if (favPosts.length === 0) {
                 container.innerHTML = `
                     <div class="gallery-empty-msg">
-                        У вас пока нет сохраненных медиа в избранном. Нажмите <svg width="22" height="22" viewBox="0 0 24 24" fill="var(--accent, #a78bfa)" stroke="none"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg> на любом посте в галерее, чтобы добавить его сюда!
+                        У вас пока нет сохраненных медиа в избранном. Нажмите <span class="favorites-heart-wrap"><svg width="22" height="22" viewBox="0 0 24 24" fill="var(--accent, #a78bfa)" stroke="none"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg></span> на любом посте в галерее, чтобы добавить его сюда!
                     </div>
                 `;
                 if (countText) {
@@ -340,7 +342,7 @@ export class FavoritesManager {
 
                 const fetchAllDetails = async (batchIds: Array<string | number>) => {
                     try {
-                        const response = await fetch('/api/enrich-favorites', {
+                        const response = await apiFetch('/api/enrich-favorites', {
                             method: 'POST',
                             headers: { 'Content-Type': 'application/json' },
                             body: JSON.stringify({ ids: batchIds }),
@@ -415,7 +417,7 @@ export class FavoritesManager {
                 if (countText) {
                     countText.textContent = 'Загрузка...';
                 }
-                const resp = await fetch('/api/my-favorites', { credentials: 'same-origin' });
+                const resp = await apiFetch('/api/my-favorites', { credentials: 'same-origin' });
                 const data = await resp.json().catch(() => null) as { ok?: boolean; favorites?: Post[]; error?: string } | null;
                 if (resp.ok && data && data.ok && Array.isArray(data.favorites)) {
                     gallery.favoritesPosts = data.favorites;

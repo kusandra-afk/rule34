@@ -7,6 +7,7 @@
  */
 
 import { t } from '../i18n/i18n';
+import { apiFetch } from './backend';
 import {
     buildIceServersFromConfig,
     buildPeerOptions,
@@ -78,6 +79,7 @@ export interface OnlinePacket {
 type ListenerFn = (...args: any[]) => void;
 
 const PEERJS_SCRIPT_URL = '/static/js/vendor/peerjs.min.js';
+const ROOM_ANNOUNCE_INTERVAL_MS = 30_000;
 let peerJsLoadPromise: Promise<void> | null = null;
 
 function loadPeerJs(): Promise<void> {
@@ -109,6 +111,8 @@ export class BaseOnlineEngine {
     hostConn: PeerDataConnection | null;
     roomHeartbeatTimer: ReturnType<typeof setInterval> | null;
     _announceTimer: ReturnType<typeof setInterval> | null = null;
+    _announceVisibilityHandler: (() => void) | null = null;
+    _roomDirectoryWarningShown = false;
     _abortPendingPeer: (() => void) | null = null;
     connectionType: string | null = null;
     syncLogs: string[];
@@ -243,7 +247,6 @@ export class BaseOnlineEngine {
         console.log(`[BaseOnlineEngine] ${msg}`);
         const logContainer =
             document.getElementById(this.syncLogElementId) ||
-            document.getElementById('game-sync-logs') ||
             document.getElementById('puzzle-sync-logs');
         if (logContainer) {
             logContainer.textContent = this.syncLogs.slice(-6).join('\n');
@@ -348,25 +351,49 @@ export class BaseOnlineEngine {
             clearInterval(this._announceTimer);
             this._announceTimer = null;
         }
-        const send = () => {
+        if (this._announceVisibilityHandler) {
+            document.removeEventListener('visibilitychange', this._announceVisibilityHandler);
+            this._announceVisibilityHandler = null;
+        }
+        this._roomDirectoryWarningShown = false;
+        let sendInFlight = false;
+        const send = async () => {
             if (!this.active || !this.isHost || !this.roomId) {
-                if (this._announceTimer) {
-                    clearInterval(this._announceTimer);
-                    this._announceTimer = null;
-                }
+                this.stopRoomAnnounce();
                 return;
             }
+            if (sendInFlight) return;
+            sendInFlight = true;
             try {
-                fetch('/api/rooms/announce', {
+                const response = await apiFetch('/api/rooms/announce', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    credentials: 'same-origin',
+                    credentials: 'omit',
                     body: JSON.stringify(this._roomAnnouncePayload())
-                }).catch(() => {});
-            } catch (_e) {}
+                });
+                if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                const result = await response.json() as { ok?: unknown };
+                if (result.ok !== true) throw new Error('invalid_room_announce_response');
+                this._roomDirectoryWarningShown = false;
+            } catch (error) {
+                this._reportRoomDirectoryError(error);
+            } finally {
+                sendInFlight = false;
+            }
         };
-        send();
-        this._announceTimer = setInterval(send, 20000);
+        void send();
+        this._announceTimer = setInterval(() => void send(), ROOM_ANNOUNCE_INTERVAL_MS);
+        this._announceVisibilityHandler = () => {
+            if (document.visibilityState === 'visible') void send();
+        };
+        document.addEventListener('visibilitychange', this._announceVisibilityHandler);
+    }
+
+    _reportRoomDirectoryError(error: unknown): void {
+        if (this._roomDirectoryWarningShown) return;
+        this._roomDirectoryWarningShown = true;
+        const reason = error instanceof Error ? error.message : String(error);
+        this.addSyncLog(`[Комнаты] Общий список недоступен: ${reason}`);
     }
 
     stopRoomAnnounce(): void {
@@ -374,15 +401,23 @@ export class BaseOnlineEngine {
             clearInterval(this._announceTimer);
             this._announceTimer = null;
         }
-        if (!this.roomId) return;
+        if (this._announceVisibilityHandler) {
+            document.removeEventListener('visibilitychange', this._announceVisibilityHandler);
+            this._announceVisibilityHandler = null;
+        }
+        if (!this.roomId || !this.isHost) return;
         try {
-            fetch('/api/rooms/unannounce', {
+            void apiFetch('/api/rooms/unannounce', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                credentials: 'same-origin',
+                credentials: 'omit',
                 body: JSON.stringify({ roomId: this.roomId, hostId: this.playerId })
-            }).catch(() => {});
-        } catch (_e) {}
+            }).then((response) => {
+                if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            }).catch((error: unknown) => this._reportRoomDirectoryError(error));
+        } catch (error) {
+            this._reportRoomDirectoryError(error);
+        }
     }
 
     // --- ROOM CREATION & JOINING ---

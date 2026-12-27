@@ -14,49 +14,27 @@ export interface JigsawSeam {
     waveCurve?: number;
 }
 
-interface Point2D {
-    x: number;
-    y: number;
+interface NormalizedBezier {
+    sT: number;
+    sN: number;
+    c1T: number;
+    c1N: number;
+    c2T: number;
+    c2N: number;
+    eT: number;
+    eN: number;
 }
 
-interface CurveSegment {
-    isLine: boolean;
-    start: Point2D;
-    cp1: Point2D;
-    cp2: Point2D;
-    end: Point2D;
+const seamTemplateCache = new WeakMap<JigsawSeam, NormalizedBezier[]>();
+
+function getSeamBaselineN(t: number, baseCurve: number): number {
+    return baseCurve ? baseCurve * Math.sin(t * Math.PI) : 0;
 }
 
-function getJigsawPt(x1: number, y1: number, x2: number, y2: number, t: number, n_val: number, W?: number, H?: number): Point2D {
-    const vx = x2 - x1;
-    const vy = y2 - y1;
-    if (!W || !H) {
-        const L = Math.hypot(vx, vy);
-        if (L < 0.0001) return { x: x1, y: y1 };
-        const ux = vx / L;
-        const uy = vy / L;
-        const nx = -uy;
-        const ny = ux;
-        return {
-            x: x1 + t * vx + n_val * nx * L,
-            y: y1 + t * vy + n_val * ny * L
-        };
-    }
-    const nx = -vy * (H / W);
-    const ny = vx * (W / H);
-    return {
-        x: x1 + t * vx + n_val * nx,
-        y: y1 + t * vy + n_val * ny
-    };
-}
+function getNormalizedJigsawSegments(seam: JigsawSeam): NormalizedBezier[] {
+    const cached = seamTemplateCache.get(seam);
+    if (cached) return cached;
 
-function getSeamBaselineN(t: number, seam: JigsawSeam | null | undefined): number {
-    if (!seam) return 0;
-    const baseCurve = seam.baseCurve || 0;
-    return baseCurve * Math.sin(t * Math.PI);
-}
-
-function getCanonicalJigsawSegments(x1: number, y1: number, x2: number, y2: number, seam: JigsawSeam, W?: number, H?: number): CurveSegment[] {
     const pos = seam.tabPos || 0.5;
     const size = seam.tabSize || 0.18;
     const rawWidth = seam.tabWidth || 0.18;
@@ -64,78 +42,91 @@ function getCanonicalJigsawSegments(x1: number, y1: number, x2: number, y2: numb
     const width = Math.max(0.14, Math.min(0.28, rawWidth));
     const neck = Math.max(0.06, Math.min(width * 0.45, rawNeck));
     const h = size * (seam.dir || 1);
-    const nBase = (t: number) => getSeamBaselineN(t, seam);
-    const pt = (t: number, nTab: number) => getJigsawPt(x1, y1, x2, y2, t, nBase(t) + nTab, W, H);
-    const startPt = pt(0, 0);
-    const endPt = pt(1, 0);
-    const segs: CurveSegment[] = [];
+    const baseCurve = seam.baseCurve || 0;
+    const segs: NormalizedBezier[] = [];
+
+    const makeSeg = (sT: number, sNTab: number, c1T: number, c1NTab: number, c2T: number, c2NTab: number, eT: number, eNTab: number): NormalizedBezier => ({
+        sT,
+        sN: getSeamBaselineN(sT, baseCurve) + sNTab,
+        c1T,
+        c1N: getSeamBaselineN(c1T, baseCurve) + c1NTab,
+        c2T,
+        c2N: getSeamBaselineN(c2T, baseCurve) + c2NTab,
+        eT,
+        eN: getSeamBaselineN(eT, baseCurve) + eNTab
+    });
 
     const curve = (
-        pStart: { t: number; nTab: number },
-        pEnd: { t: number; nTab: number },
-        cp1YFunct: (sn: number, en: number) => number,
-        cp2YFunct: (sn: number, en: number) => number
-    ): CurveSegment => {
-        const cp1x = pStart.t + (pEnd.t - pStart.t) * 0.3;
-        const cp2x = pStart.t + (pEnd.t - pStart.t) * 0.7;
-        return {
-            isLine: false,
-            start: pt(pStart.t, pStart.nTab),
-            cp1: pt(cp1x, cp1YFunct(pStart.nTab, pEnd.nTab)),
-            cp2: pt(cp2x, cp2YFunct(pStart.nTab, pEnd.nTab)),
-            end: pt(pEnd.t, pEnd.nTab)
-        };
+        sT: number, sN: number,
+        eT: number, eN: number,
+        cp1N: (sn: number, en: number) => number,
+        cp2N: (sn: number, en: number) => number
+    ): NormalizedBezier => {
+        const c1T = sT + (eT - sT) * 0.3;
+        const c2T = sT + (eT - sT) * 0.7;
+        return makeSeg(sT, sN, c1T, cp1N(sN, eN), c2T, cp2N(sN, eN), eT, eN);
     };
 
     if (seam.shape === 'wavy') {
         const wBase = width * 0.8;
         const wNeck = neck * 0.45;
         const wBulb = width * 0.5;
-        const pts = {
-            p1: { t: pos - wBase, nTab: 0 },
-            pDip1: { t: pos - (wBase + wNeck) * 0.5, nTab: -h * 0.15 },
-            p2: { t: pos - wNeck, nTab: h * 0.35 },
-            p3: { t: pos - wBulb, nTab: h * 0.95 },
-            p4: { t: pos + wBulb, nTab: h * 0.95 },
-            p5: { t: pos + wNeck, nTab: h * 0.35 },
-            pDip2: { t: pos + (wBase + wNeck) * 0.5, nTab: -h * 0.15 },
-            p6: { t: pos + wBase, nTab: 0 }
-        };
-        const t1 = pts.p1.t;
-        segs.push({ isLine: false, start: startPt, cp1: pt(t1 * 0.33, 0), cp2: pt(t1 * 0.66, 0), end: pt(t1, 0) });
-        segs.push(curve(pts.p1, pts.pDip1, (sn) => sn, (_sn, en) => en));
-        segs.push(curve(pts.pDip1, pts.p2, (sn) => sn, (_sn, en) => en - h * 0.1));
-        segs.push(curve(pts.p2, pts.p3, (sn) => sn + h * 0.3, (_sn, en) => en - h * 0.1));
-        segs.push({ isLine: false, start: pt(pts.p3.t, pts.p3.nTab), cp1: pt(pts.p3.t + (pts.p4.t - pts.p3.t) * 0.1, pts.p3.nTab + h * 0.25), cp2: pt(pts.p4.t - (pts.p4.t - pts.p3.t) * 0.1, pts.p4.nTab + h * 0.25), end: pt(pts.p4.t, pts.p4.nTab) });
-        segs.push(curve(pts.p4, pts.p5, (sn) => sn - h * 0.1, (_sn, en) => en + h * 0.3));
-        segs.push(curve(pts.p5, pts.pDip2, (sn) => sn - h * 0.1, (_sn, en) => en));
-        segs.push(curve(pts.pDip2, pts.p6, (sn) => sn, (_sn, en) => en));
-        const t6 = pts.p6.t;
-        const tSpan = 1 - t6;
-        segs.push({ isLine: false, start: pt(t6, 0), cp1: pt(t6 + tSpan * 0.33, 0), cp2: pt(t6 + tSpan * 0.66, 0), end: endPt });
+        const p1T = pos - wBase;
+        const pDip1T = pos - (wBase + wNeck) * 0.5;
+        const p2T = pos - wNeck;
+        const p3T = pos - wBulb;
+        const p4T = pos + wBulb;
+        const p5T = pos + wNeck;
+        const pDip2T = pos + (wBase + wNeck) * 0.5;
+        const p6T = pos + wBase;
+        const nDip = -h * 0.15;
+        const nNeck = h * 0.35;
+        const nBulb = h * 0.95;
+
+        segs.push(makeSeg(0, 0, p1T * 0.33, 0, p1T * 0.66, 0, p1T, 0));
+        segs.push(curve(p1T, 0, pDip1T, nDip, (sn) => sn, (_sn, en) => en));
+        segs.push(curve(pDip1T, nDip, p2T, nNeck, (sn) => sn, (_sn, en) => en - h * 0.1));
+        segs.push(curve(p2T, nNeck, p3T, nBulb, (sn) => sn + h * 0.3, (_sn, en) => en - h * 0.1));
+        segs.push(makeSeg(
+            p3T, nBulb,
+            p3T + (p4T - p3T) * 0.1, nBulb + h * 0.25,
+            p4T - (p4T - p3T) * 0.1, nBulb + h * 0.25,
+            p4T, nBulb
+        ));
+        segs.push(curve(p4T, nBulb, p5T, nNeck, (sn) => sn - h * 0.1, (_sn, en) => en + h * 0.3));
+        segs.push(curve(p5T, nNeck, pDip2T, nDip, (sn) => sn - h * 0.1, (_sn, en) => en));
+        segs.push(curve(pDip2T, nDip, p6T, 0, (sn) => sn, (_sn, en) => en));
+        const tSpan = 1 - p6T;
+        segs.push(makeSeg(p6T, 0, p6T + tSpan * 0.33, 0, p6T + tSpan * 0.66, 0, 1, 0));
     } else {
         const wBase = width * 0.5;
         const wNeck = neck * 0.5;
         const wBulb = width * 0.4;
-        const pts = {
-            p1: { t: pos - wBase, nTab: 0 },
-            p2: { t: pos - wNeck, nTab: h * 0.3 },
-            p3: { t: pos - wBulb, nTab: h * 0.9 },
-            p4: { t: pos + wBulb, nTab: h * 0.9 },
-            p5: { t: pos + wNeck, nTab: h * 0.3 },
-            p6: { t: pos + wBase, nTab: 0 }
-        };
-        const t1 = pts.p1.t;
-        segs.push({ isLine: false, start: startPt, cp1: pt(t1 * 0.33, 0), cp2: pt(t1 * 0.66, 0), end: pt(t1, 0) });
-        segs.push(curve(pts.p1, pts.p2, (sn) => sn, (_sn, en) => en - h * 0.1));
-        segs.push(curve(pts.p2, pts.p3, (sn) => sn + h * 0.3, (_sn, en) => en - h * 0.1));
-        segs.push({ isLine: false, start: pt(pts.p3.t, pts.p3.nTab), cp1: pt(pts.p3.t + (pts.p4.t - pts.p3.t) * 0.1, pts.p3.nTab + h * 0.25), cp2: pt(pts.p4.t - (pts.p4.t - pts.p3.t) * 0.1, pts.p4.nTab + h * 0.25), end: pt(pts.p4.t, pts.p4.nTab) });
-        segs.push(curve(pts.p4, pts.p5, (sn) => sn - h * 0.1, (_sn, en) => en + h * 0.3));
-        segs.push(curve(pts.p5, pts.p6, (sn) => sn - h * 0.1, (_sn, en) => en));
-        const t6 = pts.p6.t;
-        const tSpan = 1 - t6;
-        segs.push({ isLine: false, start: pt(t6, 0), cp1: pt(t6 + tSpan * 0.33, 0), cp2: pt(t6 + tSpan * 0.66, 0), end: endPt });
+        const p1T = pos - wBase;
+        const p2T = pos - wNeck;
+        const p3T = pos - wBulb;
+        const p4T = pos + wBulb;
+        const p5T = pos + wNeck;
+        const p6T = pos + wBase;
+        const nNeck = h * 0.3;
+        const nBulb = h * 0.9;
+
+        segs.push(makeSeg(0, 0, p1T * 0.33, 0, p1T * 0.66, 0, p1T, 0));
+        segs.push(curve(p1T, 0, p2T, nNeck, (sn) => sn, (_sn, en) => en - h * 0.1));
+        segs.push(curve(p2T, nNeck, p3T, nBulb, (sn) => sn + h * 0.3, (_sn, en) => en - h * 0.1));
+        segs.push(makeSeg(
+            p3T, nBulb,
+            p3T + (p4T - p3T) * 0.1, nBulb + h * 0.25,
+            p4T - (p4T - p3T) * 0.1, nBulb + h * 0.25,
+            p4T, nBulb
+        ));
+        segs.push(curve(p4T, nBulb, p5T, nNeck, (sn) => sn - h * 0.1, (_sn, en) => en + h * 0.3));
+        segs.push(curve(p5T, nNeck, p6T, 0, (sn) => sn - h * 0.1, (_sn, en) => en));
+        const tSpan = 1 - p6T;
+        segs.push(makeSeg(p6T, 0, p6T + tSpan * 0.33, 0, p6T + tSpan * 0.66, 0, 1, 0));
     }
+
+    seamTemplateCache.set(seam, segs);
     return segs;
 }
 
@@ -145,28 +136,49 @@ export function drawJigsawEdge(x1: number, y1: number, x2: number, y2: number, i
     }
     const L = Math.hypot(x2 - x1, y2 - y1);
     if (L < 0.0001) return `L ${x2.toFixed(4)} ${y2.toFixed(4)}`;
-    const f = (n: number) => n.toFixed(4);
-    const segs = !isReverse
-        ? getCanonicalJigsawSegments(x1, y1, x2, y2, seam, W, H)
-        : getCanonicalJigsawSegments(x2, y2, x1, y1, seam, W, H);
+
+    const ox = isReverse ? x2 : x1;
+    const oy = isReverse ? y2 : y1;
+    const ex = isReverse ? x1 : x2;
+    const ey = isReverse ? y1 : y2;
+    const vx = ex - ox;
+    const vy = ey - oy;
+
+    let nx: number;
+    let ny: number;
+    if (!W || !H) {
+        const edgeLen = Math.hypot(vx, vy);
+        if (edgeLen < 0.0001) return `L ${x2.toFixed(4)} ${y2.toFixed(4)}`;
+        nx = -vy;
+        ny = vx;
+    } else {
+        nx = -vy * (H / W);
+        ny = vx * (W / H);
+    }
+
+    const segs = getNormalizedJigsawSegments(seam);
     let str = '';
     if (!isReverse) {
         for (let i = 0; i < segs.length; i++) {
             const seg = segs[i];
-            if (seg.isLine) {
-                str += ` L ${f(seg.end.x)} ${f(seg.end.y)}`;
-            } else {
-                str += ` C ${f(seg.cp1.x)} ${f(seg.cp1.y)}, ${f(seg.cp2.x)} ${f(seg.cp2.y)}, ${f(seg.end.x)} ${f(seg.end.y)}`;
-            }
+            const c1x = ox + seg.c1T * vx + seg.c1N * nx;
+            const c1y = oy + seg.c1T * vy + seg.c1N * ny;
+            const c2x = ox + seg.c2T * vx + seg.c2N * nx;
+            const c2y = oy + seg.c2T * vy + seg.c2N * ny;
+            const px = ox + seg.eT * vx + seg.eN * nx;
+            const py = oy + seg.eT * vy + seg.eN * ny;
+            str += ` C ${c1x.toFixed(4)} ${c1y.toFixed(4)}, ${c2x.toFixed(4)} ${c2y.toFixed(4)}, ${px.toFixed(4)} ${py.toFixed(4)}`;
         }
     } else {
         for (let i = segs.length - 1; i >= 0; i--) {
             const seg = segs[i];
-            if (seg.isLine) {
-                str += ` L ${f(seg.start.x)} ${f(seg.start.y)}`;
-            } else {
-                str += ` C ${f(seg.cp2.x)} ${f(seg.cp2.y)}, ${f(seg.cp1.x)} ${f(seg.cp1.y)}, ${f(seg.start.x)} ${f(seg.start.y)}`;
-            }
+            const c2x = ox + seg.c2T * vx + seg.c2N * nx;
+            const c2y = oy + seg.c2T * vy + seg.c2N * ny;
+            const c1x = ox + seg.c1T * vx + seg.c1N * nx;
+            const c1y = oy + seg.c1T * vy + seg.c1N * ny;
+            const px = ox + seg.sT * vx + seg.sN * nx;
+            const py = oy + seg.sT * vy + seg.sN * ny;
+            str += ` C ${c2x.toFixed(4)} ${c2y.toFixed(4)}, ${c1x.toFixed(4)} ${c1y.toFixed(4)}, ${px.toFixed(4)} ${py.toFixed(4)}`;
         }
     }
     return str;

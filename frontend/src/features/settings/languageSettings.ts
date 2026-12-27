@@ -6,7 +6,7 @@
  */
 
 import { getLanguage, setLanguage, applyLanguage } from '../../shared/i18n/i18n';
-import { saveSettingsToServer } from '../../app/init/initServerSync';
+import { saveSettingsToServer } from '../../shared/services/serverSync';
 import type { Language } from '../../shared/types/index';
 
 interface VideoPlayerLike {

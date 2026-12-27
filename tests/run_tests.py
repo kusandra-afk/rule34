@@ -9,7 +9,7 @@
     python tests/run_tests.py -v          # время групп и подробности
 
 Зависимостей Python нет: только стандартная библиотека. Для проверки TS/TSX
-(`tsc --noEmit`), словарей переводов и `initServerSync.ts` используются `node`,
+(`tsc --noEmit`), словарей переводов и `serverSync.ts` используются `node`,
 `typescript` и `esbuild` из `frontend/node_modules`; без них эти проверки
 помечаются пропущенными (с --strict это провал).
 
@@ -33,6 +33,7 @@ import html
 import io
 import json
 import os
+import posixpath
 import re
 import socket
 import subprocess
@@ -62,7 +63,7 @@ try:
 except Exception:                                   # noqa: BLE001
     pass
 
-from handlers import console_ui as ui               # noqa: E402
+from core import console as ui                      # noqa: E402
 
 # ---------------------------------------------------------------------------
 # Что проверять: всё, что есть в проекте
@@ -70,7 +71,7 @@ from handlers import console_ui as ui               # noqa: E402
 
 # Чужие каталоги: не наш код, в проверки не попадают.
 SKIP_DIRS = {'__pycache__', 'node_modules', 'vendor', '.git', '.freebuff',
-             '.pw-browsers', 'dist', 'build', 'venv', '.venv'}
+             '.pw-browsers', 'dist', 'dist-web', 'build', 'venv', '.venv'}
 
 # Копию проекта для APK делает сборка Android: это те же файлы, и проверять
 # их второй раз не нужно (иначе «мёртвый код» находит дубликаты).
@@ -362,6 +363,10 @@ TRANSLATIONS = [
     ('счётчик не видит', 'the counter misses'),
     ('счётчик ругается на class', 'the counter flags a class'),
     ('сервисы импортируются', 'services import cleanly'),
+    ('ловец направления backend-зависимостей (фикстуры)',
+     'backend dependency direction checker (fixture)'),
+    ('core/services: направление зависимостей',
+     'core/services dependency direction'),
     (' не трогают файлы напрямую', ' do not touch files directly'),
     ('работа с файлами должна быть в services/',
      'file work belongs in services/'),
@@ -617,6 +622,8 @@ def read_text(path):
 
 def index_page():
     """Главная страница: index.html, а если её переименуют — первая страница."""
+    if (R34 / 'index.html').is_file():
+        return R34 / 'index.html'
     named = [p for p in PAGES if p.name == 'index.html']
     return (named or PAGES or [None])[0]
 
@@ -645,7 +652,7 @@ EXPORT_NAME_RE = re.compile(
     re.M)
 EXPORT_BLOCK_RE = re.compile(r'^export\s*(?!type\b)\{([^}]+)\}', re.M)
 REQUIRED_FEATURE_BINDINGS = {
-    'frontend/src/features/gallery/galleryRuntime.ts': {
+    'frontend/src/app/galleryRuntime.ts': {
         'initGameTrigger',
         'openGameChoiceModal',
     },
@@ -756,7 +763,9 @@ def node():
 
 def esbuild_bin():
     """Путь к бинарнику esbuild из frontend/node_modules или None."""
-    for name in ('esbuild', 'esbuild.cmd'):
+    # В Windows файл `esbuild` без расширения — sh-скрипт, запускать нужно .cmd.
+    names = ('esbuild.cmd', 'esbuild') if os.name == 'nt' else ('esbuild', 'esbuild.cmd')
+    for name in names:
         candidate = FRONTEND_DIR / 'node_modules' / '.bin' / name
         if candidate.exists():
             return str(candidate)
@@ -777,6 +786,8 @@ def bundle_ts_to_mjs(entry_path, out_path):
     try:
         result = subprocess.run(
             [exe, str(entry_path), '--bundle', '--format=esm', '--platform=node',
+             '--define:import.meta.env.VITE_RUNTIME="local"',
+             '--define:import.meta.env.VITE_API_BASE=""',
              f'--outfile={out_path}', '--log-level=error'],
             capture_output=True, timeout=60,
         )
@@ -831,6 +842,51 @@ def api_pattern(path):
     path = re.sub(r'\$\{[^}]*\}', '*', path)
     path = re.sub(r'<[^>]*>', '*', path)
     return path.rstrip('/') or '/'
+
+
+def worker_api_routes(source):
+    """API paths routed by the Worker, split into exact paths and prefixes."""
+    exact = set(re.findall(
+        r"""url\.pathname\s*===\s*['"](/api/[^'"]+)['"]""", source))
+    prefixes = set(re.findall(
+        r"""url\.pathname\.startsWith\(\s*['"](/api/[^'"]+)['"]""", source))
+    return exact, prefixes
+
+
+def api_path_routed(path, flask_patterns, worker_exact, worker_prefixes):
+    path = api_pattern(path)
+    if path in flask_patterns or path in worker_exact:
+        return True
+    return any(path.startswith(prefix.rstrip('/') + '/')
+               for prefix in worker_prefixes)
+
+
+def api_literal_is_route_predicate(text, match):
+    before = text[max(0, match.start() - 80):match.start()]
+    return bool(re.search(
+        r"""(?:url(?:\.pathname)?\.startsWith\(|url\.pathname\s*===)\s*$""",
+        before,
+    ))
+
+
+def api_route_fixture_problems():
+    exact, prefixes = worker_api_routes(
+        """if (url.pathname === '/api/game/classify') return x;
+        if (url.pathname.startsWith('/api/rooms/')) return y;"""
+    )
+    flask = {'/api/settings'}
+    checks = (
+        ('Flask route', '/api/settings', True),
+        ('Worker exact route', '/api/game/classify', True),
+        ('Worker prefix route', '/api/rooms/abc', True),
+        ('unknown route', '/api/not-routed', False),
+        ('unmatched Worker path', '/api/game/unknown', False),
+    )
+    return [
+        f'{name} fixture misclassified'
+        for name, path, expected in checks
+        if api_path_routed(path, flask, exact, prefixes) is not expected
+    ]
 
 
 def html_markup(text):
@@ -907,15 +963,15 @@ def check_python(r):
     r.check(f'{len(required)} ключевых маршрутов', problems,
             note=f'(всего {len(rules)})')
 
-    from handlers import game_routes
+    from services.guess import classifier, sources
     problems = []
     same_franchise = (
-        game_routes._cache_key_for('character one', ['Example Series'])
-        == game_routes._cache_key_for('character two', ['example_series'])
+        classifier._cache_key_for('character one', ['Example Series'])
+        == classifier._cache_key_for('character two', ['example_series'])
     )
     if not same_franchise:
         problems.append('персонажи одной франшизы должны использовать общий ключ кэша')
-    if game_routes._cache_key_for('oc_name', ['original_character']) != 'v2:character:oc name':
+    if classifier._cache_key_for('oc_name', ['original_character']) != 'v2:character:oc name':
         problems.append('служебный copyright original_character не должен становиться франшизой')
     r.check('ключ кэша игры нормализует франшизу', problems)
 
@@ -926,9 +982,9 @@ def check_python(r):
     def exact_vndb(name, _errors):
         return {'type': 'visual_novel', 'title': name, 'source': 'vndb'}
 
-    with patch.object(game_routes, '_wikidata_classify', failed_wikidata), \
-            patch.object(game_routes, '_vndb_classify', exact_vndb):
-        result = game_routes._classify('test character', ['test franchise'])
+    with patch.object(sources, '_wikidata_classify', failed_wikidata), \
+            patch.object(sources, '_vndb_classify', exact_vndb):
+        result = classifier._classify('test character', ['test franchise'])
     problems = []
     if result.get('source') != 'vndb' or result.get('degraded'):
         problems.append('точное совпадение VNDB не должно терять кэшируемость при сбое Wikidata')
@@ -938,9 +994,9 @@ def check_python(r):
     first_tag = f'test first {test_suffix}'
     second_tag = f'test second {test_suffix}'
     copyright_tags = [f'test franchise {test_suffix}']
-    franchise_key = game_routes._cache_key_for(first_tag, copyright_tags)
-    first_character_key = game_routes._character_cache_key_for(first_tag, copyright_tags)
-    second_character_key = game_routes._character_cache_key_for(second_tag, copyright_tags)
+    franchise_key = classifier._cache_key_for(first_tag, copyright_tags)
+    first_character_key = classifier._character_cache_key_for(first_tag, copyright_tags)
+    second_character_key = classifier._character_cache_key_for(second_tag, copyright_tags)
     started = threading.Event()
     release = threading.Event()
     calls = []
@@ -955,17 +1011,17 @@ def check_python(r):
     problems = []
     cache_key_problems = []
     try:
-        with patch.object(game_routes, '_classify_with_budget', fake_classify), \
-                patch.object(game_routes, '_schedule_cache_save', lambda: None):
-            first, first_submitted, _ = game_routes._submit_classification(
+        with patch.object(classifier, '_classify_with_budget', fake_classify), \
+                patch.object(classifier, '_schedule_cache_save', lambda: None):
+            first, first_submitted, _ = classifier._submit_classification(
                 franchise_key, first_tag, copyright_tags
             )
             if not started.wait(1):
                 problems.append('первая классификация не стартовала')
-            same_character, same_submitted, _ = game_routes._submit_classification(
+            same_character, same_submitted, _ = classifier._submit_classification(
                 franchise_key, first_tag, copyright_tags
             )
-            other_character, other_submitted, _ = game_routes._submit_classification(
+            other_character, other_submitted, _ = classifier._submit_classification(
                 franchise_key, second_tag, copyright_tags
             )
             release.set()
@@ -975,24 +1031,24 @@ def check_python(r):
                     or not first_submitted or same_submitted or not other_submitted
                     or len(calls) != 2):
                 problems.append('объединяются только запросы одного персонажа')
-            with game_routes._cache_lock:
-                if franchise_key in game_routes._cache:
+            with classifier._cache_lock:
+                if franchise_key in classifier._cache:
                     cache_key_problems.append('неизвестный результат записан в общий кэш франшизы')
-                if (game_routes._cache.get(first_character_key) or {}).get('type') != 'unknown':
+                if (classifier._cache.get(first_character_key) or {}).get('type') != 'unknown':
                     cache_key_problems.append('неизвестный результат первого персонажа не сохранён отдельно')
-                if (game_routes._cache.get(second_character_key) or {}).get('type') != 'unknown':
+                if (classifier._cache.get(second_character_key) or {}).get('type') != 'unknown':
                     cache_key_problems.append('неизвестный результат второго персонажа не сохранён отдельно')
     except Exception as exc:
         problems.append(f'проверка объединения запросов: {type(exc).__name__}: {exc}')
     finally:
         release.set()
-        with game_routes._cache_lock:
-            game_routes._cache.pop(franchise_key, None)
-            game_routes._cache.pop(first_character_key, None)
-            game_routes._cache.pop(second_character_key, None)
-        with game_routes._inflight_lock:
-            game_routes._inflight.pop(first_character_key, None)
-            game_routes._inflight.pop(second_character_key, None)
+        with classifier._cache_lock:
+            classifier._cache.pop(franchise_key, None)
+            classifier._cache.pop(first_character_key, None)
+            classifier._cache.pop(second_character_key, None)
+        with classifier._inflight_lock:
+            classifier._inflight.pop(first_character_key, None)
+            classifier._inflight.pop(second_character_key, None)
     r.check('игровые запросы объединяются без блокировки других персонажей', problems)
     r.check('неизвестный результат не блокирует поиск по франшизе', cache_key_problems)
 
@@ -1009,12 +1065,21 @@ def check_python(r):
 
     # Обратная сторона маршрутов: фронтенд не может звать то, чего нет.
     patterns = {api_pattern(rule) for rule in rules}
-    problems, calls = [], 0
+    worker_file = ROOT / 'worker' / 'src' / 'index.js'
+    worker_exact, worker_prefixes = worker_api_routes(
+        read(worker_file) if worker_file.is_file() else ''
+    )
+    problems, calls = api_route_fixture_problems(), 0
     for path in list(JS_FILES) + list(PAGES):
+        if path.resolve() == worker_file.resolve():
+            continue
         text = read(path)
         for match in API_LITERAL_RE.finditer(text):
+            if api_literal_is_route_predicate(text, match):
+                continue
             calls += 1
-            if api_pattern(match.group(1)) not in patterns:
+            if not api_path_routed(
+                    match.group(1), patterns, worker_exact, worker_prefixes):
                 problems.append(f'{where(path, line_of(text, match.start()))} — '
                                 f'{match.group(1)}: такого маршрута нет в server.py')
     r.check(f'{calls} обращений к /api из страниц и JS', problems)
@@ -1143,9 +1208,9 @@ results.dirtyPosted = post ? JSON.parse(post.body).settings.r34_theme_accent : n
 console.log(JSON.stringify(results));
 """
     if not node() or not esbuild_bin():
-        r.skip('настройки: node или esbuild не найден для проверки initServerSync.ts')
+        r.skip('настройки: node или esbuild не найден для проверки serverSync.ts')
         return
-    sync_entry = FRONTEND_SRC / 'app' / 'init' / 'initServerSync.ts'
+    sync_entry = FRONTEND_SRC / 'shared' / 'services' / 'serverSync.ts'
     if not sync_entry.is_file():
         r.check('настройки: новый браузер не затирает сервер, быстрая перезагрузка сохраняет',
                 [f'{rel(sync_entry)} — файла нет'])
@@ -1156,7 +1221,7 @@ console.log(JSON.stringify(results));
         ok, build_err = bundle_ts_to_mjs(sync_entry, bundled)
         if not ok:
             r.check('настройки: новый браузер не затирает сервер, быстрая перезагрузка сохраняет',
-                    [f'ошибка сборки initServerSync.ts: {build_err}'])
+                    [f'ошибка сборки serverSync.ts: {build_err}'])
             return
         data, error = node_script(script, bundled)
     finally:
@@ -1187,8 +1252,87 @@ console.log(JSON.stringify(results));
             problems)
 
 
+def _dependency_direction_problems(files):
+    problems = []
+    for rel_path, source in files.items():
+        parts = Path(rel_path).parts
+        area = parts[0] if parts else ''
+        try:
+            tree = ast.parse(source, rel_path)
+        except SyntaxError as exc:
+            problems.append(f'{rel_path}:{exc.lineno} — {exc.msg}')
+            continue
+
+        for node in ast.walk(tree):
+            modules = []
+            if isinstance(node, ast.Import):
+                modules = [alias.name for alias in node.names]
+            elif isinstance(node, ast.ImportFrom):
+                if node.level:
+                    package = parts[:-1]
+                    base = package[:max(0, len(package) - (node.level - 1))]
+                    module_parts = base + (
+                        tuple(node.module.split('.')) if node.module else ()
+                    )
+                    modules = (
+                        ['.'.join(module_parts)] if node.module
+                        else ['.'.join(base + (alias.name,)) for alias in node.names]
+                    )
+                else:
+                    modules = [node.module] if node.module else [
+                        alias.name for alias in node.names
+                    ]
+
+            for module in modules:
+                target = module.split('.', 1)[0]
+                forbidden = (
+                    area == 'core' and target in {'services', 'handlers'}
+                ) or (
+                    area == 'services' and target == 'handlers'
+                )
+                if forbidden:
+                    problems.append(
+                        f'{rel_path}:{node.lineno} — {area}/ imports {module}'
+                    )
+    return problems
+
+
+def check_backend_dependency_direction(r):
+    good_fixture = {
+        'core/storage.py': 'from core.crypto import encrypt\n',
+        'services/credentials.py': 'from core.storage import KEY_PATH\n',
+        'services/sync/startup.py': 'from ..favorites import merge_favorites\n',
+        'handlers/user_routes.py': 'from services.credentials import get_key\n',
+    }
+    bad_fixture = {
+        'core/bad_services.py': 'from services.credentials import get_key\n',
+        'core/bad_handlers.py': 'from handlers.auth_routes import auth_bp\n',
+        'services/bad.py': 'from handlers.user_routes import user_bp\n',
+        'services/sync/bad.py': 'from ...handlers import user_bp\n',
+    }
+    good_problems = _dependency_direction_problems(good_fixture)
+    bad_problems = _dependency_direction_problems(bad_fixture)
+    fixture_problems = []
+    if good_problems:
+        fixture_problems.append(f'верный граф отклонён: {good_problems}')
+    if len(bad_problems) != 4:
+        fixture_problems.append(f'ошибочный граф дал {len(bad_problems)} нарушений: {bad_problems}')
+    r.check('ловец направления backend-зависимостей (фикстуры)', fixture_problems)
+
+    files = {
+        path.relative_to(ROOT).as_posix(): read(path)
+        for path in project_files('*.py')
+        if path.relative_to(ROOT).parts[0] in {'core', 'services'}
+    }
+    r.check(
+        'core/services: направление зависимостей',
+        _dependency_direction_problems(files),
+    )
+
+
 def check_services(r):
     """CH-008: маршруты — только HTTP, правила и хранилище — в services/."""
+    check_backend_dependency_direction(r)
     problems = []
     mutators = ('open(', 'json.dump', 'os.remove', 'os.listdir', 'os.makedirs',
                 'file.save(', 'shutil.')
@@ -1338,7 +1482,7 @@ def check_services(r):
     # правки помечаются флагом, pagehide отправляет их на сервер, мёртвые
     # ключи не синхронизируются, а настройки игры живут под именами r34_.
     problems = []
-    sync_path = FRONTEND_SRC / 'app' / 'init' / 'initServerSync.ts'
+    sync_path = FRONTEND_SRC / 'shared' / 'services' / 'serverSync.ts'
     sync_text = read(sync_path)
     for token, hint in (
             ("'pagehide'", 'нет отправки правок при закрытии страницы'),
@@ -1348,7 +1492,7 @@ def check_services(r):
             ('SETTINGS_SAVE_DELAY = 250', 'задержка сохранения не короткая')):
         if token not in sync_text:
             problems.append(f'{rel(sync_path)} — {hint}')
-    choice_path = FRONTEND_SRC / 'modals' / 'gameChoiceModal.ts'
+    choice_path = FRONTEND_SRC / 'features' / 'games' / 'gameChoiceModal.ts'
     if "localStorage.setItem('r34_relay_key'" not in read(choice_path):
         problems.append(f'{rel(choice_path)} — ключ TURN-релея не в r34_relay_key')
     for path in JS_FILES:
@@ -1366,25 +1510,25 @@ def check_services(r):
     sys_settings_path = FRONTEND_SRC / 'features' / 'settings' / 'systemSettings.ts'
     if "utils/toast'" not in read(sys_settings_path):
         problems.append(f'{rel(sys_settings_path)} — нет импорта showToast')
-    storage_text = read(ROOT / 'handlers' / 'storage_utils.py')
+    storage_text = read(ROOT / 'core' / 'storage.py')
     if 'os.replace(' not in storage_text:
-        problems.append('storage_utils.py — запись settings.json не атомарна')
+        problems.append('core/storage.py — запись settings.json не атомарна')
     r.check('настройки: правки не теряются и ключи синхронизируются', problems)
 
     problems = []
     try:
-        from handlers import storage_utils
+        from core import storage
         with tempfile.TemporaryDirectory() as tmp:
             target = Path(tmp) / 'settings.json'
-            with patch.object(storage_utils, 'SETTINGS_FILE', str(target)):
-                written = storage_utils.save_settings({
+            with patch.object(storage, 'SETTINGS_FILE', str(target)):
+                written = storage.save_settings({
                     'r34_theme_accent': 'gold',
                     'r34_r34_tagcnt_x': '{"count": 1}',
                     'r34_style_before': '[]',
                     'r34_settings_dirty': '1',
                     'legacy_key': '1'
                 })
-                loaded = storage_utils.load_settings()
+                loaded = storage.load_settings()
                 if not written:
                     problems.append('save_settings вернул False')
                 if loaded != {'r34_theme_accent': 'gold'}:
@@ -1605,7 +1749,7 @@ def check_inline(r):
             found.append('JS: классы состояния не переносятся на SVG кольца')
         return found
 
-    dl_css = FRONTEND_SRC / 'styles' / 'downloadButton.css'
+    dl_css = FRONTEND_SRC / 'styles' / 'features' / 'gallery' / 'downloadButton.css'
     dl_js = FRONTEND_SRC / 'shared' / 'utils' / 'mediaDownload.ts'
     if dl_css.is_file() and dl_js.is_file():
         r.check('кольцо скачивания: состояния на SVG (класс r34-dl-ring)',
@@ -1721,7 +1865,7 @@ def check_assets(r):
     ui = next((path for path in CSS_FILES if path.name == 'ui.css'), None)
     problems = []
     if puzzle_library is None:
-        problems.append('нет R34/static/css/features/puzzleLibrary.css')
+        problems.append('нет R34/static/css/features/puzzle/puzzleLibrary.css')
     else:
         text = css_no_comments(read(puzzle_library))
         for prefix in ('puzzle-lib-', 'puzzle-stats-', 'puzzle-lightbox-',
@@ -1741,7 +1885,7 @@ def check_assets(r):
                         if path.name == 'gameChoice.css'), None)
     problems = []
     if game_choice is None:
-        problems.append('нет R34/static/css/features/gameChoice.css')
+        problems.append('нет R34/static/css/features/games/gameChoice.css')
     else:
         text = css_no_comments(read(game_choice))
         for required in ('.game-choice-modal-overlay', '.game-choice-btn',
@@ -1756,9 +1900,9 @@ def check_assets(r):
     r.check('CSS ownership: game choice feature', problems)
 
     puzzle_css_files = {
-        'gameShell.css': ('.game-card.gm-modal-shell', '.gm-modes', '.gm-nickbar',
-                          '.gm-lobby', '.gm-player-count', '.gm-sync-title',
-                          '.gm-rejoin', '.gm-modal-header', '@media (max-width: 720px)'),
+        'games/shell': ('.game-card.gm-modal-shell', '.gm-modes', '.gm-nickbar',
+                        '.gm-lobby', '.gm-player-count', '.gm-sync-title',
+                        '.gm-rejoin', '.gm-modal-header', '@media (max-width: 720px)'),
         'puzzleSetup.css': ('.pz-disabled', '.pz-svg-defs', '.pz-mode-loading'),
         'puzzleLobby.css': ('.pz-preview', '.pz-id-pill', '.pz-tools'),
         'puzzleOnline.css': ('.pz-ready-btn.is-ready', '.pz-emotes', '.pz-hud', '.pz-resume'),
@@ -1770,18 +1914,37 @@ def check_assets(r):
     }
     problems = []
     for filename, required in puzzle_css_files.items():
-        target = next((path for path in CSS_FILES if path.name == filename), None)
-        if target is None:
+        if filename == 'games/shell':
+            shell_dir = FRONTEND_SRC / 'styles' / 'features' / 'games' / 'shell'
+            targets = [
+                shell_dir / name for name in (
+                    'shell-layout.css', 'mode-menu.css', 'room-setup.css',
+                    'room-lobby.css', 'sync-and-rejoin.css', 'responsive.css',
+                )
+            ]
+        else:
+            target = next((path for path in CSS_FILES if path.name == filename), None)
+            targets = [target] if target is not None else []
+        missing = [path for path in targets if not path.is_file()]
+        if not targets:
             problems.append(f'нет CSS-модуля {filename}')
             continue
-        text = css_no_comments(read(target))
+        if missing:
+            problems.append(f'нет CSS-модуля {rel(missing[0])}')
+            continue
+        target = targets[0]
+        text = css_no_comments('\n'.join(read(path) for path in targets))
         for selector in required:
             if selector not in text:
                 problems.append(f'{where(target, 1)} — нет {selector}')
+    guess_styles_dir = FRONTEND_SRC / 'styles' / 'features' / 'guess'
+    guess_styles = sorted(guess_styles_dir.glob('*.css'))
+    if not guess_styles:
+        problems.append(f'нет CSS-модулей {rel(guess_styles_dir)}')
     guess_shell_targets = [
         FRONTEND_SRC / 'features' / 'games' / 'guess' / 'guessUI.ts',
         FRONTEND_SRC / 'features' / 'games' / 'guess' / 'guessOnlineUI.ts',
-        FRONTEND_SRC / 'styles' / 'guess.css',
+        *guess_styles,
     ]
     for target in guess_shell_targets:
         if not target.is_file():
@@ -1806,7 +1969,7 @@ def check_assets(r):
                      if path.name == 'tutorial.css'), None)
     problems = []
     if tutorial is None:
-        problems.append('нет R34/static/css/features/tutorial.css')
+        problems.append('нет R34/static/css/features/tutorial/tutorial.css')
     else:
         text = css_no_comments(read(tutorial))
         for required in ('.tutorial-badge-btn', '.tutorial-modal-card',
@@ -1824,7 +1987,7 @@ def check_assets(r):
                              if path.name == 'settingsPreview.css'), None)
     problems = []
     if settings_preview is None:
-        problems.append('нет R34/static/css/features/settingsPreview.css')
+        problems.append('нет R34/static/css/features/settings/settingsPreview.css')
     else:
         text = css_no_comments(read(settings_preview))
         for required in ('.preview-wrapper', '.mock-browser-frame',
@@ -1843,7 +2006,7 @@ def check_assets(r):
                         if path.name == 'safeScreen.css'), None)
     problems = []
     if safe_screen is None:
-        problems.append('нет R34/static/css/features/safeScreen.css')
+        problems.append('нет R34/static/css/features/safeScreen/safeScreen.css')
     else:
         text = css_no_comments(read(safe_screen))
         for required in ('.safe-screen-overlay', '.safe-screen-settings-wrapper',
@@ -1964,7 +2127,7 @@ def check_assets(r):
     gallery = next((path for path in CSS_FILES if path.name == 'gallery.css'), None)
     problems = []
     if gallery_inspector is None:
-        problems.append('нет R34/static/css/features/galleryInspector.css')
+        problems.append('нет R34/static/css/features/gallery/galleryInspector.css')
     else:
         text = css_no_comments(read(gallery_inspector))
         for required in ('.r34-grid-inspector-backdrop {',
@@ -1976,7 +2139,7 @@ def check_assets(r):
                          '.r34-grid-inspector-body {'):
             if required not in text:
                 problems.append(f'{where(gallery_inspector, 1)} — нет {required}')
-        if 'features/galleryInspector.css' not in styles_index_text:
+        if 'features/gallery/galleryInspector.css' not in styles_index_text:
             problems.append(f'{rel(STYLES_INDEX)} — не подключён galleryInspector.css')
     if gallery:
         text = css_no_comments(read(gallery))
@@ -2049,7 +2212,7 @@ def check_assets(r):
     gallery = next((path for path in CSS_FILES if path.name == 'gallery.css'), None)
     problems = []
     if gallery_card is None:
-        problems.append('нет R34/static/css/features/galleryCard.css')
+        problems.append('нет R34/static/css/features/gallery/galleryCard.css')
     else:
         text = css_no_comments(read(gallery_card))
         for required in ('.media-container {', '.media-container.media-unloaded',
@@ -2058,7 +2221,7 @@ def check_assets(r):
                          '.media-container.long-truncated {', '.gif-label {'):
             if required not in text:
                 problems.append(f'{where(gallery_card, 1)} — нет {required}')
-        if 'features/galleryCard.css' not in styles_index_text:
+        if 'features/gallery/galleryCard.css' not in styles_index_text:
             problems.append(f'{rel(STYLES_INDEX)} — не подключён galleryCard.css')
     if gallery:
         text = css_no_comments(read(gallery))
@@ -2100,7 +2263,7 @@ def check_assets(r):
     ui = next((path for path in CSS_FILES if path.name == 'ui.css'), None)
     problems = []
     if settings_shell is None:
-        problems.append('нет R34/static/css/features/settingsShell.css')
+        problems.append('нет R34/static/css/features/settings/settingsShell.css')
     else:
         text = css_no_comments(read(settings_shell))
         for required in ('.settings-header-actions', '.settings-reset-btn',
@@ -2109,7 +2272,7 @@ def check_assets(r):
                          '.settings-tab-pane'):
             if required not in text:
                 problems.append(f'{where(settings_shell, 1)} — нет {required}')
-        if 'features/settingsShell.css' not in styles_index_text:
+        if 'features/settings/settingsShell.css' not in styles_index_text:
             problems.append(f'{rel(STYLES_INDEX)} — не подключён settingsShell.css')
     if ui:
         text = css_no_comments(read(ui))
@@ -2123,7 +2286,7 @@ def check_assets(r):
     ui = next((path for path in CSS_FILES if path.name == 'ui.css'), None)
     problems = []
     if settings_rows is None:
-        problems.append('нет R34/static/css/features/settingsRows.css')
+        problems.append('нет R34/static/css/features/settings/settingsRows.css')
     else:
         text = css_no_comments(read(settings_rows))
         for required in ('.settings-section-title', '.settings-row',
@@ -2133,7 +2296,7 @@ def check_assets(r):
                          '.input-mini-num'):
             if required not in text:
                 problems.append(f'{where(settings_rows, 1)} — нет {required}')
-        if 'features/settingsRows.css' not in styles_index_text:
+        if 'features/settings/settingsRows.css' not in styles_index_text:
             problems.append(f'{rel(STYLES_INDEX)} — не подключён settingsRows.css')
     if ui:
         text = css_no_comments(read(ui))
@@ -2150,7 +2313,7 @@ def check_assets(r):
     ui = next((path for path in CSS_FILES if path.name == 'ui.css'), None)
     problems = []
     if settings_duration is None:
-        problems.append('нет R34/static/css/features/settingsDuration.css')
+        problems.append('нет R34/static/css/features/settings/settingsDuration.css')
     else:
         text = css_no_comments(read(settings_duration))
         for required in ('.settings-duration-container', '.duration-label-row',
@@ -2158,7 +2321,7 @@ def check_assets(r):
                          '.duration-preset-btn', '.duration-preset-btn.active'):
             if required not in text:
                 problems.append(f'{where(settings_duration, 1)} — нет {required}')
-        if 'features/settingsDuration.css' not in styles_index_text:
+        if 'features/settings/settingsDuration.css' not in styles_index_text:
             problems.append(f'{rel(STYLES_INDEX)} — не подключён settingsDuration.css')
     if ui:
         text = css_no_comments(read(ui))
@@ -2173,7 +2336,7 @@ def check_assets(r):
     ui = next((path for path in CSS_FILES if path.name == 'ui.css'), None)
     problems = []
     if settings_optimization is None:
-        problems.append('нет R34/static/css/features/settingsOptimization.css')
+        problems.append('нет R34/static/css/features/settings/settingsOptimization.css')
     else:
         text = css_no_comments(read(settings_optimization))
         for required in ('.settings-col-header', '.cols-opt-badge',
@@ -2181,7 +2344,7 @@ def check_assets(r):
                          '.settings-logout-group', '.settings-logout-link'):
             if required not in text:
                 problems.append(f'{where(settings_optimization, 1)} — нет {required}')
-        if 'features/settingsOptimization.css' not in styles_index_text:
+        if 'features/settings/settingsOptimization.css' not in styles_index_text:
             problems.append(f'{rel(STYLES_INDEX)} — не подключён settingsOptimization.css')
     if ui:
         text = css_no_comments(read(ui))
@@ -2199,7 +2362,7 @@ def check_assets(r):
     ui = next((path for path in CSS_FILES if path.name == 'ui.css'), None)
     problems = []
     if settings_advanced is None:
-        problems.append('нет R34/static/css/features/settingsAdvanced.css')
+        problems.append('нет R34/static/css/features/settings/settingsAdvanced.css')
     else:
         text = css_no_comments(read(settings_advanced))
         for required in ('.advanced-options-col', '.settings-option--divided',
@@ -2208,7 +2371,7 @@ def check_assets(r):
                          '.info-btn--sync', '.sync-link'):
             if required not in text:
                 problems.append(f'{where(settings_advanced, 1)} — нет {required}')
-        if 'features/settingsAdvanced.css' not in styles_index_text:
+        if 'features/settings/settingsAdvanced.css' not in styles_index_text:
             problems.append(f'{rel(STYLES_INDEX)} — не подключён settingsAdvanced.css')
     if ui:
         text = css_no_comments(read(ui))
@@ -2223,27 +2386,29 @@ def check_assets(r):
                             'settings advanced styles must live in settingsAdvanced.css')
     r.check('CSS ownership: settings advanced feature', problems)
 
-    settings_expert = next((path for path in CSS_FILES
-                            if path.name == 'settingsExpert.css'), None)
+    settings_expert_dir = FRONTEND_SRC / 'styles' / 'features' / 'settings' / 'expert'
+    settings_expert_files = sorted(settings_expert_dir.glob('*.css'))
     ui = next((path for path in CSS_FILES if path.name == 'ui.css'), None)
     problems = []
-    if settings_expert is None:
-        problems.append('нет R34/static/css/features/settingsExpert.css')
+    if not settings_expert_files:
+        problems.append(f'нет CSS-модулей {rel(settings_expert_dir)}')
     else:
-        text = css_no_comments(read(settings_expert))
+        text = css_no_comments('\n'.join(read(path) for path in settings_expert_files))
         for required in ('.expert-pane-header', '.expert-container',
                          '.expert-controls-bar', '.expert-presets-row',
                          '.expert-variables-grid', '.expert-card-row',
                          '.expert-hover-demo--scale'):
             if required not in text:
-                problems.append(f'{where(settings_expert, 1)} — нет {required}')
-        if 'features/settingsExpert.css' not in styles_index_text:
-            problems.append(f'{rel(STYLES_INDEX)} — не подключён settingsExpert.css')
+                problems.append(f'{rel(settings_expert_dir)} — нет {required}')
+        for path in settings_expert_files:
+            import_path = f'features/settings/expert/{path.name}'
+            if import_path not in styles_index_text:
+                problems.append(f'{rel(STYLES_INDEX)} — не подключён {path.name}')
     if ui:
         text = css_no_comments(read(ui))
         for match in re.finditer(r'(?m)^\.expert-(?:pane-header|container|controls-bar|presets-row|variables-grid|card-row)\b', text):
             problems.append(f'{where(ui, line_of(text, match.start()))} — '
-                            'settings expert styles must live in settingsExpert.css')
+                            'settings expert styles must live in features/settings/expert/')
     r.check('CSS ownership: settings expert feature', problems)
 
     favorites_toolbar = next((path for path in CSS_FILES
@@ -2251,7 +2416,7 @@ def check_assets(r):
     ui = next((path for path in CSS_FILES if path.name == 'ui.css'), None)
     problems = []
     if favorites_toolbar is None:
-        problems.append('нет R34/static/css/features/favoritesToolbar.css')
+        problems.append('нет R34/static/css/features/gallery/favoritesToolbar.css')
     else:
         text = css_no_comments(read(favorites_toolbar))
         for required in ('.fav-toolbar', '.fav-refresh-btn',
@@ -2259,7 +2424,7 @@ def check_assets(r):
                          '.fav-columns-selector', '.fav-col-btn'):
             if required not in text:
                 problems.append(f'{where(favorites_toolbar, 1)} — нет {required}')
-        if 'features/favoritesToolbar.css' not in styles_index_text:
+        if 'features/gallery/favoritesToolbar.css' not in styles_index_text:
             problems.append(f'{rel(STYLES_INDEX)} — не подключён favoritesToolbar.css')
     if ui:
         text = css_no_comments(read(ui))
@@ -2283,17 +2448,17 @@ def check_assets(r):
                          '.r34-pagination-btn', '.r34-pagination-dots'):
             if required not in text:
                 problems.append(f'{where(pagination, 1)} — нет {required}')
-        if './pagination.css' not in styles_index_text:
+        if './features/gallery/pagination.css' not in styles_index_text:
             problems.append(f'{rel(STYLES_INDEX)} — не подключён pagination.css')
     if settings_pc is None:
-        problems.append('нет R34/static/css/features/settingsPC.css')
+        problems.append('нет R34/static/css/features/settings/settingsPC.css')
     else:
         text = css_no_comments(read(settings_pc))
         for required in ('.pc-only-badge', '.settings-option.pc-only-disabled',
                          'html.r34-apk'):
             if required not in text:
                 problems.append(f'{where(settings_pc, 1)} — нет {required}')
-        if 'features/settingsPC.css' not in styles_index_text:
+        if 'features/settings/settingsPC.css' not in styles_index_text:
             problems.append(f'{rel(STYLES_INDEX)} — не подключён settingsPC.css')
     if ui:
         text = css_no_comments(read(ui))
@@ -2311,14 +2476,14 @@ def check_assets(r):
     search = next((path for path in CSS_FILES if path.name == 'search.css'), None)
     problems = []
     if settings_modal is None:
-        problems.append('нет R34/static/css/features/settingsModal.css')
+        problems.append('нет R34/static/css/features/settings/settingsModal.css')
     else:
         text = css_no_comments(read(settings_modal))
         for required in ('html.modal-open', '.settings-modal-body',
                          '.settings-modal-card', '.settings-option'):
             if required not in text:
                 problems.append(f'{where(settings_modal, 1)} — нет {required}')
-        if 'features/settingsModal.css' not in styles_index_text:
+        if 'features/settings/settingsModal.css' not in styles_index_text:
             problems.append(f'{rel(STYLES_INDEX)} — не подключён settingsModal.css')
     r.check('CSS ownership: settings modal from search', problems)
 
@@ -2326,7 +2491,7 @@ def check_assets(r):
                            if path.name == 'searchEffects.css'), None)
     problems = []
     if search_effects is None:
-        problems.append('нет R34/static/css/features/searchEffects.css')
+        problems.append('нет R34/static/css/features/search/searchEffects.css')
     else:
         text = css_no_comments(read(search_effects))
         for required in ('@property --r34-ring',
@@ -2334,7 +2499,7 @@ def check_assets(r):
                          '.r34-search-row:focus-within .r34-search-arrow-btn'):
             if required not in text:
                 problems.append(f'{where(search_effects, 1)} — нет {required}')
-        if 'features/searchEffects.css' not in styles_index_text:
+        if 'features/search/searchEffects.css' not in styles_index_text:
             problems.append(f'{rel(STYLES_INDEX)} — не подключён searchEffects.css')
     r.check('CSS ownership: search effects feature', problems)
 
@@ -2342,14 +2507,14 @@ def check_assets(r):
                                if path.name == 'searchSuggestions.css'), None)
     problems = []
     if search_suggestions is None:
-        problems.append('нет R34/static/css/features/searchSuggestions.css')
+        problems.append('нет R34/static/css/features/search/searchSuggestions.css')
     else:
         text = css_no_comments(read(search_suggestions))
         for required in ('.suggestions-container', '.suggestion-item',
                          '.suggestion-item span'):
             if required not in text:
                 problems.append(f'{where(search_suggestions, 1)} — нет {required}')
-        if 'features/searchSuggestions.css' not in styles_index_text:
+        if 'features/search/searchSuggestions.css' not in styles_index_text:
             problems.append(f'{rel(STYLES_INDEX)} — не подключён searchSuggestions.css')
     r.check('CSS ownership: search suggestions feature', problems)
 
@@ -2357,7 +2522,7 @@ def check_assets(r):
                        if path.name == 'lobbyMenu.css'), None)
     problems = []
     if lobby_menu is None:
-        problems.append('нет R34/static/css/features/lobbyMenu.css')
+        problems.append('нет R34/static/css/features/lobby/lobbyMenu.css')
     else:
         text = css_no_comments(read(lobby_menu))
         for required in ('.game-badge-gradient-primary', '.game-logo-icon',
@@ -2365,7 +2530,7 @@ def check_assets(r):
                          '.game-mode-card'):
             if required not in text:
                 problems.append(f'{where(lobby_menu, 1)} — нет {required}')
-        if 'features/lobbyMenu.css' not in styles_index_text:
+        if 'features/lobby/lobbyMenu.css' not in styles_index_text:
             problems.append(f'{rel(STYLES_INDEX)} — не подключён lobbyMenu.css')
     r.check('CSS ownership: lobby menu feature', problems)
 
@@ -2373,14 +2538,14 @@ def check_assets(r):
                            if path.name == 'lobbyControls.css'), None)
     problems = []
     if lobby_controls is None:
-        problems.append('нет R34/static/css/features/lobbyControls.css')
+        problems.append('нет R34/static/css/features/lobby/lobbyControls.css')
     else:
         text = css_no_comments(read(lobby_controls))
         for required in ('.game-custom-dropdown', '.game-custom-dropdown-trigger',
                          '.game-custom-dropdown-panel', '.game-select'):
             if required not in text:
                 problems.append(f'{where(lobby_controls, 1)} — нет {required}')
-        if 'features/lobbyControls.css' not in styles_index_text:
+        if 'features/lobby/lobbyControls.css' not in styles_index_text:
             problems.append(f'{rel(STYLES_INDEX)} — не подключён lobbyControls.css')
     r.check('CSS ownership: lobby controls feature', problems)
 
@@ -2389,7 +2554,7 @@ def check_assets(r):
     ui = next((path for path in CSS_FILES if path.name == 'ui.css'), None)
     problems = []
     if settings_search is None:
-        problems.append('нет R34/static/css/features/settingsSearch.css')
+        problems.append('нет R34/static/css/features/settings/settingsSearch.css')
     else:
         text = css_no_comments(read(settings_search))
         for required in ('.settings-title-group', '.settings-search-bar',
@@ -2399,7 +2564,7 @@ def check_assets(r):
                          '.settings-shell.is-searching'):
             if required not in text:
                 problems.append(f'{where(settings_search, 1)} — нет {required}')
-        if 'features/settingsSearch.css' not in styles_index_text:
+        if 'features/settings/settingsSearch.css' not in styles_index_text:
             problems.append(f'{rel(STYLES_INDEX)} — не подключён settingsSearch.css')
     if ui:
         text = css_no_comments(read(ui))
@@ -2793,18 +2958,22 @@ def check_js(r):
 
     r.check(f'{imports} импортов разрешаются', problems)
 
-    online_ui = FRONTEND_SRC / 'features' / 'games' / 'puzzle' / 'onlineUI.ts'
-    online_ui_text = read(online_ui)
+    online_ui_modules = [
+        FRONTEND_SRC / 'features' / 'games' / 'puzzle' / 'onlineUI' / 'hud.ts',
+        FRONTEND_SRC / 'features' / 'games' / 'puzzle' / 'onlineUI' / 'leaderboard.ts',
+    ]
     unsafe_player_name = re.compile(
         r'\$\{\s*(?!escapeHtml\()\s*(?:p\.name|winnerName)\b[^}]*\}')
     problems = []
-    for match in unsafe_player_name.finditer(online_ui_text):
-        problems.append(f'{where(online_ui, line_of(online_ui_text, match.start()))} — '
-                        'удалённое имя игрока попадает в HTML без escapeHtml')
-    if not re.search(
-            r"import\s+\{\s*escapeHtml\s*\}\s+from\s+['\"][^'\"]*utils/utils(?:\.ts|\.js)?['\"]",
-            online_ui_text):
-        problems.append(f'{rel(online_ui)} — escapeHtml не импортирован')
+    for online_ui in online_ui_modules:
+        online_ui_text = read(online_ui)
+        for match in unsafe_player_name.finditer(online_ui_text):
+            problems.append(f'{where(online_ui, line_of(online_ui_text, match.start()))} — '
+                            'удалённое имя игрока попадает в HTML без escapeHtml')
+        if not re.search(
+                r"import\s+\{\s*escapeHtml\s*\}\s+from\s+['\"][^'\"]*utils/utils(?:\.ts|\.js)?['\"]",
+                online_ui_text):
+            problems.append(f'{rel(online_ui)} — escapeHtml не импортирован')
     unsafe_fixture = '`<span>${p.name}</span>`'
     safe_fixture = '`<span>${escapeHtml(p.name)}</span>`'
     if not unsafe_player_name.search(unsafe_fixture):
@@ -3038,7 +3207,7 @@ console.log(JSON.stringify(out));
 # ---------------------------------------------------------------------------
 
 def check_console(r):
-    from handlers import console_ui as cui
+    from core import console as cui
 
     got = (cui._duration_text(240), cui._duration_text(1500))
     r.check('длительность: 240ms / 1.5s',
@@ -3126,6 +3295,7 @@ def check_panel(r):
     css_linked = (
         re.search(rf'href="[^"]*{re.escape(css.name)}', read(page))
         or css.name in styles_index_text
+        or css.name in read(panel)
     )
     if not css_linked:
         problems.append(f'{rel(STYLES_INDEX if STYLES_INDEX.is_file() else page)} — '
@@ -3213,7 +3383,7 @@ def imported_names(path, tree):
         elif isinstance(node, ast.ImportFrom):
             module = node.module or ''
             if node.level:
-                # from .core_utils import x — считаем от пакета файла.
+                # from .helpers import x — считаем от пакета файла.
                 package = path.parent.relative_to(ROOT).parts
                 base = package[:len(package) - (node.level - 1)] if node.level else package
                 module = '.'.join(base + tuple(module.split('.') if module else ()))
@@ -3307,6 +3477,10 @@ def check_dead(r):
 
     texts = {path: read(path) for path in JS_FILES}
     pages = {path: read(path) for path in PAGES}
+    test_sources = [
+        path for pattern in ('*.test.ts', '*.test.tsx', '*.test.js')
+        for path in project_files(pattern)
+    ]
 
     # Вхождения имён считаем один раз: перебор «каждый экспорт × каждый файл»
     # делал эту проверку самой медленной. Использованием считается вхождение
@@ -3314,6 +3488,8 @@ def check_dead(r):
     totals = Counter()
     for text in list(texts.values()) + list(pages.values()):
         totals.update(re.findall(r'[A-Za-z_$][\w$]*', text))
+    for path in test_sources:
+        totals.update(re.findall(r'[A-Za-z_$][\w$]*', read(path)))
 
     problems = []
     exports = 0
@@ -3347,6 +3523,9 @@ def check_dead(r):
     for path in texts:
         if path.name in ('main.tsx', 'login.tsx') or 'vendor' in path.parts:
             targets.add(path.resolve())
+    worker_entry = ROOT / 'worker' / 'src' / 'index.js'
+    if worker_entry.is_file():
+        targets.add(worker_entry.resolve())
 
     problems = [f'{rel(path)} — файл целиком: никто не импортирует и нет <script>'
                 for path in texts if path.resolve() not in targets]
@@ -3475,14 +3654,23 @@ def check_live(r):
         try:
             _http_checks(r, port, log_path)
         finally:
-            proc.terminate()
-            try:
-                proc.wait(timeout=10)
-            except subprocess.TimeoutExpired:
-                proc.kill()
+            if proc.poll() is None:
+                proc.terminate()
+                try:
+                    proc.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    proc.wait()
 
     log = log_path.read_text(encoding='utf-8', errors='replace')
-    log_path.unlink(missing_ok=True)
+    for attempt in range(5):
+        try:
+            log_path.unlink(missing_ok=True)
+            break
+        except PermissionError:
+            if attempt == 4:
+                raise
+            time.sleep(0.1)
 
     problems = []
     lines = log.splitlines()
@@ -3720,7 +3908,7 @@ def check_games(r):
     app_path = FRONTEND_SRC / 'app' / 'App.tsx'
     mob_path = FRONTEND_SRC / 'features' / 'navigation' / 'mobileNavigation.ts'
     trig_path = FRONTEND_SRC / 'features' / 'games' / 'gameTrigger.ts'
-    rt_path = FRONTEND_SRC / 'features' / 'gallery' / 'galleryRuntime.ts'
+    rt_path = FRONTEND_SRC / 'app' / 'galleryRuntime.ts'
 
     app_src = read(app_path)
     for token in ('id="openGamesBtn"', 'id="mobileNavGames"', '<h1',
@@ -3753,7 +3941,7 @@ def check_games(r):
             problems.append(f'{rel(launchers_path)} ({var_name}) — нет сброса кэшированного промиса при ошибке')
 
     game_targets = sorted((FRONTEND_SRC / 'features' / 'games').rglob('*.ts'))
-    game_targets.append(FRONTEND_SRC / 'modals' / 'gameChoiceModal.ts')
+    game_targets.append(FRONTEND_SRC / 'features' / 'games' / 'gameChoiceModal.ts')
     for path in game_targets:
         text = read(path)
         for match in re.finditer(r'(?<!typeof\s)\bimport\s*\(', text):
@@ -3767,7 +3955,7 @@ def check_games(r):
 
     # 3. Модалка выбора игры безопасна (storage try/catch, кнопки, иконки).
     problems = []
-    gcm_path = FRONTEND_SRC / 'modals' / 'gameChoiceModal.ts'
+    gcm_path = FRONTEND_SRC / 'features' / 'games' / 'gameChoiceModal.ts'
     gcm_src = read(gcm_path)
     for token in ('game-choice-modal', 'closeGameChoiceBtn', 'selectPuzzleBtn',
                   'selectGuessBtn', 'openManagedModal('):
@@ -3968,6 +4156,477 @@ process.exit(0);
     r.check('сборка R34: меню игр открывается в DOM', problems)
 
 
+def _find_dev_react_assets(assets_dir):
+    bad = []
+    if not assets_dir.is_dir():
+        return bad
+    for asset in sorted(assets_dir.glob('vendor-react-*.js')):
+        text = read(asset)
+        if 'react.development.js' in text or 'react-dom-client.development.js' in text:
+            bad.append(f'{rel(asset)} — в сборке оказался react.development.js')
+    return bad
+
+
+def _has_h1_heading(html_or_tsx):
+    return bool(re.search(r'<h1(?:\s|>)', html_or_tsx))
+
+
+def _find_native_dialogs(text):
+    return list(re.finditer(r'\bwindow\.(?:alert|confirm|prompt)\s*\(', text))
+
+
+def _find_external_placeholders(text):
+    return list(re.finditer(r'via\.placeholder\.com', text))
+
+
+def _without_code_comments(text):
+    text = re.sub(r'<!--[\s\S]*?-->', lambda m: '\n' * m.group().count('\n'), text)
+    chars = list(text)
+    i = 0
+    quote = ''
+    while i < len(text):
+        char = text[i]
+        if quote:
+            if char == '\\':
+                i += 2
+                continue
+            if char == quote:
+                quote = ''
+            i += 1
+            continue
+        if char in ('"', "'", '`'):
+            quote = char
+            i += 1
+            continue
+        if text.startswith('//', i):
+            end = text.find('\n', i)
+            if end < 0:
+                end = len(text)
+            chars[i:end] = ' ' * (end - i)
+            i = end
+            continue
+        if text.startswith('/*', i):
+            end = text.find('*/', i + 2)
+            end = len(text) if end < 0 else end + 2
+            for pos in range(i, end):
+                if chars[pos] != '\n':
+                    chars[pos] = ' '
+            i = end
+            continue
+        i += 1
+    return ''.join(chars)
+
+
+def _literal_value(raw):
+    if raw.startswith('`'):
+        value = raw[1:-1]
+        return None if '${' in value else value
+    return raw[1:-1]
+
+
+_ID_BUILDER_OBJECT_PROPS = {
+    'renderShellHeader': {'titleId', 'backBtnId', 'closeBtnId'},
+    'renderModeCard': {'id'},
+    'renderSyncScreenHtml': {'titleId', 'logId', 'cancelBtnId'},
+    'renderSetupScreenHtml': {
+        'titleId', 'closeBtnId', 'nickInputId', 'joinCodeInputId',
+        'joinPasswordInputId', 'joinBtnId', 'createPasswordInputId',
+        'createBtnId', 'backBtnId', 'roomDirectoryId',
+    },
+    'renderLobbyScreenHtml': {
+        'titleId', 'closeBtnId', 'copyCodeBtnId', 'playerCountId',
+        'playerListId', 'logId', 'leaveBtnId',
+    },
+}
+_ID_BUILDER_POSITIONAL = {'createGameShellElements', 'renderKeyWarningBox'}
+
+
+def _dom_id_contract(files):
+    definitions = set()
+    lookups = []
+    literal = r"""(?:'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|`(?:\\.|[^`\\])*`)"""
+    lookup_re = re.compile(
+        rf'\b(?P<method>getElementById|querySelectorAll|querySelector|closest)'
+        rf'\s*\(\s*(?P<arg>{literal})'
+    )
+    definition_patterns = (
+        re.compile(r'\bid\s*=\s*(?:"([^"\n]+)"|\'([^\'\n]+)\'|\{\s*"([^"\n]+)"\s*\}|\{\s*\'([^\'\n]+)\'\s*\})'),
+        re.compile(r'\.id\s*=\s*([\'"])([^\'"\n]+)\1'),
+        re.compile(r'\bsetAttribute\s*\(\s*([\'"])id\1\s*,\s*([\'"])([^\'"\n]+)\2\s*\)'),
+    )
+
+    def add_definition(match):
+        for value in match.groups():
+            if value and value not in ("'", '"') and '${' not in value:
+                definitions.add(value)
+                return
+
+    for rel_path, source in files.items():
+        clean = _without_code_comments(source)
+        if rel_path.endswith(('.ts', '.tsx')):
+            for match in lookup_re.finditer(clean):
+                value = _literal_value(match.group('arg'))
+                if value is None:
+                    continue
+                method = match.group('method')
+                ids = [value] if method == 'getElementById' else re.findall(
+                    r'#([A-Za-z_][A-Za-z0-9_-]*)', value)
+                line = source.count('\n', 0, match.start()) + 1
+                lookups.extend((rel_path, line, ident) for ident in ids)
+        for pattern in definition_patterns:
+            for match in pattern.finditer(clean):
+                add_definition(match)
+        for match in re.finditer(
+                r'\b(?P<helper>' + '|'.join(
+                    sorted(_ID_BUILDER_OBJECT_PROPS, key=len, reverse=True)
+                    + sorted(_ID_BUILDER_POSITIONAL, key=len, reverse=True)
+                ) + r')\s*\(',
+                clean):
+            helper = match.group('helper')
+            cursor = match.end()
+            while cursor < len(clean) and clean[cursor].isspace():
+                cursor += 1
+            if helper in _ID_BUILDER_POSITIONAL:
+                arg = re.match(literal, clean[cursor:])
+                if arg:
+                    value = _literal_value(arg.group())
+                    if value:
+                        definitions.add(value)
+                continue
+            if cursor >= len(clean) or clean[cursor] != '{':
+                continue
+            depth = 0
+            quote = ''
+            end = cursor
+            while end < len(clean):
+                char = clean[end]
+                if quote:
+                    if char == '\\':
+                        end += 2
+                        continue
+                    if char == quote:
+                        quote = ''
+                elif char in ('"', "'", '`'):
+                    quote = char
+                elif char == '{':
+                    depth += 1
+                elif char == '}':
+                    depth -= 1
+                    if depth == 0:
+                        break
+                end += 1
+            props = clean[cursor + 1:end]
+            for prop in _ID_BUILDER_OBJECT_PROPS[helper]:
+                value_match = re.search(
+                    rf'\b{re.escape(prop)}\s*:\s*(?:'
+                    r'"([^"\n]+)"|\'([^\'\n]+)\'|`([^`$]+)`)',
+                    props,
+                )
+                if value_match:
+                    value = next((value for value in value_match.groups() if value), None)
+                    if value:
+                        definitions.add(value)
+
+    problems = [
+        f'{rel_path}:{line} — #{ident}: нет такого id в разметке'
+        for rel_path, line, ident in lookups if ident not in definitions
+    ]
+    return lookups, definitions, problems
+
+
+def check_dom_id_contract(r):
+    good = {
+        'frontend/index.html': '<div id="html-double"></div><div id=\'html-single\'></div>',
+        'frontend/login.html': '<main id="login-html"></main>',
+        'features/fixture/ids.tsx': (
+            '<div id={"jsx-double"} /><div id={\'jsx-single\'} />'
+            'const dynamicHtml = `<aside id="template-html"></aside>`;'
+            "const node = document.createElement('div'); node.id = 'property-id';"
+            "node.setAttribute('id', 'set-attribute-id');"
+            'function renderShellHeader(opts) { return `<h2 id="${opts.titleId}"></h2>`; }'
+            'function renderModeCard(opts) { return `<button id="${opts.id}"></button>`; }'
+            "function createGameShellElements(modalId) { const node = document.createElement('div'); node.id = modalId; }"
+            'function renderKeyWarningBox(id) { return `<div id="${id}"></div>`; }'
+            "renderShellHeader({ titleId: 'builder-title' });"
+            "renderModeCard({ id: 'builder-card' });"
+            "createGameShellElements('builder-modal');"
+            "renderKeyWarningBox('builder-warning');"
+            "document.getElementById('html-double');"
+            "document.getElementById(`html-single`);"
+            "document.querySelector('#login-html, #jsx-double');"
+            "document.querySelectorAll(`.control#jsx-single`);"
+            "document.querySelectorAll('#builder-title, #builder-card, #builder-modal, #builder-warning');"
+            "node.closest('#template-html');"
+            "document.getElementById('property-id');"
+            "document.querySelector('#set-attribute-id');"
+        ),
+    }
+    bad = {
+        'features/fixture/missing.ts': "document.getElementById('missing-id');",
+    }
+    _, _, good_problems = _dom_id_contract(good)
+    _, _, bad_problems = _dom_id_contract(bad)
+    fixture_problems = []
+    if good_problems:
+        fixture_problems.append(f'верный fixture отклонён: {good_problems}')
+    if len(bad_problems) != 1 or 'missing.ts:1 — #missing-id:' not in bad_problems[0]:
+        fixture_problems.append(f'ошибочный fixture дал результаты: {bad_problems}')
+    r.check('frontend DOM ID contract fixtures', fixture_problems)
+
+    sources = {}
+    for page_name in ('index.html', 'login.html'):
+        page = FRONTEND_DIR / page_name
+        if page.is_file():
+            sources[page.relative_to(ROOT).as_posix()] = read(page)
+    sources.update({
+        path.relative_to(ROOT).as_posix(): read(path)
+        for path in FRONTEND_FILES
+    })
+    lookups, definitions, problems = _dom_id_contract(sources)
+    r.check(f'DOM IDs: {len(lookups)} lookups, {len(definitions)} definitions',
+            problems)
+
+
+def _frontend_dependency_violations(files):
+    violations = []
+    cross_feature_imports = 0
+    import_re = re.compile(r"(?:from\s+|import\s*(?:\(\s*)?)['\"]([^'\"]+)['\"]")
+
+    def target_parts(rel_path, specifier):
+        if specifier.startswith(('./', '../')):
+            resolved = posixpath.normpath(posixpath.join(posixpath.dirname(rel_path), specifier))
+            return tuple(part for part in resolved.split('/') if part and part != '.')
+        if specifier.startswith('@/'):
+            specifier = specifier[2:]
+        return tuple(specifier.split('/'))
+
+    for rel_path, source in files.items():
+        area = rel_path.split('/', 1)[0]
+        for match in import_re.finditer(source):
+            target = target_parts(rel_path, match.group(1))
+            root = target[0] if target else ''
+            forbidden = (
+                area == 'shared' and root in {'app', 'features', 'modals', 'pages'}
+            ) or (
+                area in {'features', 'modals', 'pages'} and root == 'app'
+            ) or (
+                area == 'modals' and len(target) > 1
+                and target[:2] == ('features', 'settings')
+            )
+            if forbidden:
+                line = source.count('\n', 0, match.start()) + 1
+                violations.append(f'{rel_path}:{line} imports {"/".join(target)}')
+            if area == 'features' and len(target) > 1 and target[0] == 'features':
+                source_feature = rel_path.split('/')[1]
+                if source_feature != target[1]:
+                    cross_feature_imports += 1
+                    line = source.count('\n', 0, match.start()) + 1
+                    violations.append(
+                        f'{rel_path}:{line} imports cross-feature module {"/".join(target)}'
+                    )
+    return violations, cross_feature_imports
+
+
+def check_frontend_dependency_direction(r):
+    good = {
+        'shared/utils/a.ts': "import '../config/constants';",
+        'features/gallery/a.ts': "import '../../shared/utils/a';",
+        'modals/modalManager.ts': "import '../shared/utils/a';",
+        'pages/LoginPage.tsx': "import '../shared/utils/a';",
+        'features/gallery/b.ts': "import './galleryController';",
+    }
+    bad = {
+        'shared/bad.ts': "import '../app/init/start';",
+        'features/gallery/bad.ts': "import '../../app/init/start';",
+        'modals/bad.ts': "import '../app/init/start';",
+        'pages/bad.ts': "import '../app/init/start';",
+        'modals/settingsBad.ts': "import '../features/settings/modal';",
+        'features/gallery/cross.ts': "import '../../features/games/puzzle/puzzleState';",
+        'features/settings/cross.ts': "import '../games/gameLaunchers';",
+    }
+    good_violations, _ = _frontend_dependency_violations(good)
+    bad_violations, _ = _frontend_dependency_violations(bad)
+    fixture_problems = []
+    if good_violations:
+        fixture_problems.append(f'valid fixture rejected: {good_violations}')
+    if len(bad_violations) != 7:
+        fixture_problems.append(f'invalid fixture found {len(bad_violations)} violations')
+    r.check('frontend dependency direction fixtures', fixture_problems)
+    files = {path.relative_to(FRONTEND_SRC).as_posix(): read(path)
+             for path in RUNTIME_TS_FILES}
+    violations, cross_count = _frontend_dependency_violations(files)
+    r.check('frontend dependency direction', violations)
+    r.check(f'cross-feature imports: {cross_count}', [])
+
+
+def check_quality(r):
+    """Регрессионные проверки UI/UX и production-сборки (RULES §4.4)."""
+    check_frontend_dependency_direction(r)
+    check_dom_id_contract(r)
+    # 1. Production React bundle (без react.development.js)
+    assets_dir = R34 / 'static' / 'assets'
+    r.check('сборка R34: production-версия React (без development.js)',
+            _find_dev_react_assets(assets_dir))
+    fixture_ok = (
+        'react.development.js' in '/* react.development.js */'
+        and 'react.development.js' not in '/* react.production.js */'
+    )
+    r.check('ловец development React (фикстура)',
+            [] if fixture_ok else ['фикстура не различила development/production React'])
+
+    # 2. На странице входа ровно/минимум один <h1>
+    login_page = FRONTEND_SRC / 'pages' / 'LoginPage.tsx'
+    login_text = read(login_page) if login_page.is_file() else ''
+    r.check('login: присутствует семантический заголовок <h1>',
+            [] if _has_h1_heading(login_text) else [f'{rel(login_page)} — нет <h1>'])
+    r.check('ловец <h1> (фикстура)',
+            [] if (_has_h1_heading('<h1>Title</h1>') and not _has_h1_heading('<h2>Title</h2>'))
+            else ['фикстура не различила <h1> и <h2>'])
+
+    # 3. Запрет нативных window.alert/confirm/prompt в frontend/src
+    dialog_problems = []
+    for path in RUNTIME_TS_FILES:
+        for lineno, line in numbered(path):
+            if line.strip().startswith('//'):
+                continue
+            if _find_native_dialogs(line):
+                dialog_problems.append(f'{where(path, lineno)} — нативный диалог вместо ConfirmModal')
+    r.check('frontend: без window.alert/confirm/prompt', dialog_problems)
+    r.check('ловец нативных диалогов (фикстура)',
+            [] if (_find_native_dialogs('window.confirm("x")') and not _find_native_dialogs('showConfirmModal("x")'))
+            else ['фикстура не различила window.confirm и showConfirmModal'])
+
+    # 4. Запрет внешнего via.placeholder.com в frontend/src
+    ph_problems = []
+    for path in RUNTIME_TS_FILES:
+        for lineno, line in numbered(path):
+            if _find_external_placeholders(line):
+                ph_problems.append(f'{where(path, lineno)} — внешний via.placeholder.com вместо локального fallback')
+    r.check('frontend: без внешних via.placeholder.com', ph_problems)
+    r.check('ловец placeholder URL (фикстура)',
+            [] if (_find_external_placeholders('https://via.placeholder.com/600')
+                   and not _find_external_placeholders('data:image/svg+xml;utf8,...'))
+            else ['фикстура не различила внешний URL и data URI'])
+
+    # 5. Android WebViewHost.java не инжектит <style> с !important
+    def _find_style_injection(text):
+        return bool(re.search(r"createElement\(['\"]style['\"]\)", text))
+
+    wv_path = ROOT / 'android' / 'app' / 'src' / 'main' / 'java' / 'ru' / 'rule34' / 'gallery' / 'WebViewHost.java'
+    wv_text = read(wv_path) if wv_path.is_file() else ''
+    search_css = FRONTEND_SRC / 'styles' / 'features' / 'search' / 'search.css'
+    search_css_text = read(search_css) if search_css.is_file() else ''
+    wv_problems = []
+    if _find_style_injection(wv_text):
+        wv_problems.append(f'{rel(wv_path)} — инжектит <style> вместо data-platform="android"')
+    if 'html[data-platform="android"] .search-container' not in search_css_text:
+        wv_problems.append(f'{rel(search_css)} — отсутствует правило html[data-platform="android"] .search-container')
+    r.check('android: data-platform вместо инъекции <style>', wv_problems)
+    r.check('ловец инъекции <style> (фикстура)',
+            [] if (_find_style_injection("document.createElement('style')")
+                   and not _find_style_injection("document.documentElement.dataset.platform='android'"))
+            else ['фикстура не различила инъекцию <style> и dataset.platform'])
+
+    # 6. Глобальный блок prefers-reduced-motion в primitives.css
+    def _has_reduced_motion(text):
+        return '@media (prefers-reduced-motion: reduce)' in text
+
+    primitives_css = FRONTEND_SRC / 'styles' / 'primitives.css'
+    primitives_css_text = read(primitives_css) if primitives_css.is_file() else ''
+    r.check('css: глобальный prefers-reduced-motion в primitives.css',
+            [] if _has_reduced_motion(primitives_css_text) else [f'{rel(primitives_css)} — нет @media (prefers-reduced-motion: reduce)'])
+    r.check('ловец prefers-reduced-motion (фикстура)',
+            [] if (_has_reduced_motion('@media (prefers-reduced-motion: reduce) { }')
+                   and not _has_reduced_motion('@media (max-width: 600px) { }'))
+            else ['фикстура не различила prefers-reduced-motion'])
+
+    # 7. На главной странице (App.tsx) присутствует семантический заголовок <h1>
+    app_tsx = FRONTEND_SRC / 'app' / 'App.tsx'
+    app_text = read(app_tsx) if app_tsx.is_file() else ''
+    r.check('app: присутствует семантический заголовок <h1>',
+            [] if _has_h1_heading(app_text) else [f'{rel(app_tsx)} — нет <h1>'])
+
+    def _find_unwrapped_inits(text):
+        return [
+            (line_no, line)
+            for line_no, line in enumerate(text.splitlines(), 1)
+            if not line.lstrip().startswith('import ')
+            and re.search(r'\binit[A-Z]\w*\(', line)
+            and 'safeInit(' not in line
+        ]
+
+    bad_init_fixture = "import { initBroken } from './broken';\ninitBroken();"
+    good_init_fixture = (
+        "import { initWorking } from './working';\n"
+        "safeInit('initWorking', () => initWorking(), undefined);"
+    )
+    init_fixture_problems = []
+    if not _find_unwrapped_inits(bad_init_fixture):
+        init_fixture_problems.append('плохая фикстура не нашла init без safeInit')
+    if _find_unwrapped_inits(good_init_fixture):
+        init_fixture_problems.append('хорошая фикстура сочла защищённый init ошибкой')
+    r.check('ловец init без safeInit (фикстуры)', init_fixture_problems)
+
+    unwrapped_inits = _find_unwrapped_inits(app_text)
+    r.check(
+        'app: все init вызовы защищены safeInit',
+        [f'{rel(app_tsx)}:{line_no} — {line.strip()}' for line_no, line in unwrapped_inits],
+    )
+
+    # 8. Страница входа использует лёгкий loginI18n (не тянет полный useI18n / en-*.js)
+    def _imports_full_i18n(text):
+        return bool(re.search(r"from\s+['\"][^'\"]*useI18n['\"]", text))
+
+    login_i18n_problems = []
+    if _imports_full_i18n(login_text):
+        login_i18n_problems.append(f'{rel(login_page)} — импортирует полный useI18n вместо loginI18n')
+    if 'useLoginI18n' not in login_text:
+        login_i18n_problems.append(f'{rel(login_page)} — не использует useLoginI18n')
+    r.check('login: лёгкий loginI18n вместо полного en-*.js', login_i18n_problems)
+    r.check('ловец полного useI18n на /login (фикстура)',
+            [] if (_imports_full_i18n("import { useI18n } from '../shared/i18n/useI18n';")
+                   and not _imports_full_i18n("import { useLoginI18n } from '../shared/i18n/loginI18n';"))
+            else ['фикстура не различила useI18n и useLoginI18n'])
+
+    # 9. Полноэкранные стили имеют fallback 100dvh рядом с 100vh
+    def _missing_dvh_fallback(text):
+        return ('100vh' in text) and ('100dvh' not in text)
+
+    dvh_problems = []
+    for rel_css in ('styles/features/safeScreen/safeScreen.css', 'styles/adaptive.css', 'styles/features/devtools/devpanel.css', 'styles/features/gallery/fullscreen.css'):
+        p = FRONTEND_SRC / rel_css
+        if p.is_file() and _missing_dvh_fallback(read(p)):
+            dvh_problems.append(f'{rel(p)} — есть 100vh без пары 100dvh')
+    r.check('css: пара 100dvh на полноэкранных контейнерах', dvh_problems)
+    r.check('ловец 100dvh (фикстура)',
+            [] if (_missing_dvh_fallback('height: 100vh;')
+                   and not _missing_dvh_fallback('height: 100vh; height: 100dvh;'))
+            else ['фикстура не различила 100vh без/с 100dvh'])
+
+    # 10. Потолок (ratchet) на рост : any / as any и innerHTML в frontend/src
+    any_re = re.compile(r':\s*any\b|\bas\s+any\b')
+    inner_re = re.compile(r'\.innerHTML\s*[\+=]?=')
+    any_total = 0
+    inner_total = 0
+    for path in list(FRONTEND_SRC.rglob('*.ts')) + list(FRONTEND_SRC.rglob('*.tsx')):
+        content = read(path)
+        any_total += len(any_re.findall(content))
+        inner_total += len(inner_re.findall(content))
+    ratchet_problems = []
+    if any_total > 452:
+        ratchet_problems.append(f'frontend/src — рост числа any: {any_total} > 452')
+    if inner_total > 226:
+        ratchet_problems.append(f'frontend/src — рост числа innerHTML: {inner_total} > 226')
+    r.check(f'frontend: без роста any ({any_total}/452) и innerHTML ({inner_total}/226)', ratchet_problems)
+    r.check('ловец any/innerHTML (фикстура)',
+            [] if (any_re.search('const x: any = 1;')
+                   and not any_re.search('const x: string = "1";')
+                   and inner_re.search('el.innerHTML = html;')
+                   and not inner_re.search('el.textContent = txt;'))
+            else ['фикстура не различила any/innerHTML'])
+
+
+
 # ---------------------------------------------------------------------------
 # Точка входа
 # ---------------------------------------------------------------------------
@@ -3982,6 +4641,7 @@ GROUPS = [
     ('console', 'КОНСОЛЬ', check_console),
     ('panel', 'СЛУЖЕБНАЯ ПАНЕЛЬ', check_panel),
     ('games', 'МЕНЮ ИГР', check_games),
+    ('quality', 'КАЧЕСТВО', check_quality),
     ('dead', 'МЁРТВЫЙ КОД', check_dead),
     ('launchers', 'ЛАУНЧЕРЫ', check_launchers),
     ('data', 'ЛОКАЛЬНЫЕ ДАННЫЕ', check_data),

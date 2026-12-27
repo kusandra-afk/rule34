@@ -1,4 +1,7 @@
-import { playSound } from './puzzleAudio';
+import { getSnapPitchMultiplier, playSound } from './puzzleAudio';
+import { shouldSkipConfetti } from './puzzleConfetti';
+import type { TilePositionUpdate } from './puzzleDragLayout';
+import type { PuzzleTileRef } from './puzzleSpriteCache';
 
 export function onTileClick(game: any, tileId: number, e?: MouseEvent): void {
     if (game.status !== 'playing') return;
@@ -20,9 +23,20 @@ export function onTileClick(game: any, tileId: number, e?: MouseEvent): void {
                 const tempPos = selTile.currentPos;
                 selTile.currentPos = tile.currentPos;
                 tile.currentPos = tempPos;
-                game.tiles.forEach((t: any) => { const el = game.tileElements.get(t.id); if (el) game.updateTileElementPosition(el, t); });
+                const updates: TilePositionUpdate[] = [];
+                game.tiles.forEach((t: PuzzleTileRef) => {
+                    const el = game.tileElements.get(t.id);
+                    if (el) updates.push({ element: el, tile: t });
+                });
+                if (typeof game.batchUpdateTilePositions === 'function') {
+                    game.batchUpdateTilePositions(updates);
+                } else {
+                    updates.forEach(({ element, tile: t }) => game.updateTileElementPosition(element, t));
+                }
                 game.highlightGroup(game.selectedIdx, false);
                 game.selectedIdx = null;
+                game.syncTrayFilterVisibility?.();
+                game.updateProgressHUD?.();
                 game.markResumeDirty?.();
                 return;
             }
@@ -130,6 +144,7 @@ export function updateGroups(game: any): void {
         game.groupTiles.get(groupId).push(t);
     });
 
+    const groupMoveUpdates: TilePositionUpdate[] = [];
     game.groupTiles.forEach((groupTilesList: any[]) => {
         if (groupTilesList.length <= 1) return;
         const leaderTile = groupTilesList[0];
@@ -143,10 +158,17 @@ export function updateGroups(game: any): void {
             t.boardY = leaderTile.boardY + idealDiffY;
             const el = game.tileElements.get(t.id);
             if (el) {
-                game.updateTileElementPosition(el, t);
+                groupMoveUpdates.push({ element: el, tile: t });
             }
         });
     });
+    if (groupMoveUpdates.length > 0) {
+        if (typeof game.batchUpdateTilePositions === 'function') {
+            game.batchUpdateTilePositions(groupMoveUpdates);
+        } else {
+            groupMoveUpdates.forEach(({ element, tile }) => game.updateTileElementPosition(element, tile));
+        }
+    }
 
     const newlyConnectedTiles: any[] = [];
     game.tiles.forEach((t: any) => {
@@ -246,6 +268,8 @@ export function placeGroupComplex(game: any, srcTileId: number, targetLeftPct: n
         game.checkWin();
         game.updateOverlaps();
         game.updateGroups();
+        game.syncTrayFilterVisibility?.();
+        game.updateProgressHUD?.();
         if (movedFromBoard) game.markResumeDirty?.();
 
         if (game.isOnline && game.onlineManager && !game._isApplyingRemoteMove) {
@@ -276,6 +300,29 @@ export function placeGroupComplex(game: any, srcTileId: number, targetLeftPct: n
         dirtyTileIds.add(gt.id);
     });
 
+    // O(1) coordinate lookup helper (uses direct row*cols+col id map with fallback map)
+    let fallbackCoordMap: Map<string, PuzzleTileRef> | null = null;
+    const getTileAtCoord = (row: number, col: number): PuzzleTileRef | null => {
+        if (row < 0 || col < 0 || row >= game.rows || col >= game.cols) return null;
+        const fast = game.tileById ? game.tileById.get(row * game.cols + col) : null;
+        if (fast && fast.correctRow === row && fast.correctCol === col) return fast;
+        if (!fallbackCoordMap) {
+            fallbackCoordMap = new Map();
+            for (const t of game.tiles) {
+                fallbackCoordMap.set(`${t.correctRow}:${t.correctCol}`, t);
+            }
+        }
+        return fallbackCoordMap.get(`${row}:${col}`) || null;
+    };
+
+    const neighborOffsets: ReadonlyArray<[number, number]> = [
+        [0, 1],
+        [0, -1],
+        [1, 0],
+        [-1, 0],
+    ];
+    const groupTileIdSet = new Set<number>(groupTiles.map((g) => g.id));
+
     let snapped = false;
     const boardDims = getBoardDims(game);
     const snapTolerancePx = getSnapTolerancePx(game, boardDims);
@@ -283,9 +330,9 @@ export function placeGroupComplex(game: any, srcTileId: number, targetLeftPct: n
     let snapToTileDelta = { x: 0, y: 0 };
     for (const gt of groupTiles) {
         const correctGt = game.getCorrectTilePosition(gt);
-        for (const oTile of game.tiles) {
-            if (oTile.currentPos >= total || groupTiles.some(g => g.id === oTile.id)) continue;
-            if (Math.abs(oTile.correctRow - gt.correctRow) + Math.abs(oTile.correctCol - gt.correctCol) !== 1) continue;
+        for (const [dr, dc] of neighborOffsets) {
+            const oTile = getTileAtCoord(gt.correctRow + dr, gt.correctCol + dc);
+            if (!oTile || oTile.currentPos >= total || groupTileIdSet.has(oTile.id)) continue;
             const correctOTile = game.getCorrectTilePosition(oTile);
             const correctDiffX = correctOTile.x - correctGt.x;
             const correctDiffY = correctOTile.y - correctGt.y;
@@ -294,45 +341,54 @@ export function placeGroupComplex(game: any, srcTileId: number, targetLeftPct: n
             const errX = actualDiffX - correctDiffX;
             const errY = actualDiffY - correctDiffY;
             const errDistPx = errPctToPx(errX, errY, boardDims);
-            if (errDistPx < minRelDistPx) { minRelDistPx = errDistPx; snapToTileDelta = { x: errX, y: errY }; }
+            if (errDistPx < minRelDistPx) {
+                minRelDistPx = errDistPx;
+                snapToTileDelta = { x: errX, y: errY };
+            }
         }
     }
 
     const shouldFlash = minRelDistPx < snapTolerancePx;
     if (shouldFlash) {
         groupTiles.forEach(gt => { gt.boardX += snapToTileDelta.x; gt.boardY += snapToTileDelta.y; dirtyTileIds.add(gt.id); });
+        const seamTileIds = new Set<number>();
         const connectedGroups = new Map<number, { tiles: any[] }>();
         const placedGroupId = groupTiles[0].groupId;
         connectedGroups.set(placedGroupId, { tiles: groupTiles });
         for (const gt of groupTiles) {
-            for (const oTile of game.tiles) {
-                if (oTile.currentPos >= total || groupTiles.some(g => g.id === oTile.id)) continue;
-                const shouldAdjacent = Math.abs(oTile.correctRow - gt.correctRow) + Math.abs(oTile.correctCol - gt.correctCol) === 1;
-                if (!shouldAdjacent) continue;
-
+            const correctGt = game.getCorrectTilePosition(gt);
+            for (const [dr, dc] of neighborOffsets) {
+                const oTile = getTileAtCoord(gt.correctRow + dr, gt.correctCol + dc);
+                if (!oTile || oTile.currentPos >= total || groupTileIdSet.has(oTile.id)) continue;
                 const correctOTile = game.getCorrectTilePosition(oTile);
-                const correctGt = game.getCorrectTilePosition(gt);
                 const correctDiffX = correctOTile.x - correctGt.x;
                 const correctDiffY = correctOTile.y - correctGt.y;
                 const actualDiffX = oTile.boardX - gt.boardX;
                 const actualDiffY = oTile.boardY - gt.boardY;
                 const errDistPx = errPctToPx(actualDiffX - correctDiffX, actualDiffY - correctDiffY, boardDims);
-
                 if (errDistPx > snapTolerancePx) continue;
+                seamTileIds.add(gt.id);
+                seamTileIds.add(oTile.id);
                 const oGroupId = oTile.groupId;
-                if (!connectedGroups.has(oGroupId)) connectedGroups.set(oGroupId, { tiles: game.tiles.filter((t: any) => t.groupId === oGroupId) });
+                if (!connectedGroups.has(oGroupId)) {
+                    const existingGroup = game.groupTiles?.get(oGroupId);
+                    connectedGroups.set(oGroupId, {
+                        tiles: existingGroup || game.tiles.filter((t: any) => t.groupId === oGroupId),
+                    });
+                }
             }
         }
         const anchorGroupId = placedGroupId;
         const anchorGroup = connectedGroups.get(anchorGroupId)!;
+        const anchorTileIds = new Set<number>(anchorGroup.tiles.map((t) => t.id));
         for (const [groupId, groupData] of connectedGroups) {
             if (groupId === anchorGroupId) continue;
             let totalShiftX = 0, totalShiftY = 0, matchCount = 0;
             for (const ct of groupData.tiles) {
-                for (const at of anchorGroup.tiles) {
-                    const shouldAdjacent = Math.abs(ct.correctRow - at.correctRow) + Math.abs(ct.correctCol - at.correctCol) === 1;
-                    if (!shouldAdjacent) continue;
-                    const correctCt = game.getCorrectTilePosition(ct);
+                const correctCt = game.getCorrectTilePosition(ct);
+                for (const [dr, dc] of neighborOffsets) {
+                    const at = getTileAtCoord(ct.correctRow + dr, ct.correctCol + dc);
+                    if (!at || !anchorTileIds.has(at.id)) continue;
                     const correctAt = game.getCorrectTilePosition(at);
                     const idealDiffX = correctCt.x - correctAt.x;
                     const idealDiffY = correctCt.y - correctAt.y;
@@ -349,26 +405,66 @@ export function placeGroupComplex(game: any, srcTileId: number, targetLeftPct: n
                 groupData.tiles.forEach(t => { t.boardX += avgShiftX; t.boardY += avgShiftY; dirtyTileIds.add(t.id); });
             }
         }
+        const nowMs = Date.now();
+        if (typeof game._lastSnapTime === 'number' && nowMs - game._lastSnapTime < 6000) {
+            game._snapStreak = Math.min(6, (game._snapStreak || 0) + 1);
+        } else {
+            game._snapStreak = 0;
+        }
+        game._lastSnapTime = nowMs;
+
+        const isLiteMode = Boolean(game.lowPowerMode || game.puzzlePerfMode || game.reducedMotion || shouldSkipConfetti());
+
         game.flashGroupTiles(groupTiles);
-        playSound('correct');
+        if (!isLiteMode && seamTileIds.size > 0) {
+            seamTileIds.forEach((id) => {
+                const el = game.tileElements?.get(id) as (HTMLElement & { _seamFlashTimer?: ReturnType<typeof setTimeout> | null }) | undefined;
+                if (!el) return;
+                el.classList.remove('puzzle-tile--seam-flash');
+                void el.offsetWidth;
+                el.classList.add('puzzle-tile--seam-flash');
+                if (el._seamFlashTimer) clearTimeout(el._seamFlashTimer);
+                el._seamFlashTimer = setTimeout(() => {
+                    el.classList.remove('puzzle-tile--seam-flash');
+                    el._seamFlashTimer = null;
+                }, 460);
+            });
+        }
+        const snapProgress = typeof game.getConnectionProgress === 'function' ? game.getConnectionProgress() : null;
+        const progressRatio = snapProgress && snapProgress.total > 0 ? snapProgress.connected / snapProgress.total : 0;
+        const pitch = getSnapPitchMultiplier({ progressRatio, streak: game._snapStreak || 0 });
+        playSound('correct', { progressRatio, streak: game._snapStreak || 0, pitch });
         snapped = true;
     }
     if (!snapped) playSound('swap');
 
     game.updateGroups();
+    const dirtyUpdates: TilePositionUpdate[] = [];
     dirtyTileIds.forEach(tileId => {
         const tile = game.tileById.get(tileId);
         if (tile) {
             const el = game.tileElements.get(tileId);
-            if (el) { game.updateTileElementPosition(el, tile); el.classList.remove('selected'); }
+            if (el) {
+                el.classList.remove('selected');
+                dirtyUpdates.push({ element: el, tile });
+            }
         }
     });
+    if (dirtyUpdates.length > 0) {
+        if (typeof game.batchUpdateTilePositions === 'function') {
+            game.batchUpdateTilePositions(dirtyUpdates);
+        } else {
+            dirtyUpdates.forEach(({ element, tile }) => game.updateTileElementPosition(element, tile));
+        }
+    }
     game._updatePosToTileMap();
     if (!(wasInTray && isTrayTarget)) { game.moves++; game.updateStats(); }
     game.compactTray();
     if (game._trayGridDirty) game.updateBoardSize();
     game.checkWin();
     game.updateOverlaps();
+    game.syncTrayFilterVisibility?.();
+    game.updateProgressHUD?.();
     game.markResumeDirty?.();
 
     if (game.isOnline && game.onlineManager && !game._isApplyingRemoteMove) {

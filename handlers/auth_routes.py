@@ -1,9 +1,9 @@
 import os
 import secrets
 from flask import Blueprint, request, send_file, redirect, jsonify
-from handlers.core_utils import (
-    BASE_DIR, get_saved_api_key, api_key_status, check_api_key_valid,
-    clear_creds, save_api_creds, load_session_token, save_session_token
+from core.storage import BASE_DIR, load_session_token, save_session_token
+from services.credentials import (
+    get_saved_api_key, api_key_status, check_api_key_valid, clear_creds, save_api_creds,
 )
 
 # Cookie-метка «этот браузер уже прошёл вход». Всё, что связано с ней, живёт

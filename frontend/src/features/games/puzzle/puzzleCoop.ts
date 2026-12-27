@@ -1,3 +1,5 @@
+import { cloneTileVisualForDrag } from './puzzleSpriteCache';
+
 export function handleRemoteCoopMove(game: any, packet: any): void {
     if (!game.isPlaying || game.isSolving) return;
     const { srcTileId, leftPct, topPct, isTrayTarget, targetPos, playerId } = packet;
@@ -57,7 +59,7 @@ export function handleRemoteCoopDrag(game: any, packet: any): void {
             const gt = game.tileById.get(id);
             const el = game.tileElements.get(id);
             if (gt && el) {
-                const clone = el.cloneNode(true) as HTMLElement;
+                const clone = cloneTileVisualForDrag(el, game, id);
                 clone.classList.remove('is-remote-locked', 'selected');
                 clone.style.cssText = 'position:absolute;pointer-events:none;opacity:0.6;transition:none;margin:0;transform:scale(1);transform-origin:0 0;filter: brightness(1.2);';
                 const gtData = game.getTileJigsawShape(gt.correctRow, gt.correctCol);

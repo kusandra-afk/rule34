@@ -109,6 +109,8 @@ export function applyPendingResume(game: any): boolean {
     });
     game.updateBoardSize();
     game.updateStats();
+    game.syncTrayFilterVisibility?.();
+    game.updateProgressHUD?.();
     if (game.timerLabel) {
         const m = Math.floor(game.seconds / 60).toString().padStart(2, '0');
         const s = (game.seconds % 60).toString().padStart(2, '0');
@@ -152,6 +154,8 @@ export function applyBoardSnapshot(game: any, tiles: any[]): boolean {
     });
     game.updateBoardSize();
     game.updateOverlaps();
+    game.syncTrayFilterVisibility?.();
+    game.updateProgressHUD?.();
     return true;
 }
 

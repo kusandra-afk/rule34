@@ -2,9 +2,9 @@ import struct
 from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import urlparse, parse_qsl, urlencode, urlunparse
 from flask import Blueprint, request, Response, stream_with_context, jsonify
-from handlers.core_utils import (
-    is_allowed_target_url, get_saved_api_key, clear_creds, REAL_USER_AGENT, session
-)
+from core.network import is_allowed_target_url
+from services.credentials import get_saved_api_key, clear_creds
+from services.rule34_api import REAL_USER_AGENT, session
 
 proxy_bp = Blueprint('proxy_bp', __name__)
 
@@ -35,7 +35,15 @@ def proxy():
 
         target_url = urlunparse((parsed.scheme, parsed.netloc, parsed.path, parsed.params, urlencode(query_params, doseq=True), parsed.fragment))
 
+        is_api_like_url = (
+            'autocomplete.php' in parsed.path
+            or 'page=dapi' in parsed.query
+            or 'page=favorites' in parsed.query
+        )
         headers = {'User-Agent': REAL_USER_AGENT}
+        if not is_api_like_url:
+            # Keep binary media uncompressed so upstream Content-Length matches streamed bytes
+            headers['Accept-Encoding'] = 'identity'
         if request.headers.get('Range'):
             headers['Range'] = request.headers.get('Range')
         response = session.get(target_url, headers=headers, timeout=30, stream=True)
@@ -44,9 +52,7 @@ def proxy():
         is_api_request = (
             'json' in content_type.lower()
             or 'xml' in content_type.lower()
-            or 'autocomplete.php' in parsed.path
-            or 'page=dapi' in parsed.query
-            or 'page=favorites' in parsed.query
+            or is_api_like_url
         )
         no_store_headers = {
             'Cache-Control': 'no-store, no-cache, must-revalidate, max-age=0',
@@ -103,9 +109,18 @@ def proxy():
 
             return Response(content_data, status=status_code, headers=pass_headers, content_type=content_type)
 
+        raw_content_length = next(
+            (v for k, v in response.headers.items() if k.lower() == 'content-length'),
+            None,
+        )
+        if raw_content_length and str(raw_content_length).strip().isdigit():
+            pass_headers['X-Original-Content-Length'] = str(raw_content_length).strip()
+        pass_headers['X-Accel-Buffering'] = 'no'
+        pass_headers.setdefault('Cache-Control', 'private, no-transform')
+
         def generate():
             try:
-                for chunk in response.iter_content(chunk_size=65536):
+                for chunk in response.iter_content(chunk_size=16384):
                     if chunk:
                         yield chunk
             finally:

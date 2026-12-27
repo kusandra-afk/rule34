@@ -1,5 +1,6 @@
 import { debounce, getMaxAllowedColumns } from '../../../shared/utils/utils';
 import { showToast } from '../../../shared/utils/toast';
+import { getDefaultGalleryColumns } from '../../../shared/config/galleryDefaults';
 
 export interface GalleryControlsHost {
     realCount?: number;
@@ -87,7 +88,7 @@ export function initAppearanceGalleryControls({
     }
 
     // Инициализация колонок при первом запуске
-    const initCols = localStorage.getItem('r34_gallery_cols') || '1';
+    const initCols = localStorage.getItem('r34_gallery_cols') || String(getDefaultGalleryColumns());
     const initIsCustom = localStorage.getItem('r34_gallery_is_custom') === 'true';
     if (gallery && typeof gallery.setColumns === 'function') {
         gallery.setColumns(parseInt(initCols, 10), initIsCustom);
@@ -101,7 +102,7 @@ export function initAppearanceGalleryControls({
     // перестать/начать помещаться, так что список disabled-кнопок держим
     // актуальным, а не только на момент открытия настроек.
     window.addEventListener('resize', debounce(() => {
-        const savedCols = localStorage.getItem('r34_gallery_cols') || '1';
+        const savedCols = localStorage.getItem('r34_gallery_cols') || String(getDefaultGalleryColumns());
         const savedIsCustom = localStorage.getItem('r34_gallery_is_custom') === 'true';
         updateColumnsSelectorUI(savedCols, savedIsCustom);
     }, 200));

@@ -1,6 +1,7 @@
 package ru.rule34.gallery;
 
 import android.app.Activity;
+import android.content.Context;
 import android.os.Build;
 import android.view.View;
 import android.view.ViewGroup;
@@ -114,10 +115,12 @@ public class FullscreenController {
     public static class FullscreenBridge {
         private final FullscreenController controller;
         private final android.os.Handler ui;
+        private final Context appContext;
 
-        public FullscreenBridge(FullscreenController controller, android.os.Handler ui) {
+        public FullscreenBridge(FullscreenController controller, android.os.Handler ui, Context appContext) {
             this.controller = controller;
             this.ui = ui;
+            this.appContext = appContext.getApplicationContext();
         }
 
         @JavascriptInterface
@@ -136,6 +139,11 @@ public class FullscreenController {
         @JavascriptInterface
         public void keepAwake(boolean on) {
             ui.post(() -> controller.keepAwake(on));
+        }
+
+        @JavascriptInterface
+        public void setLauncherIcon(String variant) {
+            LauncherIcon.apply(appContext, "winter".equals(variant));
         }
     }
 }

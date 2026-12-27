@@ -154,7 +154,7 @@ export function initAppearanceBehaviorControls({
     if (settingsDeveloperModeCheckbox) {
         settingsDeveloperModeCheckbox.addEventListener('change', () => {
             const enabled = settingsDeveloperModeCheckbox.checked;
-            // Панель живёт в components/devPanel.ts и сама знает, как себя
+            // Панель живёт в features/devtools/devPanel.ts и сама знает, как себя
             // показать и запомнить флаг. Пишем localStorage только как
             // запасной путь: в приватном режиме setItem может бросить
             // исключение, и тогда тумблер молча не сработал бы.

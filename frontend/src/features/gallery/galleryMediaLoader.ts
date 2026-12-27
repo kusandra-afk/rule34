@@ -379,14 +379,31 @@ export function loadMedia(
         spinner.className = 'video-loading-spinner visible';
         container.appendChild(spinner);
 
+        const fallbackSrc =
+            "data:image/svg+xml;utf8," +
+            encodeURIComponent(
+                '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="600" viewBox="0 0 600 600">' +
+                '<rect width="600" height="600" fill="#151821"/>' +
+                '<rect x="1" y="1" width="598" height="598" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="2"/>' +
+                '<g fill="none" stroke="rgba(244,246,251,0.38)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" transform="translate(260,238)">' +
+                '<rect x="0" y="0" width="80" height="64" rx="10"/>' +
+                '<circle cx="24" cy="22" r="7"/>' +
+                '<path d="M8 54l20-20 14 14 12-12 18 18"/>' +
+                '<line x1="-6" y1="-6" x2="86" y2="70"/>' +
+                '</g>' +
+                '<text x="300" y="346" fill="rgba(244,246,251,0.62)" font-family="system-ui,-apple-system,sans-serif" font-size="22" font-weight="600" text-anchor="middle">Image not found</text>' +
+                '</svg>'
+            );
+
         img.onload = () => spinner.remove();
         img.onerror = () => {
             spinner.remove();
-            if (img.src !== 'https://via.placeholder.com/600x600?text=Image+not+found') {
-                img.src = 'https://via.placeholder.com/600x600?text=Image+not+found';
+            if (img.src !== fallbackSrc) {
+                img.src = fallbackSrc;
+                container.classList.add('is-media-error');
             }
         };
-        img.src = sampleUrl || 'https://via.placeholder.com/600x600?text=Image+not+found';
+        img.src = sampleUrl || fallbackSrc;
         container.insertBefore(img, container.firstChild);
     }
 

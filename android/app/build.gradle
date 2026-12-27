@@ -21,8 +21,8 @@ android {
         applicationId 'ru.rule34.gallery'
         minSdk 24
         targetSdk 35
-        versionCode 34
-        versionName '0.3.5'
+        versionCode 37
+        versionName '0.4.0'
 
         // Только 64-битные ABI: Python 3.12 в Chaquopy их и требует.
         ndk {
@@ -48,6 +48,8 @@ android {
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
             if (hasReleaseKey) {
                 signingConfig signingConfigs.release
+            } else {
+                signingConfig signingConfigs.debug
             }
         }
         // Dev-сборка подписывается тем же ключом, что и release: её можно
@@ -108,6 +110,7 @@ tasks.register('packAppFiles', Zip) {
     destinationDirectory = layout.projectDirectory.dir('src/main/assets')
     from(projectRoot) {
         include 'server.py'
+        include 'core/**'
         include 'handlers/**'
         include 'services/**'
         include 'R34/**'

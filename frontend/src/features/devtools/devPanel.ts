@@ -21,120 +21,31 @@
  * место тоже запоминается.
  */
 
+import '../../styles/features/devtools/devpanel.css';
 import { t as i18n, getLanguage } from '../../shared/i18n/i18n';
 import { copyText } from '../../shared/utils/clipboard';
+import { apiFetch } from '../../shared/services/backend';
+import { buildDevPanelSkeleton } from './devPanelSkeleton';
+import { _selfTestChecks, _waitForMedia, isVideoPost, type SelfTestContext } from './devPanelSelfTest';
+import { buildReport, fmtMb, staticVersions } from './devPanelReport';
+import type {
+    CardWithPost,
+    DevGalleryLike,
+    DevPanelNodes,
+    DevPanelOptions,
+    DragState,
+    NetState,
+    PerformanceMemory,
+    R34RequestInit,
+    SelfTestResult,
+    SelfTestState,
+    SelfTestVerdict,
+} from './devPanelTypes';
+export type { DevGalleryLike, DevGalleryPost, DevPanelOptions } from './devPanelTypes';
 
 const ENABLED_KEY = 'r34_dev_mode';
 const POS_KEY = 'r34_dev_pos';
 const COLLAPSED_KEY = 'r34_dev_collapsed';
-
-export interface DevGalleryPost {
-    file_url?: string;
-    [key: string]: unknown;
-}
-
-export interface DevGalleryLike {
-    isFavoritesActive?: boolean;
-    currentPosts?: DevGalleryPost[];
-    resultsDiv?: HTMLElement | null;
-    currentColumns?: number;
-    preloadMode?: string;
-    observer?: IntersectionObserver | null;
-    getDisplayedColumns?: () => number;
-    getObserverRootMargin?: () => string;
-    renderGallery?(...args: unknown[]): unknown;
-    createCard?(...args: unknown[]): unknown;
-    loadMedia?(card: HTMLElement, post: DevGalleryPost, idx: number): void;
-}
-
-export interface DevPanelOptions {
-    getGallery?: () => DevGalleryLike | null;
-}
-
-interface NetEntry {
-    path: string;
-    code: string;
-    ms: number;
-}
-
-interface NetState {
-    count: number;
-    probes: number;
-    errors: number;
-    totalMs: number;
-    lastPath: string;
-    lastMs: number;
-    codes: Record<string, number>;
-    rateLimited: number;
-    recent: NetEntry[];
-}
-
-interface SelfTestVerdict {
-    ok?: boolean | null;
-    skipped?: boolean;
-    detail?: string | null;
-}
-
-interface SelfTestResult {
-    label: string;
-    ok: boolean | null;
-    skipped: boolean;
-    detail: string;
-    ms: number;
-}
-
-interface SelfTestState {
-    results: SelfTestResult[];
-    failed: number;
-    skipped: number;
-    ms: number;
-}
-
-interface DragState {
-    id: number;
-    dx: number;
-    dy: number;
-    startX: number;
-    startY: number;
-}
-
-interface PerformanceMemory {
-    usedJSHeapSize: number;
-    jsHeapSizeLimit: number;
-}
-
-interface DevPanelNodes {
-    head?: HTMLDivElement;
-    tabs?: HTMLDivElement;
-    body?: HTMLDivElement;
-    log?: HTMLUListElement;
-    tabButtons?: HTMLButtonElement[];
-    subtitle?: HTMLSpanElement | null;
-    collapseBtn?: HTMLButtonElement | null;
-    closeBtn?: HTMLButtonElement | null;
-    fps?: HTMLSpanElement;
-    frame?: HTMLSpanElement;
-    jank?: HTMLSpanElement;
-    ram?: HTMLSpanElement;
-    dom?: HTMLSpanElement;
-    mode?: HTMLSpanElement;
-    cards?: HTMLSpanElement;
-    rendered?: HTMLSpanElement;
-    videos?: HTMLSpanElement;
-    cols?: HTMLSpanElement;
-    preload?: HTMLSpanElement;
-    reqs?: HTMLSpanElement;
-    failed?: HTMLSpanElement;
-    avg?: HTMLSpanElement;
-    last?: HTMLSpanElement;
-    codes?: HTMLSpanElement;
-    rate?: HTMLSpanElement;
-    requestLog?: HTMLUListElement;
-    selfTest?: HTMLDivElement;
-}
-
-type R34RequestInit = RequestInit & { __r34Probe?: boolean };
-type CardWithPost = HTMLElement & { _post?: DevGalleryPost };
 
 const tr = (text: string): string => {
     try {
@@ -167,14 +78,6 @@ const isTouchLayout = (): boolean => {
     } catch {
         return window.innerWidth <= 640;
     }
-};
-
-const fmtMb = (bytes: number): string => (bytes / 1024 / 1024).toFixed(0);
-
-/** Видео ли пост: нужно и самопроверке, и глубокому тесту. */
-const isVideoPost = (post?: DevGalleryPost | null): boolean => {
-    const ext = (String((post && post.file_url) || '').split('.').pop() || '').toLowerCase();
-    return ext === 'mp4' || ext === 'webm' || ext === 'mov';
 };
 
 export class DevPanel {
@@ -261,7 +164,7 @@ export class DevPanel {
             document.body.appendChild(this.el);
         }
         this.el.classList.add('r34-dev-panel');
-        this._buildSkeleton();
+        if (this.el) this.nodes = buildDevPanelSkeleton(this.el, tr);
         this._bindEvents();
         this._wrapFetch();
         this._bindGlobalErrors();
@@ -389,154 +292,6 @@ export class DevPanel {
     }
 
     // ── Разметка ───────────────────────────────────────────────────────
-
-    private _buildSkeleton(): void {
-        if (!this.el) return;
-
-        const row = (label: string) => {
-            const wrap = document.createElement('div');
-            wrap.className = 'r34-dev-row';
-            const name = document.createElement('span');
-            name.className = 'r34-dev-row-label';
-            name.textContent = tr(label);
-            const value = document.createElement('span');
-            value.className = 'r34-dev-row-value';
-            value.textContent = '—';
-            wrap.append(name, value);
-            return { wrap, value };
-        };
-
-        const group = (title: string, tabGroup?: string) => {
-            const box = document.createElement('div');
-            box.className = 'r34-dev-group';
-            if (tabGroup) box.setAttribute('data-dev-group', tabGroup);
-            const head = document.createElement('div');
-            head.className = 'r34-dev-group-title';
-            head.textContent = tr(title);
-            box.appendChild(head);
-            return box;
-        };
-
-        this.el.textContent = '';
-
-        const head = document.createElement('div');
-        head.className = 'r34-dev-head';
-        head.innerHTML = `
-            <span class="r34-dev-title">DEV</span>
-            <span class="r34-dev-subtitle"></span>
-            <span class="r34-dev-dot"></span>
-            <button type="button" class="r34-dev-btn r34-dev-btn--collapse" aria-label="Свернуть">–</button>
-            <button type="button" class="r34-dev-btn r34-dev-btn--close" aria-label="Скрыть">×</button>
-        `;
-
-        const tabs = document.createElement('div');
-        tabs.className = 'r34-dev-tabs';
-        tabs.setAttribute('role', 'tablist');
-        tabs.innerHTML = `
-            <button type="button" role="tab" class="r34-dev-tab is-active" data-dev-tab="metrics" aria-selected="true">${tr('Метрики')}</button>
-            <button type="button" role="tab" class="r34-dev-tab" data-dev-tab="network" aria-selected="false">${tr('Сеть')}</button>
-            <button type="button" role="tab" class="r34-dev-tab" data-dev-tab="logs" aria-selected="false">${tr('Тесты/Лог')}</button>
-        `;
-
-        const body = document.createElement('div');
-        body.className = 'r34-dev-body';
-
-        const frames = group('Кадры', 'metrics');
-        const fps = row('FPS');
-        const frame = row('Кадр');
-        const jank = row('Просадки');
-        frames.append(fps.wrap, frame.wrap, jank.wrap);
-
-        const memory = group('Память и DOM', 'metrics');
-        const ram = row('Память');
-        const dom = row('DOM');
-        memory.append(ram.wrap, dom.wrap);
-
-        const gallery = group('Лента', 'metrics');
-        const mode = row('Режим');
-        const cards = row('Карточек');
-        const rendered = row('Отрисовано');
-        const videos = row('Видео');
-        const cols = row('Колонки');
-        const preload = row('Предзагрузка');
-        gallery.append(mode.wrap, cards.wrap, rendered.wrap, videos.wrap, cols.wrap, preload.wrap);
-
-        const network = group('Сеть', 'network');
-        const reqs = row('Запросов');
-        const failed = row('Ошибок');
-        const codes = row('Коды');
-        const rate = row('429');
-        const avg = row('Среднее');
-        const last = row('Последний');
-        network.append(reqs.wrap, failed.wrap, codes.wrap, rate.wrap, avg.wrap, last.wrap);
-
-        const requests = group('Запросы', 'network');
-        const requestLog = document.createElement('ul');
-        requestLog.className = 'r34-dev-log';
-        requests.appendChild(requestLog);
-
-        const errors = group('Журнал', 'logs');
-        const log = document.createElement('ul');
-        log.className = 'r34-dev-log';
-        errors.appendChild(log);
-
-        const selfTestRow = this._buildSelfTestRow();
-        selfTestRow.setAttribute('data-dev-group', 'logs');
-
-        body.append(frames, memory, gallery, network, requests, errors, selfTestRow);
-
-        const tools = document.createElement('div');
-        tools.className = 'r34-dev-tools';
-        tools.innerHTML = `
-            <div class="r34-dev-tools-secondary">
-                <button type="button" class="r34-dev-action" data-action="copy">${tr('Копировать')}</button>
-                <button type="button" class="r34-dev-action" data-action="json">JSON</button>
-                <button type="button" class="r34-dev-action" data-action="test">${tr('Тест')}</button>
-                <button type="button" class="r34-dev-action" data-action="deep">${tr('Глубокий тест')}</button>
-            </div>
-            <div class="r34-dev-tools-divider" aria-hidden="true"></div>
-            <button type="button" class="r34-dev-action r34-dev-action--primary" data-action="reload">${tr('Перезагрузить')}</button>
-        `;
-
-        this.el.append(head, tabs, body, tools);
-
-        this.nodes = {
-            head,
-            tabs,
-            body,
-            log,
-            tabButtons: Array.from(tabs.querySelectorAll<HTMLButtonElement>('.r34-dev-tab')),
-            subtitle: head.querySelector<HTMLSpanElement>('.r34-dev-subtitle'),
-            collapseBtn: head.querySelector<HTMLButtonElement>('.r34-dev-btn--collapse'),
-            closeBtn: head.querySelector<HTMLButtonElement>('.r34-dev-btn--close'),
-            fps: fps.value,
-            frame: frame.value,
-            jank: jank.value,
-            ram: ram.value,
-            dom: dom.value,
-            mode: mode.value,
-            cards: cards.value,
-            rendered: rendered.value,
-            videos: videos.value,
-            cols: cols.value,
-            preload: preload.value,
-            reqs: reqs.value,
-            failed: failed.value,
-            avg: avg.value,
-            last: last.value,
-            codes: codes.value,
-            rate: rate.value,
-            requestLog,
-            selfTest: selfTestRow
-        };
-    }
-
-    private _buildSelfTestRow(): HTMLDivElement {
-        const box = document.createElement('div');
-        box.className = 'r34-dev-selftest';
-        box.hidden = true;
-        return box;
-    }
 
     // ── События ────────────────────────────────────────────────────────
 
@@ -1054,204 +809,6 @@ export class DevPanel {
 
     // ── Самопроверка и отчёт ───────────────────────────────────────────
 
-    private _selfTestChecks(netBefore: number): Array<[string, () => SelfTestVerdict | Promise<SelfTestVerdict>]> {
-        const cards = (): HTMLElement[] => {
-            const gallery = this.getGallery();
-            return gallery && gallery.resultsDiv
-                ? Array.from(gallery.resultsDiv.querySelectorAll<HTMLElement>('.media-container'))
-                : [];
-        };
-
-        return [
-            [
-                'Галерея инициализирована',
-                () => {
-                    const gallery = this.getGallery();
-                    if (!gallery) return { ok: false, detail: 'gallery = undefined' };
-                    const ok =
-                        typeof gallery.renderGallery === 'function' && typeof gallery.createCard === 'function';
-                    return { ok, detail: ok ? gallery.constructor.name : 'renderGallery() = undefined' };
-                }
-            ],
-            [
-                'Лента в DOM',
-                () => {
-                    const gallery = this.getGallery();
-                    const box = gallery && gallery.resultsDiv;
-                    if (!box) return { ok: false, detail: '#results = null' };
-                    const rect = box.getBoundingClientRect();
-                    return {
-                        ok: rect.width > 0 && rect.height > 0,
-                        detail: `${Math.round(rect.width)}×${Math.round(rect.height)}`
-                    };
-                }
-            ],
-            [
-                'Карточки отрисованы',
-                () => {
-                    const count = cards().length;
-                    return { ok: count > 0, detail: String(count) };
-                }
-            ],
-            [
-                'Картинки загрузились',
-                () => {
-                    const images = cards()
-                        .flatMap((card) => Array.from(card.querySelectorAll('img')))
-                        .filter((img) => Boolean(img.currentSrc || img.getAttribute('src')));
-                    if (images.length === 0) return { skipped: true, detail: '0 hydrated' };
-                    const broken = images.filter((img) => img.complete && img.naturalWidth === 0).length;
-                    const loading = images.filter((img) => !img.complete).length;
-                    return {
-                        ok: broken === 0,
-                        detail: `${broken}/${images.length}${loading ? ` · ${loading}…` : ''}`
-                    };
-                }
-            ],
-            [
-                'Видео без ошибок',
-                () => {
-                    const videos = cards().flatMap((card) => Array.from(card.querySelectorAll('video')));
-                    if (videos.length === 0) {
-                        const posts = (this.getGallery() && this.getGallery()!.currentPosts) || [];
-                        const videoPosts = posts.filter((post) => isVideoPost(post)).length;
-                        if (videoPosts === 0) return { ok: true, detail: '0/0' };
-                        return { skipped: true, detail: `${videoPosts} posts · 0 hydrated` };
-                    }
-                    const failed = videos.filter((video) => Boolean(video.error)).length;
-                    return { ok: failed === 0, detail: `${failed}/${videos.length}` };
-                }
-            ],
-            [
-                'API /api/app-language',
-                () =>
-                    this._probe('/api/app-language', (response, data) => {
-                        const obj = data as { lang?: string; error?: string } | null;
-                        return {
-                            ok: response.ok && Boolean(obj && typeof obj.lang === 'string'),
-                            detail: obj && obj.lang ? obj.lang : (obj && obj.error) || null
-                        };
-                    })
-            ],
-            [
-                'API /api/settings',
-                () =>
-                    this._probe('/api/settings', (response, data) => {
-                        const obj = data as { ok?: boolean; settings?: unknown; error?: string } | null;
-                        return {
-                            ok: response.ok && Boolean(obj && obj.ok === true && obj.settings),
-                            detail: obj && obj.ok === true ? null : (obj && obj.error) || null
-                        };
-                    })
-            ],
-            [
-                'Сессия',
-                () =>
-                    this._probe('/api/settings', (response, data) => {
-                        const obj = data as { ok?: boolean; error?: string } | null;
-                        return {
-                            ok: response.ok && Boolean(obj && obj.ok === true),
-                            detail: response.ok ? 'cookie принята' : (obj && obj.error) || null
-                        };
-                    })
-            ],
-            [
-                'API закрыт без сессии',
-                async () =>
-                    this._probe(
-                        '/api/settings',
-                        (response, data) => {
-                            const obj = data as { error?: string } | null;
-                            return {
-                                ok: response.status === 401,
-                                detail:
-                                    response.status === 401
-                                        ? (obj && obj.error) || null
-                                        : 'защита не сработала'
-                            };
-                        },
-                        { credentials: 'omit' }
-                    )
-            ],
-            [
-                'Прокси и allowlist',
-                async () => {
-                    const missing = await this._probe('/proxy', (response) => ({
-                        ok: response.status === 400,
-                        detail: 'no url'
-                    }));
-                    const foreign = await this._probe('/proxy?url=https%3A%2F%2Fexample.com%2Fx.png', (response) => ({
-                        ok: response.status === 400,
-                        detail: 'foreign host'
-                    }));
-                    return {
-                        ok: missing.ok && foreign.ok,
-                        detail: `${missing.detail} · ${foreign.detail}`
-                    };
-                }
-            ],
-            [
-                'localStorage: запись',
-                () => {
-                    const key = 'r34_dev_probe';
-                    localStorage.setItem(key, '1');
-                    const value = localStorage.getItem(key);
-                    localStorage.removeItem(key);
-                    return { ok: value === '1', detail: value === '1' ? '' : `getItem → ${value}` };
-                }
-            ],
-            [
-                'Переводы i18n',
-                () => {
-                    if (typeof i18n !== 'function') {
-                        return { ok: false, detail: 'i18n.t = undefined' };
-                    }
-                    const lang = typeof getLanguage === 'function' ? getLanguage() : null;
-                    return { ok: true, detail: String(lang || '—') };
-                }
-            ],
-            [
-                'Стили применены',
-                () => {
-                    if (!this.el) return { ok: false, detail: 'el = null' };
-                    const style = getComputedStyle(this.el);
-                    const ok = style.position === 'fixed' && style.zIndex === '900000';
-                    return { ok, detail: `${style.position} · z${style.zIndex}` };
-                }
-            ],
-            [
-                'Наблюдатель предзагрузки',
-                () => {
-                    const gallery = this.getGallery();
-                    if (!gallery) return { ok: false, detail: 'gallery = undefined' };
-                    const mode = gallery.preloadMode || '—';
-                    const margin =
-                        typeof gallery.getObserverRootMargin === 'function' ? gallery.getObserverRootMargin() : '';
-                    const count = cards().length;
-                    const ok = count === 0 || Boolean(gallery.observer);
-                    return { ok, detail: `${mode} · ${margin || '—'} · ${count}` };
-                }
-            ],
-            [
-                'Счётчик сети',
-                () => {
-                    const delta = this._net.count + this._net.probes - netBefore;
-                    return { ok: delta > 0, detail: `+${delta}` };
-                }
-            ],
-            [
-                'Ошибки JS',
-                () => {
-                    const last = this._errors[this._errors.length - 1] || '';
-                    return {
-                        ok: this._errorCount === 0,
-                        detail: this._errorCount ? `${this._errorCount} · ${last}` : '0'
-                    };
-                }
-            ]
-        ];
-    }
-
     private async _probe(
         url: string,
         validate: (response: Response, data: unknown, text: string) => SelfTestVerdict,
@@ -1267,7 +824,7 @@ export class DevPanel {
                 __r34Probe: true,
                 headers: { 'X-R34-Self-Test': '1' }
             };
-            const response = await fetch(url, init);
+            const response = url.startsWith('/api/') ? await apiFetch(url, init) : await fetch(url, init);
             const text = await response.text();
             let data: unknown = null;
             try {
@@ -1294,7 +851,24 @@ export class DevPanel {
         const netBefore = this._net.count + this._net.probes;
         const started = performance.now();
         const results: SelfTestResult[] = [];
-        for (const [label, run] of this._selfTestChecks(netBefore)) {
+        const panel = this;
+        const context: SelfTestContext = {
+            getGallery: () => panel.getGallery(),
+            get net() {
+                return panel._net;
+            },
+            get errors() {
+                return panel._errors;
+            },
+            get errorCount() {
+                return panel._errorCount;
+            },
+            probe: (url, validate, options) => panel._probe(url, validate, options),
+            get el() {
+                return panel.el;
+            }
+        };
+        for (const [label, run] of _selfTestChecks(context, netBefore)) {
             const checkStart = performance.now();
             let ok: boolean | null = false;
             let skipped = false;
@@ -1341,7 +915,7 @@ export class DevPanel {
                     gallery.loadMedia(card, post, idx);
                     card.dataset.loaded = '1';
                 }
-                await this._waitForMedia(container, 6000);
+                await _waitForMedia(container, 6000);
                 container.scrollTop = scrollTop;
             }
             await this._runSelfTest();
@@ -1351,29 +925,6 @@ export class DevPanel {
                 button.textContent = label;
             }
         }
-    }
-
-    private _waitForMedia(container: HTMLElement, timeout: number): Promise<void> {
-        const started = performance.now();
-        const pending = () =>
-            Array.from(container.querySelectorAll<HTMLImageElement | HTMLVideoElement>('img, video')).filter((media) => {
-                if (media.tagName === 'VIDEO') {
-                    const video = media as HTMLVideoElement;
-                    return !video.error && video.readyState < 1;
-                }
-                const img = media as HTMLImageElement;
-                return Boolean(img.currentSrc || img.getAttribute('src')) && !img.complete;
-            });
-        return new Promise((resolve) => {
-            const tick = (): void => {
-                if (!pending().length || performance.now() - started >= timeout) {
-                    resolve();
-                    return;
-                }
-                setTimeout(tick, 150);
-            };
-            tick();
-        });
     }
 
     private _renderSelfTest(): void {
@@ -1422,63 +973,19 @@ export class DevPanel {
     }
 
     private _staticVersions(): { main: string | null; devPanel: string | null; css: string | null } {
-        const versionOf = (src: string | null | undefined): string | null => {
-            if (!src) return null;
-            try {
-                return new URL(src, window.location.href).searchParams.get('v') || null;
-            } catch {
-                return null;
-            }
-        };
-        const script = document.querySelector('script[src*="main.js"]');
-        const link = document.querySelector('link[href*="devpanel.css"]');
-        const panelEntry = performance
-            .getEntriesByType('resource')
-            .map((entry) => entry.name)
-            .filter((name) => name.includes('devPanel'))
-            .pop();
-        return {
-            main: script ? versionOf(script.getAttribute('src')) : null,
-            devPanel: versionOf(panelEntry),
-            css: link ? versionOf(link.getAttribute('href')) : null
-        };
+        return staticVersions();
     }
 
     private _buildReport(): Record<string, unknown> {
-        const g: DevGalleryLike = this.getGallery() || {};
-        const mem = (performance as Performance & { memory?: PerformanceMemory }).memory;
-        return {
-            time: new Date().toISOString(),
-            page: window.location.pathname,
-            viewport: `${window.innerWidth}x${window.innerHeight}`,
-            language: getLanguage() || '—',
+        return buildReport({
+            gallery: this.getGallery(),
             fps: this._fps,
-            memoryMb: mem ? fmtMb(mem.usedJSHeapSize) : null,
-            domNodes: document.getElementsByTagName('*').length,
-            gallery: {
-                mode: g.isFavoritesActive ? 'favorites' : 'gallery',
-                posts: g.currentPosts ? g.currentPosts.length : 0,
-                rendered: g.resultsDiv ? g.resultsDiv.querySelectorAll('.media-container').length : 0,
-                videos: g.resultsDiv ? g.resultsDiv.querySelectorAll('video.media-content').length : 0,
-                columns: g.currentColumns ?? null,
-                preloadMode: g.preloadMode || null
-            },
-            network: {
-                ...this._net,
-                avgMs: this._net.count ? Math.round(this._net.totalMs / this._net.count) : 0
-            },
-            errors: { count: this._errorCount, last: this._errors.slice(-10) },
-            selfTest: this._selfTest
-                ? {
-                      durationMs: this._selfTest.ms,
-                      failed: this._selfTest.failed,
-                      skipped: this._selfTest.skipped,
-                      checks: this._selfTest.results
-                  }
-                : null,
-            versions: this._staticVersions(),
-            userAgent: navigator.userAgent
-        };
+            net: this._net,
+            errorCount: this._errorCount,
+            errors: this._errors,
+            selfTest: this._selfTest,
+            versions: this._staticVersions()
+        });
     }
 
     private async _copyReport(): Promise<void> {

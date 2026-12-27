@@ -1,0 +1,241 @@
+/* ============================================================
+   HIGHER / LOWER - FEATURE STYLES
+   Styles owned by the Bольше / Меньше game only.
+   Shared game primitives live in lobby.css.
+   ============================================================ */
+
+/* ═══ "Больше / Меньше" ═══
+   Все размеры/цвета согласованы с макетом. Акценты идут через var(--accent),
+   а не хардкодом: раньше .guess-count и .guess-spinner были жёстко фиолетовыми
+   (#a78bfa / #8b5cf6) и выбивались из любой темы, кроме дефолтной. */
+
+/* Размеры игры текучие (clamp), а не фиксированные под один экран: раньше блок
+   был жёстко 660px и на большом мониторе выглядел крошечным, а между телефоном
+   и десктопом ничего не менялось до самого 640px. Теперь всё считается от
+   ширины окна, а брейкпоинты ниже меняют только СТРУКТУРУ (кнопки в столбик и
+   т.п.), а не каждый размер по отдельности. */
+.guess-shell {
+  /* от 660px на ноутбуке до 1100px на широком мониторе */
+  max-width: clamp(560px, 78vw, 1100px);
+  align-items: stretch;
+  gap: clamp(12px, 1.5vw, 20px);
+  padding: clamp(18px, 2.2vw, 34px) clamp(16px, 2.2vw, 34px);
+  transition: box-shadow 0.35s var(--ease), border-color 0.35s var(--ease);
+}
+
+.guess-shell.guess-card-win {
+  border-color: rgba(16, 185, 129, 0.48);
+  box-shadow: 0 0 0 1px rgba(16, 185, 129, 0.22), 0 0 60px rgba(16, 185, 129, 0.2), var(--game-shadow, 0 24px 64px rgba(0, 0, 0, 0.5));
+  background-image: radial-gradient(circle at 50% 0%, rgba(16, 185, 129, 0.16), transparent 62%);
+}
+
+.guess-shell.guess-card-lose {
+  border-color: rgba(239, 68, 68, 0.48);
+  box-shadow: 0 0 0 1px rgba(239, 68, 68, 0.22), 0 0 60px rgba(239, 68, 68, 0.18), var(--game-shadow, 0 24px 64px rgba(0, 0, 0, 0.5));
+  background-image: radial-gradient(circle at 50% 0%, rgba(239, 68, 68, 0.16), transparent 62%);
+}
+
+.guess-shell .game-form-box {
+  max-width: 560px;
+}
+
+.guess-shell .guess-lobby-box {
+  max-width: 900px;
+  gap: 18px;
+}
+
+.guess-lobby-columns {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 16px;
+}
+
+/* Онлайн «Больше/Меньше»: было inline-стилями в guessOnlineUI.js (CH-010). */
+.game-menu-container.guess-sync-menu {
+  gap: 20px;
+  padding: 10px;
+}
+.game-menu-container.guess-online-menu {
+  gap: 20px;
+}
+.game-menu-title.guess-menu-title--sm {
+  font-size: 1.5rem;
+}
+.game-menu-title.guess-menu-title--lg {
+  font-size: 1.6rem;
+}
+.game-menu-desc.guess-sync-desc {
+  font-size: 0.9rem;
+  color: rgba(255, 255, 255, 0.7);
+}
+.game-sync-logs.guess-sync-logs-left {
+  width: 100%;
+  text-align: left;
+}
+.game-btn-secondary.guess-full-width-btn {
+  width: 100%;
+}
+.game-btn-primary.guess-join-btn {
+  min-width: auto;
+  padding: 10px 18px;
+}
+.guess-create-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  text-align: left;
+}
+.game-form-label.guess-form-label-sm {
+  font-size: 0.85rem;
+}
+.game-logo-icon.guess-online-logo {
+  background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+}
+.guess-wait-actions {
+  text-align: center;
+}
+.guess-wait-logs {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.guess-logs-label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.4);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+.game-btn-primary.guess-wait-start-btn {
+  margin-top: 8px;
+}
+.guess-wait-note {
+  color: rgba(255, 255, 255, 0.6);
+  margin-top: 8px;
+}
+.game-leaderboard.guess-over-board {
+  margin-top: 16px;
+  width: 100%;
+  max-width: 340px;
+}
+.game-btn-primary.guess-over-again {
+  margin-top: 20px;
+}
+.game-btn-secondary.guess-over-menu {
+  margin-top: 10px;
+}
+
+.guess-lobby-pane {
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: var(--game-radius-md);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  box-sizing: border-box;
+}
+
+.guess-lobby-pane--create .game-create-btn {
+  margin-top: auto;
+}
+
+@media (min-width: 820px) {
+  .guess-lobby-columns {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: stretch;
+  }
+  .guess-lobby-pane {
+    padding: 20px;
+  }
+}
+
+.guess-shell .guess-vs-row { gap: clamp(8px, 1.4vw, 20px); }
+
+/* Высота арта ограничена долей экрана, чтобы на низких/широких окнах карточка
+   не уезжала за пределы видимой области. Кадрирование остаётся cover, поэтому
+   при упоре в потолок картинка просто становится шире, чем выше. */
+.guess-shell .guess-img-wrap {
+  max-height: clamp(140px, 38vh, 420px);
+}
+
+.guess-shell.guess-online-shell .guess-img-wrap {
+  max-height: clamp(140px, 28vh, 300px);
+}
+
+.guess-loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 60px 20px;
+  color: rgba(255, 255, 255, 0.8);
+  text-align: center;
+  font-size: 1.05rem;
+}
+/* Были inline-стилями в guessUI.js. */
+.guess-error-icon {
+  opacity: 0.5;
+}
+#guessBackBtn {
+  margin-top: 16px;
+}
+
+.guess-spinner {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 3px solid rgba(255, 255, 255, 0.15);
+  border-top-color: var(--accent, #10b981);
+  animation: guessSpin 0.8s linear infinite;
+}
+
+@keyframes guessSpin { to { transform: rotate(360deg); } }
+
+.guess-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.guess-close {
+  width: 38px;
+  height: 38px;
+  font-size: 1.35rem;
+  flex-shrink: 0;
+}
+
+.guess-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px 16px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  color: rgba(255, 255, 255, 0.85);
+  font-size: 0.85rem;
+  font-weight: 700;
+  cursor: pointer;
+  pointer-events: auto;
+  transition: background-color var(--dur) var(--ease), color var(--dur) var(--ease), border-color var(--dur) var(--ease);
+}
+
+body.can-hover .guess-icon-btn:hover { background: rgba(255, 255, 255, 0.11); }
+
+.guess-logo {
+  background: linear-gradient(135deg, var(--accent, #10b981) 0%, var(--accent-alt, #059669) 100%);
+  color: var(--btn-primary-color, #03140e);
+  box-shadow: 0 0 20px var(--accent-glow, rgba(16, 185, 129, 0.4));
+}
+
+.guess-hero-badge {
+  background: rgba(var(--accent-rgb, 16, 185, 129), 0.1);
+  border-color: rgba(var(--accent-rgb, 16, 185, 129), 0.3);
+  color: var(--accent, #6ee7b7);
+}
+

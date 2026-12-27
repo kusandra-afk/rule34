@@ -1,10 +1,10 @@
+import threading
 import time
 from flask import Blueprint, request, jsonify
-from handlers.core_utils import (
-    ROOM_LOCK, execute_sync_query
-)
+from services.sync.remote import execute_sync_query
 
 room_bp = Blueprint('room_bp', __name__)
+ROOM_LOCK = threading.RLock()
 
 # Публичный справочник живых P2P-комнат. Пазл и «больше/меньше» соединяются
 # напрямую через PeerJS, поэтому серверного протокола с очередями и сигналами
@@ -207,4 +207,3 @@ def api_rooms_unannounce():
         return jsonify({'ok': True})
     except Exception as e:
         return jsonify({'ok': False, 'error': str(e)}), 500
-

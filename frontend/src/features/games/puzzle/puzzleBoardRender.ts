@@ -1,13 +1,394 @@
 import { playSound } from './puzzleAudio';
+import type { TilePositionUpdate } from './puzzleDragLayout';
+import {
+    buildPuzzleSpriteCache,
+    cloneTileVisualForDrag,
+    disposePuzzleSpriteCache,
+    pathStrToCssPolygon,
+    type PuzzleSpriteHost,
+    type PuzzleTileRef,
+} from './puzzleSpriteCache';
+import {
+    syncTrayTileFilterVisibility,
+    updateProgressHUD,
+} from './puzzleDesktopTools';
 
-export function renderBoard(game: any): void {
+type BoardDynamicProps = Record<string, any>;
+type RenderBoardHost = PuzzleSpriteHost & BoardDynamicProps;
+type ReadyBoardHost = Omit<PuzzleSpriteHost, 'cols' | 'rows' | 'tiles' | 'board' | 'boardContainer'> & {
+    cols: number;
+    rows: number;
+    tiles: PuzzleTileRef[];
+    board: HTMLElement;
+    boardContainer: HTMLElement;
+} & BoardDynamicProps;
+
+function isPuzzlePerfMode(): boolean {
+    try {
+        return (
+            localStorage.getItem('r34_puzzle_perf_mode') === 'true' ||
+            localStorage.getItem('r34_low_power_mode') === 'true'
+        );
+    } catch {
+        return false;
+    }
+}
+
+function populateSvgFallbackTile(
+    game: ReadyBoardHost,
+    element: HTMLElement,
+    tile: PuzzleTileRef,
+    isPerfMode: boolean
+): void {
+    const clipId = `clip-${game.gameId}-${tile.id}`;
+    const tileData = game.getTileJigsawShape(tile.correctRow, tile.correctCol);
+    const normalizedPath = tileData.pathStr;
+
+    element.classList.remove('puzzle-tile--sprite');
+    element.classList.add('puzzle-tile--svg');
+    element.style.setProperty('clip-path', `url(#${clipId})`);
+    element.style.setProperty('-webkit-clip-path', `url(#${clipId})`);
+
+    let clipPath = document.getElementById(clipId) as SVGClipPathElement | null;
+    if (!clipPath) {
+        clipPath = document.createElementNS('http://www.w3.org/2000/svg', 'clipPath');
+        clipPath.setAttribute('id', clipId);
+        clipPath.setAttribute('clipPathUnits', 'objectBoundingBox');
+        const pathElem = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        pathElem.setAttribute('d', normalizedPath);
+        clipPath.appendChild(pathElem);
+        game.svgDefsContainer.appendChild(clipPath);
+    }
+
+    const numSpan = element.querySelector('.puzzle-tile-num');
+
+    // Remove any existing visual nodes before inserting SVG fallback markup
+    Array.from(element.children).forEach((child) => {
+        if (child !== numSpan) child.remove();
+    });
+
+    const clipper = document.createElement('div');
+    clipper.className = 'puzzle-tile-clipper';
+
+    const imgWrap = document.createElement('div');
+    imgWrap.className = 'puzzle-tile-img';
+    const boardWRel = 1 / (tileData.tileW * tileData.F);
+    const boardHRel = 1 / (tileData.tileH * tileData.F);
+    const leftRel = (tileData.P - tileData.xMin / tileData.tileW) / tileData.F;
+    const topRel = (tileData.P - tileData.yMin / tileData.tileH) / tileData.F;
+    imgWrap.style.setProperty('width', `calc(100% * ${boardWRel.toFixed(6)})`);
+    imgWrap.style.setProperty('height', `calc(100% * ${boardHRel.toFixed(6)})`);
+    imgWrap.style.setProperty('left', `calc(100% * ${leftRel.toFixed(6)})`);
+    imgWrap.style.setProperty('top', `calc(100% * ${topRel.toFixed(6)})`);
+
+    const tileImg = document.createElement('img');
+    tileImg.src = game.tileDisplayUrl || game.displayUrl || game.imgUrl;
+    tileImg.className = 'puzzle-tile-img-el';
+    tileImg.decoding = 'async';
+    tileImg.onerror = () => {
+        if (tileImg.src !== game.imgUrl) {
+            tileImg.src = game.imgUrl;
+        }
+    };
+    tileImg.setAttribute('draggable', 'false');
+    imgWrap.appendChild(tileImg);
+    clipper.appendChild(imgWrap);
+
+    if (numSpan) {
+        element.insertBefore(clipper, numSpan);
+    } else {
+        element.appendChild(clipper);
+    }
+
+    const maxDim = Math.max(game.cols, game.rows);
+    if (!isPerfMode) {
+        const outlineSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        outlineSvg.setAttribute('class', 'puzzle-tile-outline');
+        outlineSvg.setAttribute('viewBox', '0 0 1 1');
+        outlineSvg.setAttribute('preserveAspectRatio', 'none');
+
+        const strokeLight = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        strokeLight.setAttribute('class', 'stroke-light');
+        strokeLight.setAttribute('d', normalizedPath);
+        strokeLight.setAttribute('fill', 'none');
+        strokeLight.setAttribute('transform', 'translate(-0.002, -0.002)');
+        strokeLight.setAttribute('stroke', 'rgba(255,255,255,0.38)');
+        strokeLight.setAttribute('stroke-width', maxDim > 8 ? '0.8' : '1.3');
+        strokeLight.setAttribute('vector-effect', 'non-scaling-stroke');
+        strokeLight.setAttribute('stroke-linejoin', 'round');
+        strokeLight.setAttribute('stroke-linecap', 'round');
+        outlineSvg.appendChild(strokeLight);
+
+        const strokeDark = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        strokeDark.setAttribute('class', 'stroke-dark');
+        strokeDark.setAttribute('d', normalizedPath);
+        strokeDark.setAttribute('fill', 'none');
+        strokeDark.setAttribute('transform', 'translate(0.002, 0.002)');
+        strokeDark.setAttribute('stroke', 'rgba(0,0,0,0.42)');
+        strokeDark.setAttribute('stroke-width', maxDim > 8 ? '0.75' : '1.2');
+        strokeDark.setAttribute('vector-effect', 'non-scaling-stroke');
+        strokeDark.setAttribute('stroke-linejoin', 'round');
+        strokeDark.setAttribute('stroke-linecap', 'round');
+        outlineSvg.appendChild(strokeDark);
+
+        const shading = document.createElement('div');
+        shading.className = 'puzzle-tile-shading';
+
+        if (numSpan) {
+            element.insertBefore(outlineSvg, numSpan);
+            element.insertBefore(shading, numSpan);
+        } else {
+            element.appendChild(outlineSvg);
+            element.appendChild(shading);
+        }
+    } else if (maxDim < 8) {
+        const outlineSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        outlineSvg.setAttribute('class', 'puzzle-tile-outline');
+        outlineSvg.setAttribute('viewBox', '0 0 1 1');
+        outlineSvg.setAttribute('preserveAspectRatio', 'none');
+
+        const strokeDark = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        strokeDark.setAttribute('class', 'stroke-dark');
+        strokeDark.setAttribute('d', normalizedPath);
+        strokeDark.setAttribute('fill', 'none');
+        strokeDark.setAttribute('stroke', 'rgba(0,0,0,0.5)');
+        strokeDark.setAttribute('stroke-width', '1.0');
+        strokeDark.setAttribute('vector-effect', 'non-scaling-stroke');
+        strokeDark.setAttribute('stroke-linejoin', 'round');
+        outlineSvg.appendChild(strokeDark);
+
+        if (numSpan) {
+            element.insertBefore(outlineSvg, numSpan);
+        } else {
+            element.appendChild(outlineSvg);
+        }
+    } else {
+        game.board?.classList.add('perf-mode');
+        const flash = document.createElement('div');
+        flash.className = 'puzzle-tile-flash';
+        if (numSpan) {
+            element.insertBefore(flash, numSpan);
+        } else {
+            element.appendChild(flash);
+        }
+    }
+}
+
+function attachSpriteCanvasToTile(
+    game: RenderBoardHost,
+    element: HTMLElement,
+    tile: PuzzleTileRef,
+    sprite: HTMLCanvasElement | HTMLImageElement,
+    isPerfMode: boolean
+): void {
+    element.classList.remove('puzzle-tile--svg');
+    element.classList.add('puzzle-tile--sprite');
+    const tileData = game.getTileJigsawShape(tile.correctRow, tile.correctCol);
+    const cssPoly = pathStrToCssPolygon(tileData.pathStr);
+    if (cssPoly) {
+        element.style.setProperty('clip-path', cssPoly);
+        element.style.setProperty('-webkit-clip-path', cssPoly);
+    }
+
+    const numSpan = element.querySelector('.puzzle-tile-num');
+    Array.from(element.children).forEach((child) => {
+        if (child !== numSpan) child.remove();
+    });
+
+    sprite.className = 'puzzle-tile-sprite';
+    sprite.setAttribute('aria-hidden', 'true');
+    if (numSpan) {
+        element.insertBefore(sprite, numSpan);
+    } else {
+        element.appendChild(sprite);
+    }
+
+    if (isPerfMode) {
+        game.board?.classList.add('perf-mode');
+    }
+}
+
+export async function refreshBoardTileSprites(rawGame: RenderBoardHost): Promise<void> {
+    if (!rawGame || !rawGame.board || !rawGame.cols || !rawGame.rows || !Array.isArray(rawGame.tiles) || rawGame.tiles.length === 0) return;
+    const game = rawGame as ReadyBoardHost;
+    const isPerfMode = isPuzzlePerfMode();
+    const targetUrl = game.tileDisplayUrl || game.displayUrl || game.imgUrl || '';
+
+    if (game.isGif || !targetUrl) {
+        disposePuzzleSpriteCache(game);
+        game.svgDefsContainer?.replaceChildren();
+        game.tiles.forEach((tile: PuzzleTileRef) => {
+            const el = game.tileElements.get(tile.id);
+            if (el) populateSvgFallbackTile(game, el, tile, isPerfMode);
+        });
+        return;
+    }
+
+    const token = (game._spriteBuildToken = (game._spriteBuildToken || 0) + 1);
+    const activeGameId = game.gameId;
+    const result = await buildPuzzleSpriteCache(game, targetUrl, isPerfMode);
+
+    // Ignore stale async build after board reset / new game / destroy
+    if (!game.board || token !== game._spriteBuildToken || game.gameId !== activeGameId) {
+        return;
+    }
+
+    if (!result || result.sprites.size === 0) {
+        disposePuzzleSpriteCache(game);
+        game.svgDefsContainer?.replaceChildren();
+        game.tiles.forEach((tile: PuzzleTileRef) => {
+            const el = game.tileElements.get(tile.id);
+            if (el) populateSvgFallbackTile(game, el, tile, isPerfMode);
+        });
+        return;
+    }
+
+    const preparedSprites = await Promise.all(
+        Array.from(result.sprites, async ([tileId, canvas]) => {
+            const blob = await new Promise<Blob | null>((resolve) => {
+                try {
+                    canvas.toBlob(resolve, 'image/png');
+                } catch {
+                    resolve(null);
+                }
+            });
+            if (!blob) {
+                return { tileId, element: canvas, objectUrl: null };
+            }
+
+            let objectUrl: string;
+            try {
+                objectUrl = URL.createObjectURL(blob);
+            } catch {
+                return { tileId, element: canvas, objectUrl: null };
+            }
+
+            const image = document.createElement('img');
+            image.className = 'puzzle-tile-sprite';
+            image.alt = '';
+            image.setAttribute('aria-hidden', 'true');
+            image.draggable = false;
+            image.decoding = 'async';
+            image.src = objectUrl;
+            return { tileId, element: image, objectUrl };
+        })
+    );
+    await Promise.all(
+        preparedSprites.map(({ element }) => (
+            element instanceof HTMLImageElement
+                ? element.decode().catch(() => undefined)
+                : Promise.resolve()
+        ))
+    );
+    const spriteObjectUrls = preparedSprites.flatMap(({ objectUrl }) => (
+        objectUrl ? [objectUrl] : []
+    ));
+
+    // Ignore stale async encode/decode after board reset / new game / destroy
+    if (!game.board || token !== game._spriteBuildToken || game.gameId !== activeGameId) {
+        if (typeof URL.revokeObjectURL === 'function') {
+            spriteObjectUrls.forEach((url) => URL.revokeObjectURL(url));
+        }
+        return;
+    }
+
+    disposePuzzleSpriteCache(game);
+    game.svgDefsContainer?.replaceChildren();
+    game.tileSprites = result.sprites;
+    game._spriteObjectUrls = spriteObjectUrls;
+    game._spriteSourceUrl = result.sourceUrl;
+    game._spriteBitmap = result.bitmap;
+
+    const spriteElements = new Map(
+        preparedSprites.map(({ tileId, element }) => [tileId, element] as const)
+    );
+    game.tiles.forEach((tile: PuzzleTileRef) => {
+        const el = game.tileElements.get(tile.id);
+        const sprite = spriteElements.get(tile.id);
+        if (el && sprite) {
+            attachSpriteCanvasToTile(game, el, tile, sprite, result.isPerfMode);
+        }
+    });
+}
+
+function createDragGroupContainer(
+    game: RenderBoardHost,
+    tile: PuzzleTileRef,
+    groupTiles: PuzzleTileRef[],
+    boardRect: DOMRect | null,
+    originX: number,
+    originY: number
+): HTMLDivElement {
+    const groupContainer = document.createElement('div');
+    const osReducedMotion =
+        typeof window !== 'undefined' &&
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const isLiteDrag = isPuzzlePerfMode() || Boolean(game.lowPowerMode || game.reducedMotion || osReducedMotion);
+    groupContainer.id = 'puzzle-drag-clone';
+    groupContainer.className = isLiteDrag
+        ? 'puzzle-drag-clone puzzle-drag-clone--perf'
+        : 'puzzle-drag-clone puzzle-drag-clone--lifted';
+    groupContainer.style.setProperty('width', boardRect ? `${boardRect.width}px` : '0px');
+    groupContainer.style.setProperty('height', boardRect ? `${boardRect.height}px` : '0px');
+
+    const F = 1.80;
+    const tileDataInner = game.getTileJigsawShape(tile.correctRow, tile.correctCol);
+    const mainTileW = boardRect ? (tileDataInner.tileW * F * boardRect.width) : 0;
+    const mainTileH = boardRect ? (tileDataInner.tileH * F * boardRect.height) : 0;
+    const offsetX = mainTileW / 2;
+    const offsetY = mainTileH / 2;
+    groupContainer.dataset.offsetX = String(offsetX);
+    groupContainer.dataset.offsetY = String(offsetY);
+
+    groupTiles.forEach((gt) => {
+        const el = game.tileElements.get(gt.id);
+        if (!el) return;
+        const clone = cloneTileVisualForDrag(el, game, gt.id);
+        const savedClip = el.style.getPropertyValue('clip-path') || '';
+        const savedWebkitClip = el.style.getPropertyValue('-webkit-clip-path') || '';
+        clone.className = el.classList.contains('puzzle-tile--sprite')
+            ? 'puzzle-tile puzzle-tile--sprite puzzle-drag-clone-tile'
+            : 'puzzle-tile puzzle-tile--svg puzzle-drag-clone-tile';
+        clone.removeAttribute('style');
+        if (savedClip) clone.style.setProperty('clip-path', savedClip);
+        if (savedWebkitClip) clone.style.setProperty('-webkit-clip-path', savedWebkitClip);
+        const gtData = game.getTileJigsawShape(gt.correctRow, gt.correctCol);
+        clone.style.setProperty('width', `${gtData.tileW * F * 100}%`);
+        clone.style.setProperty('height', `${gtData.tileH * F * 100}%`);
+        clone.style.setProperty('left', `${gt.boardX - tile.boardX}%`);
+        clone.style.setProperty('top', `${gt.boardY - tile.boardY}%`);
+        groupContainer.appendChild(clone);
+    });
+
+    groupContainer.style.setProperty('left', '0');
+    groupContainer.style.setProperty('top', '0');
+    groupContainer.style.setProperty(
+        'transform',
+        `translate3d(${(originX - offsetX).toFixed(1)}px, ${(originY - offsetY).toFixed(1)}px, 0)`
+    );
+    document.body.appendChild(groupContainer);
+    return groupContainer;
+}
+
+export function renderBoard(rawGame: RenderBoardHost): void {
+    if (!rawGame.board || !rawGame.boardContainer || !rawGame.cols || !rawGame.rows || !Array.isArray(rawGame.tiles)) return;
+    const game = rawGame as ReadyBoardHost;
     if (game.trayDiv) {
         game.trayDiv.querySelectorAll('.puzzle-tile').forEach((el: Element) => el.remove());
     }
-    game.board.innerHTML = '';
+    disposePuzzleSpriteCache(game);
+    game._spriteBuildToken = (game._spriteBuildToken || 0) + 1;
+
+    game.board.replaceChildren();
     game.board.classList.remove('perf-mode');
     game.tileElements.clear();
-    game.svgDefsContainer.innerHTML = '';
+    game.svgDefsContainer?.replaceChildren();
+
+    const isPerfMode = isPuzzlePerfMode();
+    if (isPerfMode) {
+        game.board.classList.add('perf-mode');
+    }
 
     const boardChildren = document.createDocumentFragment();
     const boardRatio = (game.cols && game.rows) ? (game.cols / game.rows) : (game.aspectRatio || 1.0);
@@ -15,11 +396,12 @@ export function renderBoard(game: any): void {
     const bHeight = game.board.clientHeight || Math.round(bWidth / boardRatio) || 480;
     game.board.style.setProperty('--bw', `${bWidth}px`);
     game.board.style.setProperty('--bh', `${bHeight}px`);
-    if (bWidth > 0 && bHeight > 0) { game._boardHToW = bHeight / bWidth; }
+    if (bWidth > 0 && bHeight > 0) {
+        game._boardHToW = bHeight / bWidth;
+    }
 
     const gridSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     gridSvg.setAttribute('class', 'puzzle-grid-mesh');
-    gridSvg.style.cssText = 'position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:none;z-index:1;';
     gridSvg.setAttribute('viewBox', `0 0 ${game.cols} ${game.rows}`);
     gridSvg.setAttribute('preserveAspectRatio', 'none');
     for (let i = 1; i < game.rows; i++) {
@@ -28,7 +410,7 @@ export function renderBoard(game: any): void {
         hLine.setAttribute('y1', (game.gridY[i] * game.rows).toString());
         hLine.setAttribute('x2', game.cols.toString());
         hLine.setAttribute('y2', (game.gridY[i] * game.rows).toString());
-        hLine.setAttribute('stroke', 'rgba(255,255,255,0.15)');
+        hLine.setAttribute('stroke', 'rgba(255,255,255,0.22)');
         hLine.setAttribute('stroke-width', '0.04');
         hLine.setAttribute('stroke-dasharray', '0.1 0.1');
         gridSvg.appendChild(hLine);
@@ -39,149 +421,61 @@ export function renderBoard(game: any): void {
         vLine.setAttribute('y1', '0');
         vLine.setAttribute('x2', (game.gridX[i] * game.cols).toString());
         vLine.setAttribute('y2', game.rows.toString());
-        vLine.setAttribute('stroke', 'rgba(255,255,255,0.15)');
+        vLine.setAttribute('stroke', 'rgba(255,255,255,0.22)');
         vLine.setAttribute('stroke-width', '0.04');
         vLine.setAttribute('stroke-dasharray', '0.1 0.1');
         gridSvg.appendChild(vLine);
     }
     boardChildren.appendChild(gridSvg);
 
-    game.tiles.forEach((tile: any) => {
-        const clipId = `clip-${game.gameId}-${tile.id}`;
+    const initialUpdates: TilePositionUpdate[] = [];
+    const maxDelay = 0.65;
+
+    (game.tiles || []).forEach((tile: PuzzleTileRef) => {
         const tileData = game.getTileJigsawShape(tile.correctRow, tile.correctCol);
-        const normalizedPath = tileData.pathStr;
         const widthExpanded = tileData.tileW * 100 * tileData.F;
         const heightExpanded = tileData.tileH * 100 * tileData.F;
 
-        const clipPath = document.createElementNS('http://www.w3.org/2000/svg', 'clipPath');
-        clipPath.setAttribute('id', clipId);
-        clipPath.setAttribute('clipPathUnits', 'objectBoundingBox');
-        const pathElem = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-        pathElem.setAttribute('d', normalizedPath);
-        clipPath.appendChild(pathElem);
-        game.svgDefsContainer.appendChild(clipPath);
-
         const element = document.createElement('div');
-        element.className = `puzzle-tile ${game.showNumbersActive ? 'show-num' : ''}`;
+        element.className = `puzzle-tile ${game.isGif ? 'puzzle-tile--svg' : 'puzzle-tile--sprite'}${game.showNumbersActive ? ' show-num' : ''}`;
         element.dataset.tileId = String(tile.id);
         element.setAttribute('draggable', 'false');
         element.style.touchAction = (game.status === 'playing') ? 'none' : 'auto';
         game.tileElements.set(tile.id, element);
 
-        const maxDelay = 1.3;
         const rowDelay = game.rows > 1 ? (tile.correctRow / (game.rows - 1)) * maxDelay : 0;
         element.style.setProperty('--row-delay', `${rowDelay}s`);
-        element.style.clipPath = `url(#${clipId})`;
-        (element.style as any).webkitClipPath = `url(#${clipId})`;
-
-        const clipper = document.createElement('div');
-        clipper.style.cssText = 'position:absolute;width:100%;height:100%;overflow:hidden;';
-        element.appendChild(clipper);
-        element.style.width = `${widthExpanded.toFixed(5)}%`;
-        element.style.height = `${heightExpanded.toFixed(5)}%`;
-        game.updateTileElementPosition(element, tile);
-
-        const imgWrap = document.createElement('div');
-        imgWrap.className = 'puzzle-tile-img';
-        imgWrap.style.position = 'absolute';
-        const boardWRel = 1 / (tileData.tileW * tileData.F);
-        const boardHRel = 1 / (tileData.tileH * tileData.F);
-        const leftRel = (tileData.P - tileData.xMin / tileData.tileW) / tileData.F;
-        const topRel = (tileData.P - tileData.yMin / tileData.tileH) / tileData.F;
-        imgWrap.style.width = `calc(100% * ${boardWRel.toFixed(6)})`;
-        imgWrap.style.height = `calc(100% * ${boardHRel.toFixed(6)})`;
-        imgWrap.style.left = `calc(100% * ${leftRel.toFixed(6)})`;
-        imgWrap.style.top = `calc(100% * ${topRel.toFixed(6)})`;
-        imgWrap.style.pointerEvents = 'none';
-
-        const tileImg = document.createElement('img');
-        tileImg.src = game.tileDisplayUrl || game.displayUrl || game.imgUrl;
-        tileImg.style.cssText = 'width:100%;height:100%;object-fit:fill;display:block;pointer-events:none;';
-        tileImg.decoding = 'async';
-        tileImg.onerror = () => { if (tileImg.src !== game.imgUrl) { tileImg.src = game.imgUrl; } };
-        tileImg.setAttribute('draggable', 'false');
-        imgWrap.appendChild(tileImg);
-        clipper.appendChild(imgWrap);
-
-        const isPerfMode = localStorage.getItem('r34_puzzle_perf_mode') === 'true' || localStorage.getItem('r34_low_power_mode') === 'true';
-        const maxDim = Math.max(game.cols, game.rows);
-
-        if (!isPerfMode) {
-            const outlineSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-            outlineSvg.setAttribute('class', 'puzzle-tile-outline');
-            outlineSvg.setAttribute('viewBox', '0 0 1 1');
-            outlineSvg.setAttribute('preserveAspectRatio', 'none');
-
-            const strokeLight = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-            strokeLight.setAttribute('class', 'stroke-light');
-            strokeLight.setAttribute('d', normalizedPath);
-            strokeLight.setAttribute('fill', 'none');
-            strokeLight.setAttribute('transform', 'translate(-0.002, -0.002)');
-            strokeLight.setAttribute('stroke', 'rgba(255,255,255,0.72)');
-            strokeLight.setAttribute('stroke-width', maxDim > 8 ? '1.0' : '2.0');
-            strokeLight.setAttribute('vector-effect', 'non-scaling-stroke');
-            strokeLight.setAttribute('stroke-linejoin', 'round');
-            strokeLight.setAttribute('stroke-linecap', 'round');
-            outlineSvg.appendChild(strokeLight);
-
-            const strokeDark = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-            strokeDark.setAttribute('class', 'stroke-dark');
-            strokeDark.setAttribute('d', normalizedPath);
-            strokeDark.setAttribute('fill', 'none');
-            strokeDark.setAttribute('transform', 'translate(0.002, 0.002)');
-            strokeDark.setAttribute('stroke', 'rgba(0,0,0,0.72)');
-            strokeDark.setAttribute('stroke-width', maxDim > 8 ? '0.9' : '1.6');
-            strokeDark.setAttribute('vector-effect', 'non-scaling-stroke');
-            strokeDark.setAttribute('stroke-linejoin', 'round');
-            strokeDark.setAttribute('stroke-linecap', 'round');
-            outlineSvg.appendChild(strokeDark);
-            element.appendChild(outlineSvg);
-
-            const shading = document.createElement('div');
-            shading.className = 'puzzle-tile-shading';
-            shading.style.cssText = 'position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:none;z-index:3;';
-            element.appendChild(shading);
-        } else if (maxDim < 8) {
-            const outlineSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-            outlineSvg.setAttribute('class', 'puzzle-tile-outline');
-            outlineSvg.setAttribute('viewBox', '0 0 1 1');
-            outlineSvg.setAttribute('preserveAspectRatio', 'none');
-
-            const strokeDark = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-            strokeDark.setAttribute('class', 'stroke-dark');
-            strokeDark.setAttribute('d', normalizedPath);
-            strokeDark.setAttribute('fill', 'none');
-            strokeDark.setAttribute('stroke', 'rgba(0,0,0,0.5)');
-            strokeDark.setAttribute('stroke-width', '1.0');
-            strokeDark.setAttribute('vector-effect', 'non-scaling-stroke');
-            strokeDark.setAttribute('stroke-linejoin', 'round');
-            outlineSvg.appendChild(strokeDark);
-            element.appendChild(outlineSvg);
-        } else {
-            game.board.classList.add('perf-mode');
-            const flash = document.createElement('div');
-            flash.className = 'puzzle-tile-flash';
-            element.appendChild(flash);
-        }
+        element.style.setProperty('width', `${widthExpanded.toFixed(5)}%`);
+        element.style.setProperty('height', `${heightExpanded.toFixed(5)}%`);
 
         const numSpan = document.createElement('span');
         numSpan.className = 'puzzle-tile-num';
         numSpan.textContent = String(tile.id + 1);
         element.appendChild(numSpan);
 
+        if (game.isGif) {
+            populateSvgFallbackTile(game, element, tile, isPerfMode);
+        } else {
+            const cssPoly = pathStrToCssPolygon(tileData.pathStr);
+            if (cssPoly) {
+                element.style.setProperty('clip-path', cssPoly);
+                element.style.setProperty('-webkit-clip-path', cssPoly);
+            }
+        }
+
         element.onmouseenter = () => {
             if (!game.isPlaying || game.isSolving || game.isHintActive) return;
             const groupTiles: any[] = game.groupTiles.get(tile.groupId) || [];
-            groupTiles.forEach(gt => {
+            groupTiles.forEach((gt) => {
                 const el = game.tileElements.get(gt.id);
-                if (el && el !== element) { el.classList.add('group-hover'); }
+                if (el && el !== element) el.classList.add('group-hover');
             });
         };
         element.onmouseleave = () => {
             const groupTiles: any[] = game.groupTiles.get(tile.groupId) || [];
-            groupTiles.forEach(gt => {
+            groupTiles.forEach((gt) => {
                 const el = game.tileElements.get(gt.id);
-                if (el) { el.classList.remove('group-hover'); }
+                if (el) el.classList.remove('group-hover');
             });
         };
 
@@ -189,7 +483,10 @@ export function renderBoard(game: any): void {
         element.onclick = (e) => {
             e.stopPropagation();
             if (game.status !== 'playing') return;
-            if (game._dragSuppressNextClick) { game._dragSuppressNextClick = false; return; }
+            if (game._dragSuppressNextClick) {
+                game._dragSuppressNextClick = false;
+                return;
+            }
             if (game.isTileRemoteLocked(tile.id)) return;
             const now = Date.now();
             if (now - lastClickTime < 300) {
@@ -207,6 +504,8 @@ export function renderBoard(game: any): void {
                         game.updateBoardSize();
                         game.updateOverlaps();
                         game.updateGroups();
+                        syncTrayTileFilterVisibility(game as any);
+                        updateProgressHUD(game as any);
                         game.markResumeDirty?.();
                         setTimeout(() => {
                             element.classList.remove('folding-to-tray');
@@ -230,43 +529,12 @@ export function renderBoard(game: any): void {
             game.draggedTileId = tile.id;
             game._dragSuppressNextClick = false;
             game._desktopDragState = { tileId: tile.id, startX: e.clientX, startY: e.clientY, moved: false };
-            const groupTiles: any[] = game.tiles.filter((t: any) => t.groupId === tile.groupId);
-            groupTiles.forEach(gt => { const el = game.tileElements.get(gt.id); if (el) el.style.opacity = '0.4'; });
-            const groupContainer = document.createElement('div');
-            groupContainer.id = 'puzzle-drag-clone';
-            groupContainer.style.cssText = 'position:fixed;pointer-events:none;z-index:999999;transition:none;margin:0;padding:0;will-change:transform;';
-            const boardRect = game._cachedBoardRect;
-            groupContainer.style.width = boardRect ? (boardRect.width + 'px') : '0px';
-            groupContainer.style.height = boardRect ? (boardRect.height + 'px') : '0px';
-            const F = 1.80;
-            const tileDataInner = game.getTileJigsawShape(tile.correctRow, tile.correctCol);
-            const mainTileW = boardRect ? (tileDataInner.tileW * F * boardRect.width) : 0;
-            const mainTileH = boardRect ? (tileDataInner.tileH * F * boardRect.height) : 0;
-            const offsetX = mainTileW / 2;
-            const offsetY = mainTileH / 2;
-            groupContainer.dataset.offsetX = String(offsetX);
-            groupContainer.dataset.offsetY = String(offsetY);
-            groupTiles.forEach(gt => {
+            const groupTiles: any[] = game.groupTiles?.get(tile.groupId) || game.tiles.filter((t: any) => t.groupId === tile.groupId);
+            groupTiles.forEach((gt) => {
                 const el = game.tileElements.get(gt.id);
-                if (el) {
-                    const clone = el.cloneNode(true) as HTMLElement;
-                    const savedClip = el.style.clipPath || '';
-                    const savedWebkitClip = (el.style as any).webkitClipPath || '';
-                    clone.style.cssText = 'position:absolute;pointer-events:none;opacity:0.9;transition:none;margin:0;transform:scale(1);transform-origin:0 0;';
-                    if (savedClip) clone.style.clipPath = savedClip;
-                    if (savedWebkitClip) (clone.style as any).webkitClipPath = savedWebkitClip;
-                    const gtData = game.getTileJigsawShape(gt.correctRow, gt.correctCol);
-                    clone.style.width = `${gtData.tileW * F * 100}%`;
-                    clone.style.height = `${gtData.tileH * F * 100}%`;
-                    clone.style.left = `${gt.boardX - tile.boardX}%`;
-                    clone.style.top = `${gt.boardY - tile.boardY}%`;
-                    groupContainer.appendChild(clone);
-                }
+                if (el) el.style.opacity = '0.4';
             });
-            groupContainer.style.left = '0';
-            groupContainer.style.top = '0';
-            groupContainer.style.transform = `translate3d(${(e.clientX - offsetX).toFixed(1)}px, ${(e.clientY - offsetY).toFixed(1)}px, 0)`;
-            document.body.appendChild(groupContainer);
+            createDragGroupContainer(game, tile, groupTiles, game._cachedBoardRect, e.clientX, e.clientY);
 
             game._desktopDragMoveHandler = (moveEvent: MouseEvent) => {
                 if (!game._desktopDragState || game._desktopDragState.tileId !== tile.id) return;
@@ -301,7 +569,7 @@ export function renderBoard(game: any): void {
                                 const clampedPoint = game.clampDragPointToBoard(moveEvent.clientX, moveEvent.clientY);
                                 const leftPct = ((clampedPoint.x - oX - rect.left) / rect.width) * 100;
                                 const topPct = ((clampedPoint.y - oY - rect.top) / rect.height) * 100;
-                                const groupTileIds = game.tiles.filter((t: any) => t.groupId === tile.groupId).map((t: any) => t.id);
+                                const groupTileIds = (game.groupTiles?.get(tile.groupId) || []).map((t: any) => t.id);
                                 game.onlineManager.sendCoopDrag(tile.id, leftPct, topPct, groupTileIds);
                                 game._lastDragEmitTime = now;
                             }
@@ -312,8 +580,11 @@ export function renderBoard(game: any): void {
 
             game._desktopDragUpHandler = (upEvent: MouseEvent) => {
                 const state = game._desktopDragState;
-                const grpTiles: any[] = game.tiles.filter((t: any) => t.groupId === tile.groupId);
-                grpTiles.forEach(gt => { const el = game.tileElements.get(gt.id); if (el) el.style.opacity = '1'; });
+                const grpTiles: any[] = game.groupTiles?.get(tile.groupId) || game.tiles.filter((t: any) => t.groupId === tile.groupId);
+                grpTiles.forEach((gt) => {
+                    const el = game.tileElements.get(gt.id);
+                    if (el) el.style.opacity = '1';
+                });
                 if (state && state.tileId === tile.id) {
                     if (state.moved) {
                         const targetPos = game.getPosFromCoords(upEvent.clientX, upEvent.clientY);
@@ -355,11 +626,15 @@ export function renderBoard(game: any): void {
                 if (game._desktopDragUpHandler) window.removeEventListener('mouseup', game._desktopDragUpHandler);
                 game._desktopDragMoveHandler = null;
                 game._desktopDragUpHandler = null;
-                if (game._dragRAFId) { cancelAnimationFrame(game._dragRAFId); game._dragRAFId = null; }
+                if (game._dragRAFId) {
+                    cancelAnimationFrame(game._dragRAFId);
+                    game._dragRAFId = null;
+                }
             };
 
-            window.addEventListener('mousemove', game._desktopDragMoveHandler, { passive: false });
-            window.addEventListener('mouseup', game._desktopDragUpHandler, { passive: false });
+            const dragSignal = game._uiAbortController?.signal;
+            window.addEventListener('mousemove', game._desktopDragMoveHandler, dragSignal ? { passive: false, signal: dragSignal } : { passive: false });
+            window.addEventListener('mouseup', game._desktopDragUpHandler, dragSignal ? { passive: false, signal: dragSignal } : { passive: false });
         };
 
         let touchStartX = 0, touchStartY = 0, touchMoveStarted = false;
@@ -367,7 +642,7 @@ export function renderBoard(game: any): void {
             if (game.status !== 'playing') return;
             if (!game.isPlaying || game.isSolving || game.isHintActive || tile.id === tile.currentPos || game.isTileRemoteLocked(tile.id)) return;
             if (!e.touches || e.touches.length > 1) return;
-            const touch = e.touches && e.touches[0];
+            const touch = e.touches[0];
             if (!touch) return;
             touchStartX = touch.clientX;
             touchStartY = touch.clientY;
@@ -383,7 +658,7 @@ export function renderBoard(game: any): void {
         element.addEventListener('touchmove', (e: TouchEvent) => {
             if (game.status !== 'playing') return;
             if (!e.touches || e.touches.length === 0) return;
-            const touch = e.touches && e.touches[0];
+            const touch = e.touches[0];
             if (!touch) return;
             const dx = touch.clientX - touchStartX;
             const dy = touch.clientY - touchStartY;
@@ -392,43 +667,12 @@ export function renderBoard(game: any): void {
                 touchMoveStarted = true;
                 game._cachedBoardRect = game.board.getBoundingClientRect();
                 game.draggedTileId = tile.id;
-                const groupTiles: any[] = game.tiles.filter((t: any) => t.groupId === tile.groupId);
-                groupTiles.forEach(gt => { const el = game.tileElements.get(gt.id); if (el) el.style.opacity = '0.4'; });
-                const groupContainer = document.createElement('div');
-                groupContainer.id = 'puzzle-drag-clone';
-                groupContainer.style.cssText = 'position:fixed;pointer-events:none;z-index:999999;transition:none;margin:0;padding:0;will-change:transform;';
-                const boardRect = game._cachedBoardRect;
-                groupContainer.style.width = boardRect.width + 'px';
-                groupContainer.style.height = boardRect.height + 'px';
-                const F = 1.80;
-                const tileDataInner = game.getTileJigsawShape(tile.correctRow, tile.correctCol);
-                const mainTileW = tileDataInner.tileW * F * boardRect.width;
-                const mainTileH = tileDataInner.tileH * F * boardRect.height;
-                const offsetX = mainTileW / 2;
-                const offsetY = mainTileH / 2;
-                groupContainer.dataset.offsetX = String(offsetX);
-                groupContainer.dataset.offsetY = String(offsetY);
-                groupTiles.forEach(gt => {
+                const groupTiles: any[] = game.groupTiles?.get(tile.groupId) || game.tiles.filter((t: any) => t.groupId === tile.groupId);
+                groupTiles.forEach((gt) => {
                     const el = game.tileElements.get(gt.id);
-                    if (el) {
-                        const clone = el.cloneNode(true) as HTMLElement;
-                        const savedClip = el.style.clipPath || '';
-                        const savedWebkitClip = (el.style as any).webkitClipPath || '';
-                        clone.style.cssText = 'position:absolute;pointer-events:none;opacity:0.9;transition:none;margin:0;transform:scale(1);transform-origin:0 0;';
-                        if (savedClip) clone.style.clipPath = savedClip;
-                        if (savedWebkitClip) (clone.style as any).webkitClipPath = savedWebkitClip;
-                        const gtData = game.getTileJigsawShape(gt.correctRow, gt.correctCol);
-                        clone.style.width = `${gtData.tileW * F * 100}%`;
-                        clone.style.height = `${gtData.tileH * F * 100}%`;
-                        clone.style.left = `${gt.boardX - tile.boardX}%`;
-                        clone.style.top = `${gt.boardY - tile.boardY}%`;
-                        groupContainer.appendChild(clone);
-                    }
+                    if (el) el.style.opacity = '0.4';
                 });
-                groupContainer.style.left = '0';
-                groupContainer.style.top = '0';
-                groupContainer.style.transform = `translate3d(${(touchStartX - offsetX).toFixed(1)}px, ${(touchStartY - offsetY).toFixed(1)}px, 0)`;
-                document.body.appendChild(groupContainer);
+                createDragGroupContainer(game, tile, groupTiles, game._cachedBoardRect, touchStartX, touchStartY);
             }
             if (touchMoveStarted && game.draggedTileId === tile.id) {
                 if (e.cancelable) e.preventDefault();
@@ -440,8 +684,7 @@ export function renderBoard(game: any): void {
                     const boardRect = game.boardContainer ? game.boardContainer.getBoundingClientRect() : (game.board ? game.board.getBoundingClientRect() : null);
                     if (boardRect) {
                         const visibleBoardBottom = Math.min(boardRect.bottom, window.innerHeight);
-                        const threshold = 60;
-                        if (currentY < visibleBoardBottom - threshold) {
+                        if (currentY < visibleBoardBottom - 60) {
                             game._dragStartedInTray = false;
                         }
                     }
@@ -467,7 +710,7 @@ export function renderBoard(game: any): void {
                                 if (rect) {
                                     const leftPct = ((clampedPoint.x - oX - rect.left) / rect.width) * 100;
                                     const topPct = ((clampedPoint.y - oY - rect.top) / rect.height) * 100;
-                                    const groupTileIds = game.tiles.filter((t: any) => t.groupId === tile.groupId).map((t: any) => t.id);
+                                    const groupTileIds = (game.groupTiles?.get(tile.groupId) || []).map((t: any) => t.id);
                                     game.onlineManager.sendCoopDrag(tile.id, leftPct, topPct, groupTileIds);
                                     game._lastDragEmitTime = now;
                                 }
@@ -484,15 +727,21 @@ export function renderBoard(game: any): void {
             game.stopAutoScroll();
             game._lastTouchY = null;
             game._dragStartedInTray = false;
-            if (game.draggedTileId !== tile.id) { touchMoveStarted = false; return; }
+            if (game.draggedTileId !== tile.id) {
+                touchMoveStarted = false;
+                return;
+            }
             if (touchMoveStarted) {
                 e.preventDefault();
                 e.stopPropagation();
                 const touch = (e.changedTouches && e.changedTouches[0]) || (e.touches && e.touches[0]);
                 const clientX = touch ? touch.clientX : touchStartX;
                 const clientY = touch ? touch.clientY : touchStartY;
-                const groupTiles: any[] = game.tiles.filter((t: any) => t.groupId === tile.groupId);
-                groupTiles.forEach(gt => { const el = game.tileElements.get(gt.id); if (el) el.style.opacity = '1'; });
+                const groupTiles: any[] = game.groupTiles?.get(tile.groupId) || game.tiles.filter((t: any) => t.groupId === tile.groupId);
+                groupTiles.forEach((gt) => {
+                    const el = game.tileElements.get(gt.id);
+                    if (el) el.style.opacity = '1';
+                });
                 game._cachedBoardRect = null;
                 const clone = document.getElementById('puzzle-drag-clone');
                 const targetPos = game.getPosFromCoords(clientX, clientY);
@@ -523,7 +772,10 @@ export function renderBoard(game: any): void {
                 if (clone) clone.remove();
                 game.clearDragHighlight();
                 game._cachedBoardRect = null;
-                if (game._dragRAFId) { cancelAnimationFrame(game._dragRAFId); game._dragRAFId = null; }
+                if (game._dragRAFId) {
+                    cancelAnimationFrame(game._dragRAFId);
+                    game._dragRAFId = null;
+                }
             }
             touchMoveStarted = false;
         }, { passive: false });
@@ -533,8 +785,11 @@ export function renderBoard(game: any): void {
             game.stopAutoScroll();
             game._dragStartedInTray = false;
             if (game.draggedTileId === tile.id) {
-                const groupTiles: any[] = game.tiles.filter((t: any) => t.groupId === tile.groupId);
-                groupTiles.forEach(gt => { const el = game.tileElements.get(gt.id); if (el) el.style.opacity = '1'; });
+                const groupTiles: any[] = game.groupTiles?.get(tile.groupId) || game.tiles.filter((t: any) => t.groupId === tile.groupId);
+                groupTiles.forEach((gt) => {
+                    const el = game.tileElements.get(gt.id);
+                    if (el) el.style.opacity = '1';
+                });
                 const clone = document.getElementById('puzzle-drag-clone');
                 if (clone) clone.remove();
                 game.clearDragHighlight();
@@ -545,20 +800,26 @@ export function renderBoard(game: any): void {
         }, { passive: true });
 
         boardChildren.appendChild(element);
+        initialUpdates.push({ element, tile, skipAnimation: true });
     });
 
     game.board.appendChild(boardChildren);
+    if (typeof game.batchUpdateTilePositions === 'function') {
+        game.batchUpdateTilePositions(initialUpdates, true);
+    } else {
+        initialUpdates.forEach(({ element, tile }) => game.updateTileElementPosition(element, tile, true));
+    }
 
-    if (game._wheelHandler) { game.board.removeEventListener('wheel', game._wheelHandler); }
-    game._wheelHandler = (e: WheelEvent) => {
-        const isDesktop = window.innerWidth >= 900;
-        if (isDesktop && game.trayDiv) {
-            const rect = game.board.getBoundingClientRect();
-            const x = e.clientX - rect.left;
-            if (x < 0) { game.trayDiv.scrollTop += e.deltaY; e.preventDefault(); }
-        }
-    };
-    game.board.addEventListener('wheel', game._wheelHandler, { passive: false });
+    if (!game.isGif) {
+        void refreshBoardTileSprites(game);
+    }
+
+    if (game._wheelHandler) {
+        game.board.removeEventListener('wheel', game._wheelHandler);
+        game._wheelHandler = null;
+    }
+    syncTrayTileFilterVisibility(game as any);
+    updateProgressHUD(game as any);
 
     game.board.onclick = (e: MouseEvent) => {
         if (!game.isPlaying || game.isSolving || game.isHintActive || game.selectedIdx === null) return;
@@ -569,7 +830,7 @@ export function renderBoard(game: any): void {
                 const rect = game.board.getBoundingClientRect();
                 const xPx = e.clientX - rect.left;
                 const yPx = e.clientY - rect.top;
-                const selTile = game.tiles.find((t: any) => t.id === game.selectedIdx);
+                const selTile = game.tileById?.get(game.selectedIdx) || game.tiles.find((t: any) => t.id === game.selectedIdx);
                 if (!selTile) return;
                 const tileData = game.getTileJigsawShape(selTile.correctRow, selTile.correctCol);
                 const F = 1.80;

@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import type { AppMode } from '../shared/types/index';
 import { initI18n } from '../shared/i18n/i18n';
 import { useI18n } from '../shared/i18n/useI18n';
-import { initServerSync } from './init/initServerSync';
-import { initSafeScreen } from './init/initSafeScreen';
+import { initServerSync } from '../shared/services/serverSync';
+import { initSafeScreen } from '../features/safeScreen/initSafeScreen';
 import { applyThemeSettings, debouncedApplyThemeSettings } from '../shared/theme/themeManager';
 import { initEffects } from '../shared/effects/ripple';
 import { initBackgroundPause } from '../shared/utils/backgroundPause';
@@ -11,16 +11,19 @@ import { initMobileNavigation } from '../features/navigation/mobileNavigation';
 import { initBackHandler } from '../features/navigation/backHandler';
 import { initInteractionEnhancements } from '../features/navigation/interactionEnhancements';
 import { initRangeGradients } from '../features/navigation/rangeGradients';
-import { initGalleryRuntime } from '../features/gallery/galleryRuntime';
+import { initGalleryRuntime } from './galleryRuntime';
 import { initSettingsRuntime } from '../features/settings/settingsRuntime';
 import { ensureDevPanel, getDevPanel, initDevPanel } from '../features/devtools/devPanelLoader';
+import { initFestive } from '../features/festive/festiveLoader';
 import { initTutorialModal } from '../modals/tutorialModal';
 import { initWhatsNewModal } from '../modals/whatsNewModal';
 import { openGameChoiceModal, setGameServices, startGuessGame, startPuzzleGame } from '../features/games/gameLaunchers';
 import { TutorialModalView } from '../modals/TutorialModalView';
 import { WhatsNewModalView } from '../modals/WhatsNewModalView';
 import { ConfirmModalView } from '../modals/ConfirmModalView';
-import { SettingsModalView } from '../modals/SettingsModalView';
+import { SettingsModalView } from '../features/settings/modal/SettingsModalView';
+import { getFailedInits, safeCall, safeInit } from '../shared/utils/safeInit';
+import { showToast } from '../shared/utils/toast';
 
 /**
  * Основная оболочка приложения Rule34 Gallery.
@@ -37,7 +40,53 @@ export function App() {
   const resultsCountRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    initI18n();
+    const noopMutationObserver: MutationObserver = {
+      observe: () => {},
+      disconnect: () => {},
+      takeRecords: () => [],
+    };
+    const noopMobileNavigation: ReturnType<typeof initMobileNavigation> = {
+      observer: noopMutationObserver,
+      syncFromTabs: () => {},
+      destroy: () => {},
+    };
+    const noopTutorial: ReturnType<typeof initTutorialModal> = {
+      showTutorial: () => {},
+      closeTutorial: () => {},
+      destroy: () => {},
+    };
+    const noopWhatsNew: ReturnType<typeof initWhatsNewModal> = {
+      showWhatsNew: () => false,
+      closeWhatsNew: () => {},
+      destroy: () => {},
+    };
+
+    const failedInitLabels: Record<string, string> = {
+      initI18n: 'Язык интерфейса',
+      initBackgroundPause: 'Пауза в фоне',
+      initServerSync: 'Синхронизация с сервером',
+      applyThemeSettings: 'Настройки оформления',
+      initSafeScreen: 'Безопасный экран',
+      initRangeGradients: 'Ползунки диапазона',
+      initEffects: 'Эффекты интерфейса',
+      initInteractionEnhancements: 'Улучшения взаимодействия',
+      initMobileNavigation: 'Мобильная навигация',
+      initBackHandler: 'Кнопка «Назад»',
+      initTutorialModal: 'Обучение',
+      initWhatsNewModal: 'Окно новых функций',
+      initFestive: 'Новогоднее оформление',
+      initGalleryRuntime: 'Галерея',
+      initSettingsRuntime: 'Настройки',
+      'initGalleryRuntime.destroy': 'Очистка галереи',
+      'initInteractionEnhancements.cleanup': 'Очистка взаимодействий',
+      'initBackHandler.cleanup': 'Очистка кнопки «Назад»',
+      'initMobileNavigation.destroy': 'Очистка мобильной навигации',
+      'initTutorialModal.destroy': 'Очистка обучения',
+      'initWhatsNewModal.destroy': 'Очистка окна новых функций',
+      'initFestive.cleanup': 'Очистка новогоднего оформления',
+    };
+
+    const i18nInit = safeInit('initI18n', () => initI18n(), Promise.resolve('en' as const));
     localStorage.removeItem('r34_viewed_posts');
     if (
       localStorage.getItem('r34_only_gifs') === 'true' &&
@@ -46,24 +95,25 @@ export function App() {
       localStorage.setItem('r34_min_duration_enabled', 'false');
     }
 
-    initBackgroundPause();
-    initServerSync();
-    applyThemeSettings();
-    const safeScreen = initSafeScreen();
-    initRangeGradients();
-    initEffects();
+    safeInit('initBackgroundPause', () => initBackgroundPause(), undefined);
+    safeInit('initServerSync', () => initServerSync(), undefined);
+    safeInit('applyThemeSettings', () => applyThemeSettings(), undefined);
+    const safeScreen = safeInit('initSafeScreen', () => initSafeScreen(), null);
+    safeInit('initRangeGradients', () => initRangeGradients(), undefined);
+    safeInit('initEffects', () => initEffects(), undefined);
 
-    const cleanupInteractions = initInteractionEnhancements();
-    const mobileNav = initMobileNavigation({
+    const cleanupInteractions = safeInit('initInteractionEnhancements', () => initInteractionEnhancements(), () => {});
+    const mobileNav = safeInit('initMobileNavigation', () => initMobileNavigation({
       openGameChoiceModal,
       startPuzzleGame,
       startGuessGame,
-    });
-    const cleanupBackHandler = initBackHandler();
-    const tutorial = initTutorialModal();
-    const whatsNew = initWhatsNewModal();
+    }), noopMobileNavigation);
+    const cleanupBackHandler = safeInit('initBackHandler', () => initBackHandler(), () => {});
+    const tutorial = safeInit('initTutorialModal', () => initTutorialModal(), noopTutorial);
+    const whatsNew = safeInit('initWhatsNewModal', () => initWhatsNewModal(), noopWhatsNew);
+    const cleanupFestive = safeInit('initFestive', () => initFestive(), () => {});
 
-    const runtime = initGalleryRuntime({
+    const runtime = safeInit('initGalleryRuntime', () => initGalleryRuntime({
       safeScreen,
       onModeChange: (nextMode) => setMode(nextMode),
       getDevPanel,
@@ -71,22 +121,39 @@ export function App() {
       startPuzzleGame,
       startGuessGame,
       setGameServices,
-    });
+    }), null);
 
-    initSettingsRuntime({
-      getCurrentSort: runtime.getCurrentSort,
-      setCurrentSort: runtime.setCurrentSort,
-      applyThemeSettings,
-      debouncedApplyThemeSettings,
-      rebuildExcludedTagsInTagSearch: runtime.rebuildExcludedTags,
-      galleryServices: {
-        gallery: runtime.gallery,
-        galleryController: runtime.galleryController,
-        tagSearch: runtime.tagSearch,
-        getDevPanel,
-        ensureDevPanel,
-      },
-    });
+    if (runtime) {
+      safeInit('initSettingsRuntime', () => initSettingsRuntime({
+        getCurrentSort: runtime.getCurrentSort,
+        setCurrentSort: runtime.setCurrentSort,
+        applyThemeSettings,
+        debouncedApplyThemeSettings,
+        rebuildExcludedTagsInTagSearch: runtime.rebuildExcludedTags,
+        galleryServices: {
+          gallery: runtime.gallery,
+          galleryController: runtime.galleryController,
+          tagSearch: runtime.tagSearch,
+          getDevPanel,
+          ensureDevPanel,
+        },
+      }), null);
+    } else {
+      console.error('[R34] init skipped: initSettingsRuntime requires initGalleryRuntime');
+    }
+
+    void i18nInit.finally(() => {
+      const failedInits = getFailedInits();
+      if (failedInits.length > 0) {
+        const names = failedInits
+          .map((name) => {
+            const label = failedInitLabels[name];
+            return label ? t(label) : name;
+          })
+          .join(', ');
+        showToast(t('Часть функций не загрузилась: {names}', { names }), 'warning');
+      }
+    }).catch(() => {});
 
     window.r34WhatsNew = (payload) => {
       if (payload && typeof payload.notes === 'string') {
@@ -95,12 +162,13 @@ export function App() {
     };
 
     return () => {
-      runtime.destroy();
-      cleanupInteractions();
-      cleanupBackHandler();
-      mobileNav.destroy();
-      tutorial.destroy();
-      whatsNew.destroy();
+      safeCall('initGalleryRuntime.destroy', () => runtime?.destroy());
+      safeCall('initInteractionEnhancements.cleanup', cleanupInteractions);
+      safeCall('initBackHandler.cleanup', cleanupBackHandler);
+      safeCall('initMobileNavigation.destroy', () => mobileNav.destroy());
+      safeCall('initTutorialModal.destroy', () => tutorial.destroy());
+      safeCall('initWhatsNewModal.destroy', () => whatsNew.destroy());
+      safeCall('initFestive.cleanup', cleanupFestive);
     };
   }, []);
 

@@ -37,3 +37,25 @@ function getBackupBridge() {
     ? bridge
     : null;
 }
+
+function isAndroidWebView(): boolean {
+  return Boolean(
+    window.R34AppShell ||
+      window.R34AppUpdate ||
+      window.R34Backup ||
+      window.R34Download ||
+      window.R34Clipboard
+  );
+}
+
+export function syncPlatformDataset(): void {
+  if (typeof document === 'undefined') return;
+  if (isAndroidWebView()) {
+    document.documentElement.dataset.platform = 'android';
+  }
+}
+
+export function setAndroidLauncherIcon(variant: 'default' | 'winter'): void {
+  const bridge = typeof window === 'undefined' ? undefined : window.R34AppShell;
+  if (bridge && typeof bridge.setLauncherIcon === 'function') bridge.setLauncherIcon(variant);
+}

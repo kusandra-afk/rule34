@@ -7,13 +7,13 @@
  */
 import { showToast } from '../../shared/utils/toast';
 import { showConfirmModal } from '../../modals/confirmModal';
-import { getSavedExcludedTags, saveSavedExcludedTags } from '../../app/init/initServerSync';
+import { getSavedExcludedTags, saveSavedExcludedTags } from '../../shared/services/serverSync';
 import {
     applyThemeSettings,
     applyAdaptiveText,
     syncScrollbarStyles
 } from '../../shared/theme/themeManager';
-import { getExpertStylesEditor } from '../devtools/expertStylesEditorLoader';
+import { getExpertStylesEditor } from './expert/expertStylesEditorLoader';
 
 interface BackupResult {
     ok: boolean;

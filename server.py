@@ -11,14 +11,14 @@ import time
 import logging
 import argparse
 from flask import Flask, request, jsonify, redirect, g
-from handlers.core_utils import (
-    BASE_DIR, get_saved_api_key, get_sync_settings
-)
-from handlers.network_utils import (
+from core.network import (
     is_allowed_origin, set_network_mode, NETWORK_MODE_LOCAL, NETWORK_MODE_LAN
 )
-from handlers.startup_sync import run_startup_sync
-from handlers import console_ui as ui
+from core.storage import BASE_DIR
+from services.credentials import get_saved_api_key
+from services.sync.remote import get_sync_settings
+from services.sync.startup import run_startup_sync
+from core import console as ui
 
 # Import Blueprints
 from handlers.auth_routes import auth_bp, session_ok as auth_session_ok
@@ -322,6 +322,7 @@ def add_cors_headers(response):
         response.headers['Access-Control-Allow-Credentials'] = 'true'
         response.headers['Access-Control-Allow-Headers'] = 'Content-Type, Authorization, Range'
         response.headers['Access-Control-Allow-Methods'] = 'GET, POST, OPTIONS'
+        response.headers['Access-Control-Expose-Headers'] = 'Content-Length, X-Original-Content-Length'
         response.headers['Vary'] = 'Origin'
     # Статика с версией в адресе (?v=3.0.1) неизменяема: её можно кэшировать
     # надолго. Раньше no-store стоял на всём, и при каждом обновлении страницы

@@ -19,7 +19,8 @@ export function showConfirmModal(
     return new Promise((resolve) => {
         const modal = document.getElementById('confirm-modal');
         if (!modal) {
-            resolve(window.confirm(`${t(title)}\n\n${t(message)}`));
+            console.warn('[confirmModal] #confirm-modal missing:', t(title));
+            resolve(false);
             return;
         }
 

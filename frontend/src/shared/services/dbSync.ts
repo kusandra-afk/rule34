@@ -2,6 +2,15 @@
 // Works with any libSQL/sqld endpoint (Hrana /v2/pipeline or legacy /statements)
 // or a user-supplied JSON REST API.
 
+import { IS_WEB } from '../runtime';
+import {
+    areFavoritesEqual,
+    arePuzzlesEqual,
+    mergeFavorites,
+    mergePuzzleLists,
+    optimizePuzzles,
+} from './webSyncMerge';
+
 export type DbSyncProvider = 'libsql' | 'custom_rest';
 
 export interface DbStatement {
@@ -16,6 +25,7 @@ export interface DbTestResult {
 }
 
 export interface DbFavorite {
+    [key: string]: unknown;
     id: string | number;
     change?: number;
     is_deleted?: number;
@@ -31,6 +41,7 @@ export interface DbPuzzle {
 interface DbQueryResponse {
     results?: Array<{
         rows?: unknown[][];
+        error?: unknown;
     }>;
 }
 
@@ -81,17 +92,31 @@ function fromHranaCell(cell: unknown): unknown {
     return c.value;
 }
 
+function errorMessage(error: unknown): string {
+    if (typeof error === 'string') return error;
+    if (error && typeof error === 'object' && 'message' in error) {
+        return String((error as { message?: unknown }).message || 'SQL statement failed');
+    }
+    return 'SQL statement failed';
+}
+
 function normalizeSqlResponse(payload: unknown): DbQueryResponse {
     if (payload && typeof payload === 'object' && 'results' in payload) {
         const results = (payload as { results?: unknown }).results;
         if (Array.isArray(results)) {
-            const normalized: Array<{ rows?: unknown[][] }> = [];
+            const normalized: NonNullable<DbQueryResponse['results']> = [];
             for (const item of results) {
                 if (!item || typeof item !== 'object') continue;
                 const rec = item as {
                     type?: string;
                     rows?: unknown[][];
-                    response?: { type?: string; result?: { rows?: unknown[][] } };
+                    error?: unknown;
+                    results?: { rows?: unknown[][]; error?: unknown };
+                    response?: {
+                        type?: string;
+                        result?: { rows?: unknown[][] };
+                        error?: unknown;
+                    };
                 };
                 if (rec.response?.type === 'execute') {
                     const rawRows = rec.response.result?.rows ?? [];
@@ -100,22 +125,45 @@ function normalizeSqlResponse(payload: unknown): DbQueryResponse {
                             Array.isArray(row) ? row.map(fromHranaCell) : [],
                         ),
                     });
+                } else if (rec.response?.type === 'error' || rec.error || rec.response?.error || rec.results?.error) {
+                    normalized.push({
+                        error: errorMessage(rec.error || rec.response?.error || rec.results?.error),
+                    });
+                } else if (Array.isArray(rec.results?.rows)) {
+                    normalized.push({ rows: rec.results.rows });
                 } else if (Array.isArray(rec.rows)) {
                     normalized.push({ rows: rec.rows });
                 }
             }
             return { results: normalized };
         }
+        if (results && typeof results === 'object' && ('rows' in results || 'error' in results)) {
+            const result = results as { rows?: unknown; error?: unknown };
+            if (result.error) return { results: [{ error: errorMessage(result.error) }] };
+            return { results: [{ rows: Array.isArray(result.rows) ? result.rows : [] }] };
+        }
     }
     if (Array.isArray(payload)) {
         return {
             results: payload.map((item) => {
-                const res = (item as { results?: { rows?: unknown[][] } })?.results;
-                return { rows: Array.isArray(res?.rows) ? res.rows : [] };
+                const rec = item as {
+                    results?: { rows?: unknown[][]; error?: unknown };
+                    error?: unknown;
+                };
+                if (rec?.error || rec?.results?.error) {
+                    return { error: errorMessage(rec.error || rec.results?.error) };
+                }
+                return { rows: Array.isArray(rec?.results?.rows) ? rec.results.rows : [] };
             }),
         };
     }
     return { results: [] };
+}
+
+function getSqlErrors(response: DbQueryResponse | null): string[] {
+    return (response?.results || [])
+        .filter((result) => result.error !== undefined)
+        .map((result) => errorMessage(result.error));
 }
 
 class DbSync {
@@ -211,10 +259,8 @@ class DbSync {
             return { ok: false, error: 'Укажите URL сервера синхронизации' };
         }
 
-        // Prefer testing through the local backend to avoid browser CORS / mixed-content issues
-        // when connecting to self-hosted LAN or VPS machines.
         try {
-            const backendRes = await fetch('/api/sync-test', {
+            const backendRes = IS_WEB ? null : await fetch('/api/sync-test', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 credentials: 'same-origin',
@@ -224,12 +270,14 @@ class DbSync {
                     token: finalToken,
                 }),
             });
-            const data = (await backendRes.json().catch(() => null)) as DbTestResult | null;
-            if (data && typeof data.ok === 'boolean') {
-                return data;
-            }
-            if (!backendRes.ok) {
-                return { ok: false, error: `Код ответа ${backendRes.status} ${backendRes.statusText}` };
+            if (backendRes) {
+                const data = (await backendRes.json().catch(() => null)) as DbTestResult | null;
+                if (data && typeof data.ok === 'boolean') {
+                    return data;
+                }
+                if (!backendRes.ok) {
+                    return { ok: false, error: `Код ответа ${backendRes.status} ${backendRes.statusText}` };
+                }
             }
         } catch {
             // Fall through to direct browser test if backend is unreachable
@@ -249,7 +297,22 @@ class DbSync {
                       });
 
             if (response.ok) {
-                return { ok: true, message: 'Успешный ответ от сервера!' };
+                if (finalProvider === 'custom_rest') {
+                    const data = (await response.json()) as { favorites?: unknown; puzzles?: unknown };
+                    if (Array.isArray(data?.favorites) && Array.isArray(data?.puzzles)) {
+                        return { ok: true, message: 'Избранное и пазлы доступны для чтения.' };
+                    }
+                    return { ok: false, error: 'Ответ REST должен содержать массивы favorites и puzzles' };
+                }
+
+                const queryResult = normalizeSqlResponse(await response.json());
+                const errors = getSqlErrors(queryResult);
+                if (errors.length) return { ok: false, error: errors[0] };
+                if (queryResult.results?.[0]?.rows?.[0]?.[0] === 1 ||
+                    queryResult.results?.[0]?.rows?.[0]?.[0] === '1') {
+                    return { ok: true, message: 'SQL-запрос выполнен и вернул результат.' };
+                }
+                return { ok: false, error: 'Сервер ответил, но SELECT 1 не вернул ожидаемый результат' };
             }
             if (response.status === 401 || response.status === 403) {
                 return { ok: false, error: 'Ошибка авторизации (401/403): Неверный токен' };
@@ -300,7 +363,10 @@ class DbSync {
             });
             if (!response.ok) return null;
             const data = (await response.json()) as { favorites?: unknown[]; puzzles?: unknown[] };
-            return data && typeof data === 'object' ? data : null;
+            return data && typeof data === 'object' &&
+                Array.isArray(data.favorites) && Array.isArray(data.puzzles)
+                ? data
+                : null;
         } catch (error) {
             console.error('[DB Sync] REST fetch failed:', error);
             return null;
@@ -328,7 +394,7 @@ class DbSync {
             return (await this.restFetchAll()) !== null;
         }
 
-        await this.executeBatch([
+        const createResult = await this.executeBatch([
             {
                 q: `CREATE TABLE IF NOT EXISTS favorites (
                     id TEXT PRIMARY KEY,
@@ -348,18 +414,36 @@ class DbSync {
                 params: [],
             },
         ]);
-
-        try {
-            await this.executeQuery('ALTER TABLE favorites ADD COLUMN is_deleted INTEGER NOT NULL DEFAULT 0');
-        } catch {
-            // Ignore if column already exists
-        }
-        try {
-            await this.executeQuery('ALTER TABLE puzzles ADD COLUMN is_deleted INTEGER NOT NULL DEFAULT 0');
-        } catch {
-            // Ignore if column already exists
+        if (!createResult || getSqlErrors(createResult).length || (createResult.results?.length || 0) < 2) {
+            return false;
         }
 
+        for (const table of ['favorites', 'puzzles']) {
+            const alterResult = await this.executeQuery(
+                `ALTER TABLE ${table} ADD COLUMN is_deleted INTEGER NOT NULL DEFAULT 0`,
+            );
+            const errors = getSqlErrors(alterResult);
+            if (errors.length && !/duplicate column|already exists/i.test(errors[0])) {
+                console.error(`[DB Sync] Failed to update ${table} schema:`, errors[0]);
+                return false;
+            }
+        }
+
+        const verification = await this.executeBatch([
+            { q: 'SELECT COUNT(*) FROM favorites', params: [] },
+            { q: 'SELECT COUNT(*) FROM puzzles', params: [] },
+        ]);
+        const hasCountRow = (index: number): boolean => {
+            const value = verification?.results?.[index]?.rows?.[0]?.[0];
+            return (typeof value === 'number' || typeof value === 'string') &&
+                Number.isFinite(Number(value));
+        };
+        if (!verification || getSqlErrors(verification).length ||
+            (verification.results?.length || 0) < 2 ||
+            !hasCountRow(0) ||
+            !hasCountRow(1)) {
+            return false;
+        }
         console.log('[DB Sync] Tables initialized');
         return true;
     }
@@ -381,7 +465,7 @@ class DbSync {
 
         const result = await this.executeQuery('SELECT id, change, is_deleted FROM favorites ORDER BY updated_at DESC');
 
-        if (result && result.results && result.results[0] && result.results[0].rows) {
+        if (result && !getSqlErrors(result).length && result.results?.[0]?.rows) {
             const favorites = result.results[0].rows
                 .map((row): DbFavorite | null => {
                     try {
@@ -442,7 +526,8 @@ class DbSync {
             }
 
             if (statements.length > 0) {
-                await this.executeBatch(statements);
+                const result = await this.executeBatch(statements);
+                if (!result || getSqlErrors(result).length) return false;
             }
             console.log('[DB Sync] Saved favorites to remote:', favorites.length);
             return true;
@@ -463,7 +548,7 @@ class DbSync {
 
         const result = await this.executeQuery('SELECT data FROM puzzles ORDER BY updated_at DESC');
 
-        if (result && result.results && result.results[0] && result.results[0].rows) {
+        if (result && !getSqlErrors(result).length && result.results?.[0]?.rows) {
             const puzzles = result.results[0].rows
                 .map((row): DbPuzzle | null => {
                     try {
@@ -505,14 +590,20 @@ class DbSync {
                             data = excluded.data,
                             updated_at = excluded.updated_at,
                             is_deleted = excluded.is_deleted
-                        WHERE COALESCE(json_extract(excluded.data, '$.change'), 0)
-                              >= COALESCE(json_extract(puzzles.data, '$.change'), 0)`,
+                        WHERE MAX(
+                            COALESCE(json_extract(excluded.data, '$.change'), 0),
+                            COALESCE((julianday(json_extract(excluded.data, '$.lastUpdated')) - 2440587.5) * 86400000, 0)
+                        ) >= MAX(
+                            COALESCE(json_extract(puzzles.data, '$.change'), 0),
+                            COALESCE((julianday(json_extract(puzzles.data, '$.lastUpdated')) - 2440587.5) * 86400000, 0)
+                        )`,
                     params: [puzzleId, data, now, isDeleted],
                 });
             }
 
             if (statements.length > 0) {
-                await this.executeBatch(statements);
+                const result = await this.executeBatch(statements);
+                if (!result || getSqlErrors(result).length) return false;
             }
             console.log('[DB Sync] Saved puzzles to remote:', puzzles.length);
             return true;
@@ -525,87 +616,33 @@ class DbSync {
     async syncFavorites(localFavorites: DbFavorite[]): Promise<DbFavorite[]> {
         if (!this.enabled) return localFavorites;
 
-        try {
-            const remoteFavorites = await this.getFavorites();
-
-            if (remoteFavorites) {
-                const merged = new Map<string, DbFavorite>();
-
-                remoteFavorites.forEach((fav) => {
-                    merged.set(String(fav.id), fav);
-                });
-
-                localFavorites.forEach((fav) => {
-                    const fid = String(fav.id);
-                    if (merged.has(fid)) {
-                        const remoteFav = merged.get(fid)!;
-                        const localChange = fav.change || 0;
-                        const remoteChange = remoteFav.change || 0;
-                        if (localChange > remoteChange) {
-                            merged.set(fid, fav);
-                        }
-                    } else {
-                        merged.set(fid, fav);
-                    }
-                });
-
-                const result = Array.from(merged.values());
-                await this.saveFavorites(result);
-
-                console.log('[DB Sync] Favorites synced, total:', result.length);
-                return result;
-            }
-            await this.saveFavorites(localFavorites);
-            return localFavorites;
-        } catch (error) {
-            console.error('[DB Sync] Failed to sync favorites:', error);
-            return localFavorites;
+        const remoteFavorites = await this.getFavorites();
+        if (!remoteFavorites) {
+            throw new Error('Unable to read favorites from the configured database');
         }
+
+        const merged = mergeFavorites(localFavorites, remoteFavorites);
+        if (!areFavoritesEqual(merged, remoteFavorites) && !(await this.saveFavorites(merged))) {
+            throw new Error('Unable to save merged favorites to the configured database');
+        }
+        console.log('[DB Sync] Favorites synced, total:', merged.length);
+        return merged;
     }
 
     async syncPuzzles(localPuzzles: DbPuzzle[]): Promise<DbPuzzle[]> {
         if (!this.enabled) return localPuzzles;
 
-        try {
-            const remotePuzzles = await this.getPuzzles();
-
-            if (remotePuzzles) {
-                const merged = new Map<string, DbPuzzle>();
-
-                remotePuzzles.forEach((puzzle) => {
-                    const key = String(puzzle.postId ?? puzzle.id ?? '');
-                    if (key) merged.set(key, puzzle);
-                });
-
-                localPuzzles.forEach((puzzle) => {
-                    const key = String(puzzle.postId ?? puzzle.id ?? '');
-                    if (!key) return;
-                    const existing = merged.get(key);
-                    if (!existing) {
-                        merged.set(key, puzzle);
-                        return;
-                    }
-                    const localChange = Number(puzzle.change ?? 0) || 0;
-                    const remoteChange = Number(existing.change ?? 0) || 0;
-                    const localUpdated = String(puzzle.lastUpdated ?? '');
-                    const remoteUpdated = String(existing.lastUpdated ?? '');
-                    if (localChange > remoteChange || (localChange === remoteChange && localUpdated > remoteUpdated)) {
-                        merged.set(key, puzzle);
-                    }
-                });
-
-                const result = Array.from(merged.values());
-                await this.savePuzzles(result);
-
-                console.log('[DB Sync] Puzzles synced, total:', result.length);
-                return result;
-            }
-            await this.savePuzzles(localPuzzles);
-            return localPuzzles;
-        } catch (error) {
-            console.error('[DB Sync] Failed to sync puzzles:', error);
-            return localPuzzles;
+        const remotePuzzles = await this.getPuzzles();
+        if (!remotePuzzles) {
+            throw new Error('Unable to read puzzles from the configured database');
         }
+
+        const merged = optimizePuzzles(mergePuzzleLists(remotePuzzles, localPuzzles)) as DbPuzzle[];
+        if (!arePuzzlesEqual(merged, remotePuzzles) && !(await this.savePuzzles(merged))) {
+            throw new Error('Unable to save merged puzzles to the configured database');
+        }
+        console.log('[DB Sync] Puzzles synced, total:', merged.length);
+        return merged;
     }
 }
 

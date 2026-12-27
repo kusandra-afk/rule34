@@ -3,6 +3,18 @@ import { icon } from '../../../shared/utils/icons';
 import { copyText } from '../../../shared/utils/clipboard';
 import { playSound } from './puzzleAudio';
 import { showConfirmModal } from '../../../modals/confirmModal';
+import {
+    applyBoardViewportTransform,
+    createHotkeysPopover,
+    createToolbarButton,
+    initDesktopPuzzleTools,
+    setBoardZoom,
+    setTrayFilter,
+    shuffleTrayTiles,
+    toggleDesktopPopover,
+    resetBoardView,
+    type TrayFilterMode,
+} from './puzzleDesktopTools';
 
 export function createPuzzleUI(game: any): void {
     const overlay = document.createElement('div');
@@ -22,6 +34,10 @@ export function createPuzzleUI(game: any): void {
     card.className = `puzzle-card ${Math.max(game.cols, game.rows) >= 6 ? 'size-large' : ''} mode-complex${isBoardBottom() ? ' puzzle-card--board-bottom' : ''}`;
     overlay.appendChild(card);
 
+    const topbar = document.createElement('div');
+    topbar.className = 'puzzle-topbar';
+    card.appendChild(topbar);
+
     const leftPanel = document.createElement('div');
     leftPanel.className = 'puzzle-left-panel';
     card.appendChild(leftPanel);
@@ -34,7 +50,11 @@ export function createPuzzleUI(game: any): void {
     header.className = 'puzzle-header';
     const title = document.createElement('div');
     title.className = 'puzzle-title';
-    title.innerHTML = `${icon('puzzle', { size: 20 })} <span>Настольный Пазл</span>`;
+    title.innerHTML = `${icon('puzzle', { size: 20 })} <span><span class="puzzle-title-sub">Настольный </span>Пазл</span>`;
+    const sizeChip = document.createElement('span');
+    sizeChip.className = 'puzzle-hud-size-chip';
+    sizeChip.textContent = `${game.cols}×${game.rows} · ${game.cols * game.rows}`;
+    title.appendChild(sizeChip);
     const closeBtn = document.createElement('button');
     closeBtn.className = 'puzzle-close';
     closeBtn.innerHTML = icon('x', { size: 18 });
@@ -97,17 +117,33 @@ export function createPuzzleUI(game: any): void {
         setupToggle.title = open ? 'Скрыть настройки' : 'Настройки пазла';
         playSound('click');
         game.updateBoardSize(true);
+        if (open) game.scrollActiveDifficultyIntoView?.();
     };
+
+    const settingsBtn = createToolbarButton('', 'sliders', 'Настройки пазла', 'puzzle-desktop-icon-btn puzzle-desktop-settings-btn');
+    settingsBtn.setAttribute('aria-expanded', 'false');
+    settingsBtn.onclick = () => toggleDesktopPopover(game, 'settings');
+
+    const hotkeysBtn = document.createElement('button');
+    hotkeysBtn.type = 'button';
+    hotkeysBtn.className = 'puzzle-desktop-icon-btn puzzle-hotkeys-btn';
+    hotkeysBtn.title = 'Горячие клавиши (?)';
+    hotkeysBtn.setAttribute('aria-label', 'Горячие клавиши');
+    hotkeysBtn.setAttribute('aria-expanded', 'false');
+    hotkeysBtn.textContent = '?';
+    hotkeysBtn.onclick = () => toggleDesktopPopover(game, 'hotkeys');
 
     const headerActions = document.createElement('div');
     headerActions.className = 'puzzle-header-actions';
     headerActions.appendChild(layoutToggle);
     headerActions.appendChild(setupToggle);
+    headerActions.appendChild(settingsBtn);
+    headerActions.appendChild(hotkeysBtn);
     headerActions.appendChild(closeBtn);
 
     header.appendChild(title);
     header.appendChild(headerActions);
-    leftPanel.appendChild(header);
+    topbar.appendChild(header);
 
     const statsRow = document.createElement('div');
     statsRow.className = 'puzzle-stats-row';
@@ -118,11 +154,11 @@ export function createPuzzleUI(game: any): void {
     const movesBadge = document.createElement('div');
     movesBadge.className = 'puzzle-badge';
     movesBadge.id = 'puzzle-moves-badge';
-    movesBadge.innerHTML = `${icon('refresh', { size: 16 })} Ходы: <span>0</span>`;
+    movesBadge.innerHTML = `${icon('refresh', { size: 15 })} <span class="puzzle-badge-label">Ходы: </span><span class="puzzle-badge-val">0</span>`;
     const recordBadge = document.createElement('div');
     recordBadge.className = 'puzzle-badge';
     recordBadge.id = 'puzzle-record-badge';
-    recordBadge.innerHTML = `${icon('trophy', { size: 16 })} Рекорд: <span>--</span>`;
+    recordBadge.innerHTML = `${icon('trophy', { size: 15 })} <span class="puzzle-badge-label">Рекорд: </span><span class="puzzle-badge-val">--</span>`;
 
     const completedBtn = document.createElement('button');
     completedBtn.className = 'puzzle-badge puzzle-completed-btn';
@@ -155,6 +191,30 @@ export function createPuzzleUI(game: any): void {
     game.updateLibraryButtonState = updateButtonState;
     updateButtonState();
 
+    const hudProgress = document.createElement('div');
+    hudProgress.className = 'puzzle-hud-progress';
+    const hudProgressBar = document.createElement('div');
+    hudProgressBar.id = 'puzzle-hud-progress-bar';
+    hudProgressBar.className = 'puzzle-hud-progress-bar';
+    hudProgressBar.setAttribute('role', 'progressbar');
+    hudProgressBar.setAttribute('aria-label', 'Прогресс сборки');
+    hudProgressBar.setAttribute('aria-valuemin', '0');
+    hudProgressBar.setAttribute('aria-valuemax', '100');
+    hudProgressBar.setAttribute('aria-valuenow', '0');
+    const hudProgressFill = document.createElement('div');
+    hudProgressFill.id = 'puzzle-hud-progress-fill';
+    hudProgressFill.className = 'puzzle-hud-progress-fill';
+    hudProgressBar.appendChild(hudProgressFill);
+    const hudProgressText = document.createElement('span');
+    hudProgressText.id = 'puzzle-hud-progress-text';
+    hudProgressText.className = 'puzzle-hud-progress-text';
+    hudProgressText.textContent = '0 / 0 (0%)';
+    hudProgress.appendChild(hudProgressBar);
+    hudProgress.appendChild(hudProgressText);
+
+    const restartHudBtn = createToolbarButton('Заново', 'refresh', 'Начать заново', 'puzzle-badge puzzle-hud-action-btn');
+
+    statsRow.appendChild(hudProgress);
     statsRow.appendChild(timerBadge);
     statsRow.appendChild(movesBadge);
     statsRow.appendChild(recordBadge);
@@ -164,8 +224,20 @@ export function createPuzzleUI(game: any): void {
         completedBtn.title = 'Библиотека недоступна в онлайн-режиме';
     }
     statsRow.appendChild(completedBtn);
+    statsRow.appendChild(restartHudBtn);
 
-    leftPanel.appendChild(statsRow);
+    topbar.appendChild(statsRow);
+
+    const setupDrawer = document.createElement('div');
+    setupDrawer.className = 'puzzle-setup-drawer';
+    setupDrawer.setAttribute('aria-label', 'Настройки пазла');
+    const setupDrawerHeader = document.createElement('div');
+    setupDrawerHeader.className = 'puzzle-setup-drawer-head';
+    const setupDrawerTitle = document.createElement('span');
+    setupDrawerTitle.textContent = 'Настройки пазла';
+    setupDrawerHeader.appendChild(setupDrawerTitle);
+    setupDrawer.appendChild(setupDrawerHeader);
+    leftPanel.appendChild(setupDrawer);
 
     const diffSelector = document.createElement('div');
     diffSelector.className = 'puzzle-difficulty-selector';
@@ -194,7 +266,8 @@ export function createPuzzleUI(game: any): void {
         diffSelector.title = 'Сложность нельзя менять в онлайн-режиме';
     }
     game._bindHorizontalWheel(game.overlay);
-    leftPanel.appendChild(diffSelector);
+    setupDrawer.appendChild(diffSelector);
+    game.scrollActiveDifficultyIntoView?.();
 
     // Tray Columns Selector
     const trayColsSelector = document.createElement('div');
@@ -274,7 +347,7 @@ export function createPuzzleUI(game: any): void {
 
     trayColsSelector.appendChild(rightControlsContainer);
     trayColsSelector.appendChild(rightIdContainer);
-    leftPanel.appendChild(trayColsSelector);
+    setupDrawer.appendChild(trayColsSelector);
 
     // ID Selector
     const idSelector = document.createElement('div');
@@ -284,7 +357,7 @@ export function createPuzzleUI(game: any): void {
     idLabel.className = 'puzzle-id-label';
     const idInput = document.createElement('input');
     idInput.type = 'text';
-    idInput.placeholder = 'Открыть по ID (например, 10142981)';
+    idInput.placeholder = 'Введите ID поста';
     idInput.className = 'puzzle-id-input';
     const showErrorFeedback = (msg: string) => {
         const oldPlaceholder = idInput.placeholder;
@@ -335,7 +408,7 @@ export function createPuzzleUI(game: any): void {
         idSelector.classList.add('pz-disabled');
         idSelector.title = 'Поиск по ID недоступен в онлайн-режиме';
     }
-    leftPanel.appendChild(idSelector);
+    setupDrawer.appendChild(idSelector);
 
     // Allow Long Images Toggle
     const allowLongContainer = document.createElement('div');
@@ -371,7 +444,8 @@ export function createPuzzleUI(game: any): void {
 
     const infoBtn = document.createElement('button');
     infoBtn.className = 'puzzle-info-btn';
-    infoBtn.textContent = '!';
+    infoBtn.textContent = 'i';
+    infoBtn.setAttribute('aria-label', 'Инструкция');
     infoBtn.title = 'Инструкция';
 
     const infoBox = document.createElement('div');
@@ -402,8 +476,12 @@ export function createPuzzleUI(game: any): void {
     allowLongLeft.appendChild(infoBtn);
     allowLongContainer.appendChild(allowLongLeft);
     allowLongContainer.appendChild(allowLongToggle);
-    leftPanel.appendChild(allowLongContainer);
-    leftPanel.appendChild(infoBox);
+    setupDrawer.appendChild(allowLongContainer);
+    setupDrawer.appendChild(infoBox);
+
+    // Desktop board stage (wraps boardContainer for CSS zoom/pan without affecting mobile)
+    const boardStage = document.createElement('div');
+    boardStage.className = 'puzzle-board-stage';
 
     // Board Container
     const boardContainer = document.createElement('div');
@@ -411,6 +489,7 @@ export function createPuzzleUI(game: any): void {
     boardContainer.className = 'puzzle-board-container';
     const boardRatio = (game.cols && game.rows) ? (game.cols / game.rows) : game.aspectRatio;
     boardContainer.style.aspectRatio = `${boardRatio}`;
+
     const board = document.createElement('div');
     game.board = board;
     board.className = 'puzzle-board';
@@ -427,9 +506,14 @@ export function createPuzzleUI(game: any): void {
     }
     game._resizeHandler = () => {
         if (game._resizeRAF) cancelAnimationFrame(game._resizeRAF);
-        game._resizeRAF = requestAnimationFrame(() => { game._trayGridDirty = true; game.updateBoardSize(); });
+        game._resizeRAF = requestAnimationFrame(() => {
+            game._trayGridDirty = true;
+            applyBoardViewportTransform(game);
+            game.updateBoardSize();
+        });
     };
-    window.addEventListener('resize', game._resizeHandler);
+    const uiSignal = game._uiAbortController?.signal;
+    window.addEventListener('resize', game._resizeHandler, uiSignal ? { signal: uiSignal } : undefined);
 
     const hintOverlay = document.createElement('div');
     game.hintOverlay = hintOverlay;
@@ -542,8 +626,67 @@ export function createPuzzleUI(game: any): void {
     dockBar.appendChild(dockActions);
     syncDockState();
 
+    // Desktop tray header (counter + quick filters + shuffle)
+    const trayHeader = document.createElement('div');
+    trayHeader.className = 'puzzle-tray-header';
+    const trayTitleGroup = document.createElement('div');
+    trayTitleGroup.className = 'puzzle-tray-title-group';
+    const trayTitleLabel = document.createElement('span');
+    trayTitleLabel.className = 'puzzle-tray-title';
+    trayTitleLabel.textContent = 'Детали';
+    const trayCountEl = document.createElement('span');
+    trayCountEl.className = 'puzzle-tray-count';
+    trayCountEl.textContent = '0';
+    trayTitleGroup.appendChild(trayTitleLabel);
+    trayTitleGroup.appendChild(trayCountEl);
+
+    const trayShuffleBtn = createToolbarButton('', 'refresh', 'Перемешать детали в лотке (R)', 'puzzle-tray-shuffle-btn');
+    trayShuffleBtn.onclick = () => shuffleTrayTiles(game);
+
+    const trayHeaderTop = document.createElement('div');
+    trayHeaderTop.className = 'puzzle-tray-header-top';
+    trayHeaderTop.appendChild(trayTitleGroup);
+    trayHeaderTop.appendChild(trayShuffleBtn);
+
+    const trayFilters = document.createElement('div');
+    trayFilters.className = 'puzzle-tray-filters';
+    trayFilters.setAttribute('role', 'group');
+    trayFilters.setAttribute('aria-label', 'Фильтр деталей');
+    const filterDefs: ReadonlyArray<{ mode: TrayFilterMode; label: string }> = [
+        { mode: 'all', label: 'Все' },
+        { mode: 'edge', label: 'Краевые' },
+        { mode: 'center', label: 'Центр' },
+    ];
+    const trayFilterBtns: HTMLButtonElement[] = [];
+    filterDefs.forEach(({ mode, label }) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `puzzle-tray-filter-btn${mode === 'all' ? ' is-active' : ''}`;
+        btn.dataset.trayFilter = mode;
+        btn.setAttribute('aria-pressed', String(mode === 'all'));
+        btn.textContent = label;
+        btn.onclick = () => {
+            setTrayFilter(game, mode);
+            playSound('click');
+        };
+        trayFilterBtns.push(btn);
+        trayFilters.appendChild(btn);
+    });
+
+    trayHeader.appendChild(trayHeaderTop);
+    trayHeader.appendChild(trayFilters);
+
+    const trayWrap = document.createElement('div');
+    trayWrap.className = 'puzzle-tray-wrap';
+    const trayScrollFade = document.createElement('div');
+    trayScrollFade.className = 'puzzle-tray-scroll-fade';
+    trayScrollFade.setAttribute('aria-hidden', 'true');
+
     bottomDock.appendChild(dockBar);
-    bottomDock.appendChild(trayDiv);
+    trayWrap.appendChild(trayDiv);
+    trayWrap.appendChild(trayScrollFade);
+    bottomDock.appendChild(trayWrap);
+    leftPanel.appendChild(trayHeader);
     leftPanel.appendChild(bottomDock);
     game.bottomDock = bottomDock;
     game.dockCountLabel = dockCount.querySelector('strong');
@@ -587,7 +730,8 @@ export function createPuzzleUI(game: any): void {
     loaderOverlay.appendChild(loaderText);
     loaderOverlay.appendChild(progressContainer);
     boardContainer.appendChild(loaderOverlay);
-    rightPanel.appendChild(boardContainer);
+    boardStage.appendChild(boardContainer);
+    rightPanel.appendChild(boardStage);
 
     // Controls
     const controls = document.createElement('div');
@@ -650,6 +794,68 @@ export function createPuzzleUI(game: any): void {
     controls.appendChild(solveBtn);
     controls.appendChild(skipBtn);
     bottomDock.appendChild(controls);
+
+    // Desktop floating toolbar (delegates to existing action buttons to avoid duplicate IDs/logic)
+    const toolbar = document.createElement('div');
+    toolbar.className = 'puzzle-board-toolbar';
+    toolbar.setAttribute('role', 'toolbar');
+    toolbar.setAttribute('aria-label', 'Инструменты пазла');
+
+    const hintToolbarBtn = createToolbarButton('Исходник', 'eye', 'Показать / скрыть исходник (H)');
+    hintToolbarBtn.setAttribute('aria-pressed', 'false');
+    hintToolbarBtn.onclick = () => hintBtn.click();
+
+    const zoomGroup = document.createElement('div');
+    zoomGroup.className = 'puzzle-toolbar-zoom';
+    const zoomOutBtn = document.createElement('button');
+    zoomOutBtn.type = 'button';
+    zoomOutBtn.className = 'puzzle-toolbar-btn puzzle-toolbar-btn--icon';
+    zoomOutBtn.title = 'Уменьшить (−)';
+    zoomOutBtn.setAttribute('aria-label', 'Уменьшить доску');
+    zoomOutBtn.textContent = '−';
+    zoomOutBtn.onclick = () => setBoardZoom(game, (game._boardZoom || 1) - 0.25);
+
+    const zoomLabelBtn = document.createElement('button');
+    zoomLabelBtn.type = 'button';
+    zoomLabelBtn.className = 'puzzle-toolbar-btn puzzle-toolbar-btn--zoom-label';
+    zoomLabelBtn.title = 'Сбросить масштаб (0)';
+    zoomLabelBtn.setAttribute('aria-label', 'Сбросить масштаб');
+    zoomLabelBtn.textContent = '1:1';
+    zoomLabelBtn.onclick = () => resetBoardView(game);
+
+    const zoomInBtn = document.createElement('button');
+    zoomInBtn.type = 'button';
+    zoomInBtn.className = 'puzzle-toolbar-btn puzzle-toolbar-btn--icon';
+    zoomInBtn.title = 'Увеличить (+)';
+    zoomInBtn.setAttribute('aria-label', 'Увеличить доску');
+    zoomInBtn.textContent = '+';
+    zoomInBtn.onclick = () => setBoardZoom(game, (game._boardZoom || 1) + 0.25);
+
+    zoomGroup.appendChild(zoomOutBtn);
+    zoomGroup.appendChild(zoomLabelBtn);
+    zoomGroup.appendChild(zoomInBtn);
+
+    const solveToolbarBtn = createToolbarButton('Собрать', 'bot', 'Автоматически собрать пазл');
+    solveToolbarBtn.onclick = () => solveBtn.click();
+
+    const skipToolbarBtn = createToolbarButton('Пропустить', 'skipForward', 'Пропустить пазл');
+    if (game.isOnline) {
+        skipToolbarBtn.disabled = true;
+        skipToolbarBtn.classList.add('pz-disabled');
+    }
+    skipToolbarBtn.onclick = () => skipBtn.click();
+
+    restartHudBtn.onclick = () => resetBtn.click();
+
+    toolbar.appendChild(hintToolbarBtn);
+    toolbar.appendChild(zoomGroup);
+    toolbar.appendChild(solveToolbarBtn);
+    toolbar.appendChild(skipToolbarBtn);
+    rightPanel.appendChild(toolbar);
+
+    const hotkeysPopover = createHotkeysPopover();
+    card.appendChild(hotkeysPopover);
+
     document.body.classList.add('modal-open');
     document.documentElement.classList.add('modal-open');
     document.body.appendChild(overlay);
@@ -659,7 +865,31 @@ export function createPuzzleUI(game: any): void {
     game.winOverlay = winOverlay;
     game.winText = winText;
     game.timerLabel = timerBadge.querySelector('span');
-    game.movesLabel = movesBadge.querySelector('span');
-    game.recordLabel = recordBadge.querySelector('span');
+    game.movesLabel = movesBadge.querySelector('.puzzle-badge-val');
+    game.recordLabel = recordBadge.querySelector('.puzzle-badge-val');
+    initDesktopPuzzleTools(game, {
+        sizeChip,
+        progressBar: hudProgressBar,
+        progressFill: hudProgressFill,
+        progressText: hudProgressText,
+        trayCountEl,
+        trayFilterBtns,
+        trayShuffleBtn,
+        trayScrollFade,
+        hintToolbarBtn,
+        zoomLabelBtn,
+        zoomInBtn,
+        zoomOutBtn,
+        solveToolbarBtn,
+        skipToolbarBtn,
+        restartHudBtn,
+        settingsBtn,
+        setupDrawer,
+        hotkeysBtn,
+        hotkeysPopover,
+        boardStage,
+        rightPanel,
+        toolbar,
+    });
     game.loadRecord();
 }

@@ -4,8 +4,9 @@
  * Pauses and mutes all gallery videos/audio when activated.
  */
 
-import { getActivePuzzleGame, setActivePuzzleGame, setPuzzleGameActive } from '../../app/state/puzzleState';
+import { getActivePuzzleGame, setActivePuzzleGame, setPuzzleGameActive } from '../../shared/state/puzzleState';
 import { icon } from '../../shared/utils/icons';
+import { apiFetch } from '../../shared/services/backend';
 
 export interface SafeScreenHotkeyConfig {
     ctrlKey: boolean;
@@ -527,7 +528,7 @@ export class SafeScreen {
             const formData = new FormData();
             formData.append('file', file);
             try {
-                const resp = await fetch('/api/safe-screen/upload', {
+                const resp = await apiFetch('/api/safe-screen/upload', {
                     method: 'POST',
                     body: formData,
                 });
@@ -551,7 +552,7 @@ export class SafeScreen {
         this._filesPromise = (async () => {
             for (let attempt = 0; attempt <= retries; attempt++) {
                 try {
-                    const resp = await fetch('/api/safe-screen/files');
+                    const resp = await apiFetch('/api/safe-screen/files');
                     if (!resp.ok) {
                         if (attempt < retries) {
                             await new Promise((r) => setTimeout(r, 1000));
@@ -587,7 +588,7 @@ export class SafeScreen {
 
     async deleteFile(filename: string): Promise<boolean> {
         try {
-            const resp = await fetch('/api/safe-screen/delete', {
+            const resp = await apiFetch('/api/safe-screen/delete', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ filename }),

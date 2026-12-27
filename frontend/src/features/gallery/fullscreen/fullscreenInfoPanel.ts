@@ -1,9 +1,29 @@
 import type { FullscreenGalleryHost } from './fullscreenTypes';
 
+function updateMobileSceneAvailability(body: HTMLElement): void {
+    body.removeAttribute('data-festive-scene');
+    if (window.innerWidth > 768) return;
+    requestAnimationFrame(() => {
+        if (!body.isConnected || window.innerWidth > 768) return;
+        const content = body.querySelectorAll<HTMLElement>(
+            '.fullscreen-meta-card, .media-source-block, .r34-source-block, .media-meta, .media-authors-group, .media-characters-group, .media-copyrights-group, .media-tags-group',
+        );
+        const contentBottom = Array.from(content).reduce((bottom, element) => {
+            const rect = element.getBoundingClientRect();
+            return rect.width > 0 && rect.height > 0 ? Math.max(bottom, rect.bottom) : bottom;
+        }, 0);
+        const bodyRect = body.getBoundingClientRect();
+        const paddingBottom = Number.parseFloat(getComputedStyle(body).paddingBottom) || 0;
+        if (contentBottom > 0 && bodyRect.bottom - paddingBottom - contentBottom >= 64) {
+            body.dataset.festiveScene = 'available';
+        }
+    });
+}
+
 export function updateFullscreenInfoDrawer(gallery: FullscreenGalleryHost, post: Parameters<FullscreenGalleryHost['createExtraInfo']>[0]): void {
     const g = gallery;
     if (!g.fullscreenContainer || !post) return;
-    const drawerBody = g.fullscreenContainer.querySelector('.fullscreen-info-body');
+    const drawerBody = g.fullscreenContainer.querySelector<HTMLElement>('.fullscreen-info-body');
     if (!drawerBody) return;
 
     drawerBody.innerHTML = '';
@@ -29,6 +49,7 @@ export function updateFullscreenInfoDrawer(gallery: FullscreenGalleryHost, post:
     if (extraInfo.dataset.categorized !== '1') {
         g.categorizeTagsForCard(extraInfo, idx).catch(() => {});
     }
+    updateMobileSceneAvailability(drawerBody);
 }
 
 export function toggleFullscreenInfoDrawer(gallery: FullscreenGalleryHost): void {
@@ -56,6 +77,8 @@ export function openFullscreenInfoDrawer(gallery: FullscreenGalleryHost): void {
     drawer.setAttribute('aria-hidden', 'false');
     drawer.style.transition = 'transform 0.32s cubic-bezier(0.16, 1, 0.3, 1)';
     drawer.style.transform = 'translate3d(0, 0, 0)';
+    const drawerBody = drawer.querySelector<HTMLElement>('.fullscreen-info-body');
+    if (drawerBody) updateMobileSceneAvailability(drawerBody);
 
     if (backdrop) {
         backdrop.style.transition = '';

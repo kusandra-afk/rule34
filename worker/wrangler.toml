@@ -1,0 +1,8 @@
+name = "rule34-gallery-api"
+main = "src/index.js"
+compatibility_date = "2026-12-24"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "rule34-gallery"
+database_id = "19038023-6d4d-47b5-9bb2-16efa0fc2dd8"

@@ -1,8 +1,8 @@
 import { ApiSettingsManager } from './apiSettings';
-import { initSettingsModal, type SettingsGalleryServices } from '../../modals/settingsModal';
+import { initSettingsModal, type SettingsGalleryServices } from './modal/settingsModal';
 import { initAppUpdate } from './appUpdate';
 import { initLanguageSettings } from './languageSettings';
-import { initR34SelectDropdowns } from '../search/customDropdown';
+import { initR34SelectDropdowns } from '../../shared/ui/customDropdown';
 
 export interface SettingsRuntimeOptions {
     getCurrentSort: () => string;

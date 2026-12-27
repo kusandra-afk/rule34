@@ -1,0 +1,199 @@
+/* ── Онлайн: верхняя полоса игроков, фидбэк и подсветка строк ── */
+.guess-op-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.guess-op-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: min(210px, 46%);
+  min-width: 0;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.055);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: rgba(255, 255, 255, 0.88);
+  font-size: 0.78rem;
+  font-weight: 700;
+  box-sizing: border-box;
+  transition: background 0.25s var(--ease), border-color 0.25s var(--ease), box-shadow 0.25s var(--ease), transform 0.25s var(--ease);
+}
+
+.guess-op-chip.is-me {
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.28);
+}
+
+.guess-op-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.guess-op-score {
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+  font-weight: 900;
+  color: rgba(255, 255, 255, 0.95);
+}
+
+.guess-op-dot {
+  flex-shrink: 0;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: rgba(251, 191, 36, 0.85);
+  animation: guessOpPulse 1.2s ease-in-out infinite;
+}
+
+@keyframes guessOpPulse {
+  0%, 100% { opacity: 0.35; transform: scale(0.85); }
+  50% { opacity: 1; transform: scale(1.1); }
+}
+
+.guess-op-delta {
+  flex-shrink: 0;
+  font-size: 0.68rem;
+  font-weight: 900;
+  padding: 2px 6px;
+  border-radius: 999px;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+.guess-op-delta.is-ready {
+  background: rgba(var(--accent-rgb, 16, 185, 129), 0.2);
+  color: var(--accent, #6ee7b7);
+}
+
+.guess-op-delta.is-win {
+  background: #10b981;
+  color: #03140e;
+}
+
+.guess-op-delta.is-lose {
+  background: #ef4444;
+  color: #fff;
+}
+
+.guess-op-chip.is-answered {
+  background: rgba(var(--accent-rgb, 16, 185, 129), 0.12);
+  border-color: rgba(var(--accent-rgb, 16, 185, 129), 0.32);
+}
+
+.guess-op-chip.is-correct {
+  background: rgba(16, 185, 129, 0.22);
+  border-color: rgba(16, 185, 129, 0.72);
+  color: #ecfdf5;
+  box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.2), 0 0 20px rgba(16, 185, 129, 0.32);
+  animation: tagPopIn 0.32s var(--ease-bounce, cubic-bezier(0.34, 1.56, 0.64, 1));
+}
+
+.guess-op-chip.is-wrong {
+  background: rgba(239, 68, 68, 0.22);
+  border-color: rgba(239, 68, 68, 0.7);
+  color: #fef2f2;
+  box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.2), 0 0 18px rgba(239, 68, 68, 0.28);
+  animation: errorShake 0.36s var(--ease);
+}
+
+.guess-feedback {
+  min-height: 0;
+  text-align: center;
+  font-size: 0.88rem;
+  font-weight: 800;
+  border-radius: 999px;
+  transition: background 0.25s var(--ease), color 0.25s var(--ease), border-color 0.25s var(--ease);
+}
+
+.guess-feedback:empty { display: none; }
+
+.guess-feedback-wait {
+  padding: 7px 14px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.guess-feedback-ok {
+  padding: 9px 16px;
+  background: rgba(16, 185, 129, 0.2);
+  border: 1px solid rgba(16, 185, 129, 0.55);
+  color: #6ee7b7;
+  box-shadow: 0 0 24px rgba(16, 185, 129, 0.22);
+  animation: tagPopIn 0.3s var(--ease-bounce, cubic-bezier(0.34, 1.56, 0.64, 1));
+}
+
+.guess-feedback-fail {
+  padding: 9px 16px;
+  background: rgba(239, 68, 68, 0.2);
+  border: 1px solid rgba(239, 68, 68, 0.55);
+  color: #fca5a5;
+  box-shadow: 0 0 24px rgba(239, 68, 68, 0.2);
+  animation: errorShake 0.34s var(--ease);
+}
+
+.guess-online-board {
+  margin-top: 2px;
+}
+
+.guess-online-row {
+  position: relative;
+  border-left: 3px solid transparent;
+  transition: background 0.25s var(--ease), border-color 0.25s var(--ease), box-shadow 0.25s var(--ease);
+}
+
+.guess-online-row.is-me {
+  background: rgba(255, 255, 255, 0.065);
+}
+
+.guess-online-row.is-answered {
+  border-left-color: rgba(var(--accent-rgb, 16, 185, 129), 0.55);
+}
+
+.guess-online-row.is-correct {
+  background: linear-gradient(90deg, rgba(16, 185, 129, 0.24), rgba(16, 185, 129, 0.08));
+  border-color: rgba(16, 185, 129, 0.5);
+  border-left-color: #10b981;
+  box-shadow: 0 0 18px rgba(16, 185, 129, 0.16);
+  animation: tagPopIn 0.3s var(--ease);
+}
+
+.guess-online-row.is-wrong {
+  background: linear-gradient(90deg, rgba(239, 68, 68, 0.22), rgba(239, 68, 68, 0.08));
+  border-color: rgba(239, 68, 68, 0.45);
+  border-left-color: #ef4444;
+  animation: errorShake 0.34s var(--ease);
+}
+
+.guess-row-rank {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  margin-right: 6px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.08);
+  font-size: 0.7rem;
+  font-weight: 800;
+  color: rgba(255, 255, 255, 0.68);
+  flex-shrink: 0;
+}
+
+.guess-row-me {
+  margin-left: 5px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  font-size: 0.66rem;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.85);
+}
+

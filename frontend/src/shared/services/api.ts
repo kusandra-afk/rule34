@@ -4,6 +4,9 @@
  */
 
 import type { Post } from '../types/index';
+import { IS_WEB } from '../runtime';
+import { getWebCredentials } from './webCreds';
+import { apiFetch } from './backend';
 
 export interface TagWithType {
   name: string;
@@ -34,6 +37,23 @@ export interface Rule34ApiError extends Error {
 }
 
 export function proxyUrl(url: string): string {
+  if (IS_WEB) {
+    const parsed = new URL(url);
+    if (parsed.protocol !== 'https:' || !parsed.hostname.toLowerCase().endsWith('.rule34.xxx')) {
+      throw new Error('Only HTTPS *.rule34.xxx URLs are allowed in web mode');
+    }
+    if (parsed.hostname.toLowerCase() === 'api.rule34.xxx') {
+      const page = parsed.searchParams.get('page');
+      if (page === 'dapi' || page === 'favorites') {
+        const credentials = getWebCredentials();
+        if (credentials) {
+          parsed.searchParams.set('user_id', credentials.user_id);
+          parsed.searchParams.set('api_key', credentials.api_key);
+        }
+      }
+    }
+    return parsed.toString();
+  }
   return '/proxy?url=' + encodeURIComponent(url);
 }
 
@@ -835,7 +855,7 @@ export async function fetchVideoDurations(
 
   const req = createRequestSignal(DEFAULT_AUX_TIMEOUT_MS, signal);
   try {
-    const response = await fetch('/api/video-durations', {
+    const response = await apiFetch('/api/video-durations', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       cache: 'no-store',
@@ -869,7 +889,7 @@ export async function fetchVideoDurations(
 
 export async function fetchPuzzleCompleted(): Promise<unknown[]> {
   try {
-    const response = await fetch('/api/puzzle-completed', { cache: 'no-store' });
+    const response = await apiFetch('/api/puzzle-completed', { cache: 'no-store' });
     if (!response.ok) return [];
     const data = (await response.json()) as { puzzles?: unknown[] };
     return data.puzzles || [];
@@ -881,7 +901,7 @@ export async function fetchPuzzleCompleted(): Promise<unknown[]> {
 
 export async function savePuzzleCompleted(completedPuzzles: unknown[]): Promise<boolean> {
   try {
-    const response = await fetch('/api/puzzle-completed', {
+    const response = await apiFetch('/api/puzzle-completed', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       cache: 'no-store',

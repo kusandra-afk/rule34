@@ -1,24 +1,32 @@
 import { playSound } from './puzzleAudio';
+import type { PuzzleTileRef } from './puzzleSpriteCache';
+import {
+    buildVisualTrayPositionMap,
+    getTrayFilter,
+    getVisibleTrayTiles,
+} from './puzzleDesktopTools';
 
 export function getTrayGrid(game: any) {
     if (game._cachedTrayGrid && !game._trayGridDirty) return game._cachedTrayGrid;
     const colW = 100 / game.cols;
     const F = 1.80;
     const isDesktop = window.innerWidth >= 900;
-    const trayCount = game._trayTileCount || 0;
+    const rawTrayCount = game._trayTileCount || 0;
+    const hasFilter = typeof game.tiles !== 'undefined' && getTrayFilter(game) !== 'all';
+    const trayCount = hasFilter ? getVisibleTrayTiles(game).length : rawTrayCount;
     let trayWidthPct = 100;
     let trayCols: number;
     const desiredTrayCellW = colW * 1.4;
     if (isDesktop) {
-        const screenWidth = window.innerWidth;
-        if (screenWidth >= 1400) trayWidthPct = 130;
-        else if (screenWidth >= 1200) trayWidthPct = 120;
-        else if (screenWidth >= 1000) trayWidthPct = 110;
-        else trayWidthPct = 100;
-        const minCellW = 8;
-        const maxTrayCols = Math.max(2, Math.floor(trayWidthPct / minCellW));
-        if (trayCount > 0) trayCols = Math.max(2, Math.min(maxTrayCols, Math.ceil(Math.sqrt(trayCount))));
-        else trayCols = Math.min(maxTrayCols, 4);
+        trayWidthPct = 100;
+        const trayW = (game._layoutTrayRect && game._layoutTrayRect.width)
+            || (game.trayDiv && game.trayDiv.clientWidth)
+            || Math.min(400, Math.max(310, window.innerWidth * 0.25));
+        const minPieceW = 62;
+        const maxTrayCols = Math.max(2, Math.min(6, Math.floor(trayW / minPieceW)));
+        if (trayW >= 360) trayCols = Math.min(maxTrayCols, 4);
+        else trayCols = Math.min(maxTrayCols, 3);
+        if (trayCount > 0 && trayCount <= 6) trayCols = Math.min(trayCols, Math.max(2, trayCount));
     } else {
         trayWidthPct = 100;
         const trayW = (game._layoutTrayRect && game._layoutTrayRect.width)
@@ -67,7 +75,7 @@ export function getTrayGrid(game: any) {
     }
     if (game.trayColsUser !== null) {
         const autoCols = isDesktop
-            ? Math.max(2, Math.min(Math.floor(trayWidthPct / 8), Math.ceil(Math.sqrt(Math.max(1, trayCount)))))
+            ? Math.max(2, Math.min(6, Math.ceil(Math.sqrt(Math.max(1, trayCount)))))
             : Math.max(2, Math.min(Math.floor(95 / Math.max(6, desiredTrayCellW)), Math.ceil(Math.sqrt(Math.max(1, trayCount)))));
         const ratio = autoCols / trayCols;
         scaleFactor = Math.min(1.3, Math.max(0.6, scaleFactor * Math.sqrt(ratio)));
@@ -152,7 +160,13 @@ export function getPosFromCoords(game: any, clientX: number, clientY: number): n
 
             if (c >= 0 && c < trayCols && r >= 0) {
                 const pos = r * trayCols + c;
-                targetPos = (pos >= 0 && pos < total) ? (total + pos) : (total * 2);
+                if (getTrayFilter(game) !== 'all') {
+                    const visible = getVisibleTrayTiles(game);
+                    const matched = visible[pos];
+                    targetPos = matched ? matched.currentPos : (total + (game._trayTileCount || visible.length));
+                } else {
+                    targetPos = (pos >= 0 && pos < total) ? (total + pos) : (total * 2);
+                }
             } else {
                 targetPos = total * 2;
             }
@@ -317,32 +331,66 @@ export function clampTilePositionToBoard(game: any, leftPct: number, topPct: num
     return { leftPct: Math.min(Math.max(leftPct, -padding), maxLeft), topPct: Math.min(Math.max(topPct, -padding), maxTop) };
 }
 
-export function updateTileElementPosition(game: any, element: HTMLElement, tile: any, skipAnimation = false): void {
-    const F = 1.80;
-    const total = game.cols * game.rows;
-    const isTray = tile.currentPos >= total;
+export interface TilePositionUpdate {
+    element: HTMLElement;
+    tile: PuzzleTileRef;
+    skipAnimation?: boolean;
+}
+
+interface LayoutBoardHost {
+    cols: number;
+    rows: number;
+    board?: HTMLElement | null;
+    trayDiv?: HTMLElement | null;
+    tiles?: Array<{ id: number; correctRow: number; correctCol: number; currentPos: number; groupId: number; boardX: number; boardY: number }>;
+    _trayFilter?: 'all' | 'edge' | 'center';
+    _layoutBoardRect?: { width: number; height: number } | null;
+    _layoutTrayRect?: { width: number; height: number } | null;
+    _boardHToW?: number;
+    _suppressLayoutReads?: boolean;
+    lowPowerMode?: boolean;
+    reducedMotion?: boolean;
+    puzzlePerfMode?: boolean;
+    getTrayGrid: () => { trayCols: number };
+    getTileJigsawShape: (r: number, c: number) => { tileW: number; tileH: number };
+}
+
+function getLayoutBoardRect(game: LayoutBoardHost): { width: number; height: number } {
     const boardRect = game._layoutBoardRect || (game.board ? game.board.getBoundingClientRect() : { width: 0, height: 0 });
     if (game.board && !game._layoutBoardRect) game._layoutBoardRect = boardRect;
+    return boardRect;
+}
 
-    const beforeConnected = element.isConnected;
-    const canAnimate = !skipAnimation && !game._suppressLayoutReads && !game.lowPowerMode && !game.reducedMotion && !game.puzzlePerfMode;
-    let beforeRect: DOMRect | null = null;
-    if (beforeConnected && canAnimate) beforeRect = element.getBoundingClientRect();
+function getLayoutTrayWidth(game: LayoutBoardHost, boardRect: { width: number; height: number }): number {
+    if (game._layoutTrayRect) return game._layoutTrayRect.width;
+    if (game.trayDiv) {
+        const rect = game.trayDiv.getBoundingClientRect();
+        game._layoutTrayRect = rect;
+        return rect.width;
+    }
+    return boardRect.width;
+}
 
-    const oldTransition = element.style.transition;
-    element.style.transition = 'none';
+function applyTilePositionStyles(
+    game: LayoutBoardHost,
+    element: HTMLElement,
+    tile: PuzzleTileRef,
+    total: number,
+    boardRect: { width: number; height: number },
+    trayWidth: number,
+    visualTrayPosMap: Map<number, number> | null
+): void {
+    const F = 1.80;
+    const isTray = tile.currentPos >= total;
 
     if (isTray) {
         if (game.trayDiv && element.parentElement !== game.trayDiv) game.trayDiv.appendChild(element);
-        const pos = tile.currentPos - total;
+        const mappedPos = visualTrayPosMap?.get(tile.id);
+        const pos = Math.max(0, (mappedPos !== undefined ? mappedPos : tile.currentPos) - total);
         const grid = game.getTrayGrid();
         const trayCols = grid.trayCols;
         const r = Math.floor(pos / trayCols);
         const c = pos % trayCols;
-        let trayWidth: number;
-        if (game._layoutTrayRect) { trayWidth = game._layoutTrayRect.width; }
-        else if (game.trayDiv) { const rect = game.trayDiv.getBoundingClientRect(); trayWidth = rect.width; game._layoutTrayRect = rect; }
-        else { trayWidth = boardRect.width; }
         const gapBetween = 4;
         const cellWidthPx = trayWidth / trayCols;
         const tileWidthPx = Math.max(20, cellWidthPx - gapBetween);
@@ -362,9 +410,9 @@ export function updateTileElementPosition(game: any, element: HTMLElement, tile:
         element.style.height = `${exactTileHeightPx.toFixed(1)}px`;
         element.style.transform = '';
         element.style.transformOrigin = '0 0';
-        element.style.zIndex = '1';
+        element.style.setProperty('--tile-z', '1');
     } else {
-        if (element.parentElement !== game.board) game.board.appendChild(element);
+        if (game.board && element.parentElement !== game.board) game.board.appendChild(element);
         const leftPx = (tile.boardX / 100) * (boardRect.width || 1);
         const topPx = (tile.boardY / 100) * (boardRect.height || 1);
         const tileData = game.getTileJigsawShape(tile.correctRow, tile.correctCol);
@@ -376,27 +424,107 @@ export function updateTileElementPosition(game: any, element: HTMLElement, tile:
         element.style.top = `${topPx.toFixed(1)}px`;
         element.style.transform = '';
         element.style.transformOrigin = '0 0';
-        element.style.zIndex = tile.currentPos === tile.id ? '2' : '3';
+        element.style.setProperty('--tile-z', tile.currentPos === tile.id ? '2' : '3');
+    }
+}
+
+export function batchUpdateTilePositions(
+    game: LayoutBoardHost,
+    updates: TilePositionUpdate[],
+    skipAnimation = false
+): void {
+    if (!updates || updates.length === 0) return;
+
+    const total = game.cols * game.rows;
+    const boardRect = getLayoutBoardRect(game);
+    const hasTrayTarget = updates.some((u) => u.tile.currentPos >= total);
+    const trayWidth = hasTrayTarget ? getLayoutTrayWidth(game, boardRect) : boardRect.width;
+    const hasTrayFilter = hasTrayTarget && Array.isArray(game.tiles) && (game._trayFilter === 'edge' || game._trayFilter === 'center');
+    const visualTrayPosMap = hasTrayFilter ? buildVisualTrayPositionMap(game) : null;
+    const isLiteMode = Boolean(game.lowPowerMode || game.puzzlePerfMode);
+    const osReducedMotion = Boolean(
+        typeof window !== 'undefined' &&
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    );
+    const skipForReduced = osReducedMotion || (Boolean(game.reducedMotion) && !isLiteMode);
+    const globalCanAnimate = !skipAnimation && !game._suppressLayoutReads && !skipForReduced;
+
+    // Phase 1: Batch ALL DOM geometry reads before mutating styles
+    const snapshots: Array<{
+        element: HTMLElement;
+        tile: PuzzleTileRef;
+        oldTransition: string;
+        beforeRect: DOMRect | null;
+        canAnimate: boolean;
+    }> = new Array(updates.length);
+
+    for (let i = 0; i < updates.length; i++) {
+        const { element, tile, skipAnimation: itemSkip } = updates[i];
+        const canAnimate = globalCanAnimate && !itemSkip && element.isConnected;
+        snapshots[i] = {
+            element,
+            tile,
+            oldTransition: element.style.transition,
+            beforeRect: canAnimate ? element.getBoundingClientRect() : null,
+            canAnimate,
+        };
     }
 
-    if (beforeConnected && canAnimate && beforeRect) {
-        const afterRect = element.getBoundingClientRect();
-        if (Math.abs(beforeRect.left - afterRect.left) > 1 || Math.abs(beforeRect.top - afterRect.top) > 1 || Math.abs(beforeRect.width - afterRect.width) > 1) {
-            const deltaX = beforeRect.left - afterRect.left;
-            const deltaY = beforeRect.top - afterRect.top;
-            const scaleX = beforeRect.width / (afterRect.width || 1);
-            const scaleY = beforeRect.height / (afterRect.height || 1);
-            element.animate([
-                { transform: `translate(${deltaX}px, ${deltaY}px) scale(${scaleX}, ${scaleY})` },
-                { transform: 'translate(0px, 0px) scale(1, 1)' }
-            ], {
-                duration: 600,
-                easing: 'cubic-bezier(0.34, 1.56, 0.64, 1)'
+    // Phase 2: Batch ALL DOM writes without interleaved layout reads
+    for (let i = 0; i < snapshots.length; i++) {
+        const snap = snapshots[i];
+        snap.element.style.setProperty('transition', 'none');
+        applyTilePositionStyles(game, snap.element, snap.tile, total, boardRect, trayWidth, visualTrayPosMap);
+    }
+
+    // Phase 3: Batch ALL post-write rect reads, then launch FLIP animations
+    const pendingAnims: Array<{ element: HTMLElement; dx: number; dy: number; sx: number; sy: number }> = [];
+    for (let i = 0; i < snapshots.length; i++) {
+        const snap = snapshots[i];
+        if (!snap.canAnimate || !snap.beforeRect) continue;
+        const afterRect = snap.element.getBoundingClientRect();
+        if (
+            Math.abs(snap.beforeRect.left - afterRect.left) > 1 ||
+            Math.abs(snap.beforeRect.top - afterRect.top) > 1 ||
+            Math.abs(snap.beforeRect.width - afterRect.width) > 1
+        ) {
+            pendingAnims.push({
+                element: snap.element,
+                dx: snap.beforeRect.left - afterRect.left,
+                dy: snap.beforeRect.top - afterRect.top,
+                sx: snap.beforeRect.width / (afterRect.width || 1),
+                sy: snap.beforeRect.height / (afterRect.height || 1),
             });
         }
     }
 
-    requestAnimationFrame(() => { element.style.transition = oldTransition || ''; });
+    for (let i = 0; i < pendingAnims.length; i++) {
+        const a = pendingAnims[i];
+        a.element.animate([
+            { transform: `translate(${a.dx}px, ${a.dy}px) scale(${a.sx}, ${a.sy})` },
+            { transform: 'translate(0px, 0px) scale(1, 1)' },
+        ], {
+            duration: isLiteMode ? 320 : 540,
+            easing: isLiteMode ? 'cubic-bezier(0.22, 1, 0.36, 1)' : 'cubic-bezier(0.34, 1.56, 0.64, 1)',
+        });
+    }
+
+    // Restore transitions in a single batched rAF instead of N separate callbacks
+    requestAnimationFrame(() => {
+        for (let i = 0; i < snapshots.length; i++) {
+            const snap = snapshots[i];
+            if (!snap.oldTransition || snap.oldTransition === 'none') {
+                snap.element.style.removeProperty('transition');
+            } else {
+                snap.element.style.setProperty('transition', snap.oldTransition);
+            }
+        }
+    });
+}
+
+export function updateTileElementPosition(game: any, element: HTMLElement, tile: any, skipAnimation = false): void {
+    batchUpdateTilePositions(game, [{ element, tile, skipAnimation }], skipAnimation);
 }
 
 export function swapTiles(game: any, id1: number, id2: number, skipStats = false): void {

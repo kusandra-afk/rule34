@@ -1,5 +1,14 @@
 import { icon } from '../../../shared/utils/icons';
 import { playSound } from './puzzleAudio';
+import { clearConfetti } from './puzzleConfetti';
+import type { TilePositionUpdate } from './puzzleDragLayout';
+import {
+    closeDesktopPopovers,
+    resetBoardView,
+    setTrayFilter,
+    syncTrayTileFilterVisibility,
+    updateProgressHUD,
+} from './puzzleDesktopTools';
 
 function clearIntroTimers(game: any): void {
     if (game.introHintTimer) { clearTimeout(game.introHintTimer); game.introHintTimer = null; }
@@ -50,7 +59,6 @@ function placeAllTilesInTray(game: any): void {
     game.tiles.forEach((tile: any) => {
         const el = game.tileElements.get(tile.id);
         if (el) {
-            el.style.zIndex = '';
             el.classList.remove('folding-to-tray');
         }
     });
@@ -59,6 +67,14 @@ function placeAllTilesInTray(game: any): void {
 
 function finalizeIntro(game: any, scrollToTray: boolean): void {
     game._suppressLayoutReads = false;
+    if (game.tiles && game.tileElements) {
+        game.tiles.forEach((tile: any) => {
+            const el = game.tileElements.get(tile.id);
+            if (el) {
+                el.classList.remove('folding-to-tray');
+            }
+        });
+    }
     game.compactTray();
     game.updateGroups();
     if (game._pendingResume) game.applyPendingResume();
@@ -73,6 +89,9 @@ function finalizeIntro(game: any, scrollToTray: boolean): void {
     game.updatePuzzleStatus('playing');
     game.updateLibraryButtonState?.();
     game.markResumeDirty?.();
+    game.scrollActiveDifficultyIntoView?.();
+    syncTrayTileFilterVisibility(game);
+    updateProgressHUD(game);
 
     if (game.isOnline && game.onlineManager) {
         const progress = game.getConnectionProgress();
@@ -80,9 +99,7 @@ function finalizeIntro(game: any, scrollToTray: boolean): void {
         game.onlineManager.updateOnlineHUD();
     }
 
-    if (scrollToTray && window.innerWidth >= 900 && game.trayDiv) {
-        game.trayDiv.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    }
+    void scrollToTray;
 }
 
 export function advanceFromPreview(game: any): void {
@@ -92,7 +109,13 @@ export function advanceFromPreview(game: any): void {
     clearIntroTimers(game);
     playSound('click');
 
-    if (game.reducedMotion) {
+    const isLiteMode = Boolean(game.lowPowerMode || game.puzzlePerfMode);
+    const osReducedMotion = Boolean(
+        typeof window !== 'undefined' &&
+        window.matchMedia &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    );
+    if (osReducedMotion || (game.reducedMotion && !isLiteMode)) {
         if (game.board) {
             game.board.classList.remove('intro-mode', 'cutting');
             game.board.style.backgroundImage = '';
@@ -102,10 +125,11 @@ export function advanceFromPreview(game: any): void {
         return;
     }
 
-    const CUTTING_MS = 900;
+    const CUTTING_MS = isLiteMode ? 480 : 900;
+    const WAVE_CLEANUP_MS = isLiteMode ? 320 : 460;
     const maxDiag = Math.max(0, (game.rows - 1) + (game.cols - 1));
-    const waveStepMs = Math.max(24, Math.min(48, Math.round(520 / (maxDiag + 1))));
-    const scatterTotalMs = (maxDiag + 1) * waveStepMs + 420;
+    const waveStepMs = Math.max(10, Math.min(48, Math.round((isLiteMode ? 300 : 520) / (maxDiag + 1))));
+    const scatterTotalMs = maxDiag * waveStepMs + WAVE_CLEANUP_MS + 30;
 
     if (game.boardContainer) game.boardContainer.classList.remove('awaiting-start');
     if (game.board) {
@@ -135,22 +159,29 @@ export function advanceFromPreview(game: any): void {
         const trayPositions = game.tiles.map((tile: any) => tile.currentPos);
         game.tiles.forEach((tile: any, i: number) => { tile.currentPos = i; });
         game.updateBoardSize(true);
+        // Re-enable batched GPU FLIP for each diagonal scatter wave (including low-power/perf mode)
+        game._suppressLayoutReads = false;
 
         for (let d = 0; d <= maxDiag; d++) {
             scheduleIntroTimer(game, currentId, () => {
                 if (d === 0 || d % 2 === 0) playSound('fold');
 
+                const waveUpdates: TilePositionUpdate[] = [];
                 game.tiles.forEach((tile: any, i: number) => {
                     if ((tile.correctRow + tile.correctCol) === d) {
                         tile.currentPos = trayPositions[i];
                         const el = game.tileElements.get(tile.id);
                         if (el) {
-                            el.style.zIndex = '100';
                             el.classList.add('folding-to-tray');
-                            game.updateTileElementPosition(el, tile);
+                            waveUpdates.push({ element: el, tile });
                         }
                     }
                 });
+                if (typeof game.batchUpdateTilePositions === 'function') {
+                    game.batchUpdateTilePositions(waveUpdates);
+                } else {
+                    waveUpdates.forEach(({ element, tile }) => game.updateTileElementPosition(element, tile));
+                }
 
                 game._trayTileCount = game.tiles.filter((t: any) => t.currentPos >= totalLocal).length;
                 if (game.dockCountLabel) {
@@ -162,12 +193,14 @@ export function advanceFromPreview(game: any): void {
                         if ((tile.correctRow + tile.correctCol) === d) {
                             const el = game.tileElements.get(tile.id);
                             if (el) {
-                                el.style.zIndex = '';
                                 el.classList.remove('folding-to-tray');
                             }
                         }
                     });
-                }, 460);
+                    if (d === maxDiag) {
+                        game.updateLibraryButtonState?.();
+                    }
+                }, WAVE_CLEANUP_MS);
             }, d * waveStepMs);
         }
 
@@ -206,7 +239,17 @@ export function initPuzzle(game: any): void {
     game.wasAutoSolved = false;
     game.isSurrendered = false;
     game.wasOverlappingLastCheck = false;
+    game._snapStreak = 0;
+    game._lastSnapTime = 0;
     game._trayGridDirty = true;
+    clearConfetti(game.overlay);
+    resetBoardView(game);
+    closeDesktopPopovers(game);
+    if (game._desktopRefs) {
+        setTrayFilter(game, 'all');
+    } else {
+        game._trayFilter = 'all';
+    }
 
     if (game.hintTimer) { clearTimeout(game.hintTimer); game.hintTimer = null; }
     if (game.hintCountInterval) { clearInterval(game.hintCountInterval); game.hintCountInterval = null; }
@@ -232,7 +275,7 @@ export function initPuzzle(game: any): void {
         game.hintBtn.innerHTML = `<span>${icon('eye', { size: 16 })}</span><span>Исходник</span>`;
     }
     if (game.board) {
-        game.board.classList.remove('won', 'cutting', 'solving');
+        game.board.classList.remove('won', 'won-wave', 'cutting', 'solving');
         if (Math.max(game.cols, game.rows) >= 6) { game.board.classList.add('size-large'); }
         else { game.board.classList.remove('size-large'); }
     }
@@ -262,6 +305,7 @@ export function initPuzzle(game: any): void {
     game.updateGroups();
     game._updatePosToTileMap();
     game.renderBoard();
+    updateProgressHUD(game);
     game.updateBoardSize();
 
     if (game.board) {
@@ -270,6 +314,7 @@ export function initPuzzle(game: any): void {
         game.board.style.backgroundSize = '100% 100%';
         game.board.style.backgroundPosition = 'center';
         game.board.style.backgroundRepeat = 'no-repeat';
+        game.board.style.opacity = '1';
     }
 
     if (game._pendingCoopSnapshot) {
@@ -387,14 +432,14 @@ export function updatePuzzleStatus(game: any, status: string, phaseMs?: number):
 }
 
 export function shuffle(game: any): void {
-    const total = game.tiles.length;
-    for (let step = 0; step < 200; step++) {
-        const idx1 = Math.floor(game.getRandom() * total);
-        const idx2 = Math.floor(game.getRandom() * total);
-        if (idx1 !== idx2) {
-            const temp = game.tiles[idx1].currentPos;
-            game.tiles[idx1].currentPos = game.tiles[idx2].currentPos;
-            game.tiles[idx2].currentPos = temp;
+    const tiles = game.tiles;
+    const total = tiles ? tiles.length : 0;
+    for (let i = total - 1; i > 0; i--) {
+        const j = Math.floor(game.getRandom() * (i + 1));
+        if (i !== j) {
+            const temp = tiles[i].currentPos;
+            tiles[i].currentPos = tiles[j].currentPos;
+            tiles[j].currentPos = temp;
         }
     }
     game.updateGroups();

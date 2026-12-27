@@ -1,6 +1,6 @@
 import { t } from '../../shared/i18n/i18n';
 import { setRangeGradient } from '../../shared/utils/utils';
-import { ensureExpertStylesEditor } from '../devtools/expertStylesEditorLoader';
+import { ensureExpertStylesEditor } from './expert/expertStylesEditorLoader';
 
 export interface SettingsTabsDeps {
     mountLivePreview: () => void;
@@ -275,7 +275,7 @@ export function initSettingsTabs({
 
         if (window.innerWidth <= 900 && typeof btn.scrollIntoView === 'function') {
             try {
-                btn.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+                btn.scrollIntoView({ block: 'nearest', inline: 'center' });
             } catch {
                 /* ignore scroll errors */
             }
@@ -284,6 +284,17 @@ export function initSettingsTabs({
         if (moveFocus) {
             btn.focus({ preventScroll: true });
         }
+    }
+
+    const tabsStrip = document.querySelector<HTMLElement>('.settings-tabs');
+    if (tabsStrip) {
+        const updateTabsScrollMask = (): void => {
+            const atEnd = tabsStrip.scrollWidth - tabsStrip.clientWidth - tabsStrip.scrollLeft <= 6;
+            tabsStrip.classList.toggle('is-scrolled-end', atEnd);
+        };
+        tabsStrip.addEventListener('scroll', updateTabsScrollMask, { passive: true });
+        window.addEventListener('resize', updateTabsScrollMask, { passive: true });
+        updateTabsScrollMask();
     }
 
     if (tabBtns.length > 0) {

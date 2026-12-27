@@ -5,7 +5,7 @@
 """
 from flask import Blueprint, request, jsonify, send_from_directory
 
-from handlers.core_utils import SAFE_SCREEN_DIR
+from core.storage import SAFE_SCREEN_DIR
 from services import safe_screen as safe_screen_service
 from services.errors import ApiError
 

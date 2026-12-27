@@ -1,10 +1,12 @@
 import { icon } from '../../../shared/utils/icons';
 import { showConfirmModal } from '../../../modals/confirmModal';
 import { restoreScroll } from '../../../shared/utils/scrollState';
-import { getActivePuzzleGame, setActivePuzzleGame, setPuzzleGameActive } from '../../../app/state/puzzleState';
+import { getActivePuzzleGame, setActivePuzzleGame, setPuzzleGameActive } from '../../../shared/state/puzzleState';
 import { stopPuzzleSounds } from './puzzleAudio';
+import { clearConfetti } from './puzzleConfetti';
 import { createPuzzleUI } from './puzzleDom';
 import {
+    batchUpdateTilePositions,
     clampBoardPercent,
     clampDragPointToBoard,
     clampTilePositionToBoard,
@@ -16,12 +18,14 @@ import {
     handleAutoScroll,
     stopAutoScroll,
     swapTiles,
+    type TilePositionUpdate,
     updateDragTargetHighlight,
     updateOverlaps,
     updateOverlapsNow,
     updatePosToTileMap,
     updateTileElementPosition,
 } from './puzzleDragLayout';
+import { disposePuzzleSpriteCache } from './puzzleSpriteCache';
 import { calculatePuzzleGrid, clampAspect, isGifPost, isGifUrl, resolvePostImageUrl } from './puzzleGrid';
 import {
     applyBoardSnapshot,
@@ -37,7 +41,13 @@ import {
     stopTimer,
 } from './puzzleSessionState';
 import { PuzzleStorage } from './puzzleStorage';
-import { injectPuzzleStyles } from './puzzleStyles';
+import '../../../styles/features/puzzle/board/base.css';
+import '../../../styles/features/puzzle/board/desktop-layout.css';
+import '../../../styles/features/puzzle/board/tiles.css';
+import '../../../styles/features/puzzle/board/controls-overlays.css';
+import '../../../styles/features/puzzle/board/mobile.css';
+import '../../../styles/features/puzzle/board/mobile-polish.css';
+import '../../../styles/features/puzzle/board/compact.css';
 import { PuzzleUI } from './puzzleUI';
 import {
     loadResource,
@@ -55,7 +65,7 @@ import {
 import { updateBoardSize } from './puzzleBoardSize';
 import { generateJigsawSeams, getJunction, getTileJigsawShape } from './puzzleJigsaw';
 import { advanceFromPreview, initPuzzle, skipIntro, updatePuzzleStatus, shuffle } from './puzzleInit';
-import { renderBoard } from './puzzleBoardRender';
+import { refreshBoardTileSprites, renderBoard } from './puzzleBoardRender';
 import {
     onTileClick,
     highlightTile,
@@ -69,6 +79,17 @@ import {
 } from './puzzleBoardActions';
 import { handleRemoteCoopMove, isTileRemoteLocked, handleRemoteCoopDrag, clearRemoteDrag } from './puzzleCoop';
 import { autoSolve, isPuzzleLayoutSolved, checkWin, onWin } from './puzzleWin';
+import {
+    closeDesktopPopovers,
+    resetBoardView,
+    setTrayFilter,
+    shuffleTrayTiles,
+    syncTrayTileFilterVisibility,
+    updateProgressHUD,
+    type DesktopPopoverName,
+    type DesktopToolsRefs,
+    type TrayFilterMode,
+} from './puzzleDesktopTools';
 
 export interface PuzzleGameOptions {
     gallery?: any;
@@ -94,6 +115,10 @@ export class PuzzleGame {
     horizSeams: any[];
     vertSeams: any[];
     tileElements: Map<any, HTMLElement>;
+    tileSprites: Map<number, HTMLCanvasElement>;
+    _spriteSourceUrl: string;
+    _spriteBuildToken: number;
+    _spriteBitmap: ImageBitmap | null;
     tileById: Map<any, any>;
     groupTiles: Map<any, any[]>;
     tileShapeCache: Map<string, any>;
@@ -141,9 +166,10 @@ export class PuzzleGame {
     _overlapFrame: number | null;
     _dragSuppressNextClick: boolean;
     _desktopDragState: any;
-    _desktopDragMoveHandler: ((e: any) => void) | null;
-    _desktopDragUpHandler: ((e: any) => void) | null;
+    _desktopDragMoveHandler: ((e: MouseEvent) => void) | null;
+    _desktopDragUpHandler: ((e: MouseEvent) => void) | null;
     _abortController: AbortController | null;
+    _uiAbortController: AbortController | null = null;
     _posToTileMap: Map<number, any>;
     _dragRAFId: number | null;
     _boardHToW: number;
@@ -177,6 +203,16 @@ export class PuzzleGame {
     _resumeVisibilityBound: (() => void) | null = null;
     _wheelHandler: ((e: WheelEvent) => void) | null = null;
     resizeObserver: ResizeObserver | null = null;
+    _trayFilter: TrayFilterMode = 'all';
+    _snapStreak = 0;
+    _lastSnapTime = 0;
+    _boardZoom: number = 1;
+    _boardPanX: number = 0;
+    _boardPanY: number = 0;
+    _spacePanActive: boolean = false;
+    _spacePanUsed: boolean = false;
+    _openPopover: DesktopPopoverName = null;
+    _desktopRefs?: DesktopToolsRefs;
 
     constructor(
         post: any,
@@ -213,6 +249,10 @@ export class PuzzleGame {
         this.horizSeams = [];
         this.vertSeams = [];
         this.tileElements = new Map();
+        this.tileSprites = new Map();
+        this._spriteSourceUrl = '';
+        this._spriteBuildToken = 0;
+        this._spriteBitmap = null;
         this.tileById = new Map();
         this.groupTiles = new Map();
         this.tileShapeCache = new Map();
@@ -273,11 +313,11 @@ export class PuzzleGame {
         this._desktopDragMoveHandler = null;
         this._desktopDragUpHandler = null;
         this._abortController = null;
+        this._uiAbortController = new AbortController();
         this._posToTileMap = new Map();
         this._dragRAFId = null;
         this._boardHToW = 1 / (this.aspectRatio || 1);
         this._resizeHandler = null;
-        injectPuzzleStyles();
     }
 
     _isGifUrl(url: string) {
@@ -338,11 +378,29 @@ export class PuzzleGame {
             btn.onclick = () => this.changeDifficulty(d.target);
             selector.appendChild(btn);
         });
+        this.scrollActiveDifficultyIntoView();
+        this.updateProgressHUD();
+    }
+
+    scrollActiveDifficultyIntoView() {
+        const root = this.overlay || document.querySelector('.puzzle-overlay');
+        if (!root) return;
+        const selector = root.querySelector('.puzzle-difficulty-selector') as HTMLElement | null;
+        const activeBtn = selector?.querySelector('.puzzle-diff-btn.active') as HTMLElement | null;
+        if (!selector || !activeBtn) return;
+        requestAnimationFrame(() => {
+            if (!this.overlay) return;
+            const maxScroll = Math.max(0, selector.scrollWidth - selector.clientWidth);
+            if (maxScroll <= 0) return;
+            const centered = activeBtn.offsetLeft - (selector.clientWidth - activeBtn.offsetWidth) / 2;
+            selector.scrollLeft = Math.max(0, Math.min(maxScroll, centered));
+        });
     }
 
     _bindHorizontalWheel(root: (HTMLElement & { _horizontalWheelBound?: boolean }) | null) {
         if (!root || root._horizontalWheelBound) return;
         root._horizontalWheelBound = true;
+        const signal = this._uiAbortController?.signal;
         root.addEventListener(
             'wheel',
             (e: WheelEvent) => {
@@ -355,7 +413,7 @@ export class PuzzleGame {
                 row.scrollLeft = before + e.deltaY;
                 if (row.scrollLeft !== before) e.preventDefault();
             },
-            { passive: false }
+            signal ? { passive: false, signal } : { passive: false }
         );
     }
 
@@ -543,6 +601,10 @@ export class PuzzleGame {
         return renderBoard(this);
     }
 
+    _refreshTileSprites() {
+        return refreshBoardTileSprites(this);
+    }
+
     onTileClick(tileId: any, e?: MouseEvent) {
         return onTileClick(this, tileId, e);
     }
@@ -641,6 +703,10 @@ export class PuzzleGame {
         return clampTilePositionToBoard(this, leftPct, topPct, tile);
     }
 
+    batchUpdateTilePositions(updates: TilePositionUpdate[], skipAnimation = false) {
+        batchUpdateTilePositions(this, updates, skipAnimation);
+    }
+
     updateTileElementPosition(element: HTMLElement, tile: any, skipAnimation = false) {
         updateTileElementPosition(this, element, tile, skipAnimation);
     }
@@ -665,6 +731,30 @@ export class PuzzleGame {
         updateOverlapsNow(this);
     }
 
+    updateProgressHUD() {
+        updateProgressHUD(this);
+    }
+
+    shuffleTray() {
+        shuffleTrayTiles(this);
+    }
+
+    setTrayFilter(mode: TrayFilterMode) {
+        setTrayFilter(this, mode);
+    }
+
+    syncTrayFilterVisibility() {
+        syncTrayTileFilterVisibility(this);
+    }
+
+    resetBoardView() {
+        resetBoardView(this);
+    }
+
+    closeDesktopPopovers() {
+        closeDesktopPopovers(this);
+    }
+
     toggleHint() {
         if (!this.isPlaying || this.isSolving) return;
         if (this.isHintActive) {
@@ -684,6 +774,7 @@ export class PuzzleGame {
             hintBtn.disabled = false;
             hintBtn.innerHTML = `<span>${icon('eye', { size: 16 })}</span><span>Исходник</span>`;
         }
+        this.updateProgressHUD();
     }
 
     stopHint() {
@@ -704,6 +795,7 @@ export class PuzzleGame {
             hintBtn.disabled = false;
             hintBtn.innerHTML = `<span>${icon('eye', { size: 16 })}</span><span>Исходник</span>`;
         }
+        this.updateProgressHUD();
     }
 
     startHintCooldown() {
@@ -714,6 +806,7 @@ export class PuzzleGame {
             hintBtn.classList.remove('active-toggle');
             hintBtn.innerHTML = `<span>${icon('eye', { size: 16 })}</span><span>Исходник</span>`;
         }
+        this.updateProgressHUD();
     }
 
     async changeDifficulty(newSize: number) {
@@ -748,6 +841,7 @@ export class PuzzleGame {
 
     updateStats() {
         if (this.movesLabel) this.movesLabel.textContent = String(this.moves);
+        this.updateProgressHUD();
     }
 
     saveResumeSnapshot() {
@@ -820,6 +914,9 @@ export class PuzzleGame {
         }
         this.isPlaying = false;
         this.gameId = null;
+        this._spriteBuildToken++;
+        disposePuzzleSpriteCache(this);
+        clearConfetti(this.overlay);
         stopPuzzleSounds();
         this._stopResumeAutosave();
         if (this._remoteDrags) {
@@ -844,6 +941,21 @@ export class PuzzleGame {
             this._abortController.abort();
             this._abortController = null;
         }
+        if (this._uiAbortController) {
+            this._uiAbortController.abort();
+            this._uiAbortController = null;
+        }
+        if (this._desktopDragMoveHandler) {
+            window.removeEventListener('mousemove', this._desktopDragMoveHandler);
+            this._desktopDragMoveHandler = null;
+        }
+        if (this._desktopDragUpHandler) {
+            window.removeEventListener('mouseup', this._desktopDragUpHandler);
+            this._desktopDragUpHandler = null;
+        }
+        const staleDragClone = document.getElementById('puzzle-drag-clone');
+        if (staleDragClone) staleDragClone.remove();
+        this._desktopDragState = null;
         if (this._overlapFrame) {
             cancelAnimationFrame(this._overlapFrame);
             this._overlapFrame = null;

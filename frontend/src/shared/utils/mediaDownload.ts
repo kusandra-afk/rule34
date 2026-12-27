@@ -15,6 +15,8 @@
 // В браузере файл читается через fetch по частям и сохраняется как blob.
 
 import type { R34DownloadBridge } from '../types/android';
+import { proxyUrl as rule34ProxyUrl } from '../services/api';
+import { IS_WEB } from '../runtime';
 
 const DOWNLOAD_TIMEOUT_MS = 5 * 60 * 1000;
 const POLL_MS = 350;
@@ -58,7 +60,7 @@ function buildDownloadName(post: DownloadPost): string {
 }
 
 function proxyUrl(post: DownloadPost): string {
-    return `/proxy?url=${encodeURIComponent(post.file_url)}`;
+    return rule34ProxyUrl(post.file_url);
 }
 
 function sleep(ms: number): Promise<void> {
@@ -68,6 +70,10 @@ function sleep(ms: number): Promise<void> {
 // Обычная ссылка: так работало до появления прогресса. Нужна как запасной
 // путь, если оболочка или сервер не дали скачать по-новому.
 function legacyDownload(post: DownloadPost): void {
+    if (IS_WEB) {
+        window.open(post.file_url, '_blank', 'noopener,noreferrer');
+        return;
+    }
     const link = document.createElement('a');
     link.href = proxyUrl(post);
     link.download = buildDownloadName(post);

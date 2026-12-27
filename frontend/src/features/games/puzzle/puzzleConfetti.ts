@@ -1,7 +1,6 @@
 // ============================================================
-// Confetti Animation Engine
+// Confetti Animation Engine (DPR-synced, reduced-motion aware)
 // ============================================================
-let _cachedConfettiPerfMode: boolean | null = null;
 
 interface ConfettiPiece {
     x: number;
@@ -18,24 +17,43 @@ interface ConfettiPiece {
     rotationSpeed: number;
 }
 
-export function spawnConfetti(container: HTMLElement): void {
-    if (_cachedConfettiPerfMode === null) {
-        _cachedConfettiPerfMode = localStorage.getItem('r34_low_power_mode') === 'true' || localStorage.getItem('r34_reduced_motion') === 'true' || localStorage.getItem('r34_puzzle_perf_mode') === 'true';
+export function shouldSkipConfetti(): boolean {
+    try {
+        if (typeof localStorage !== 'undefined') {
+            if (
+                localStorage.getItem('r34_low_power_mode') === 'true' ||
+                localStorage.getItem('r34_reduced_motion') === 'true' ||
+                localStorage.getItem('r34_puzzle_perf_mode') === 'true'
+            ) {
+                return true;
+            }
+        }
+    } catch {
+        // ignore storage access errors
     }
-    if (_cachedConfettiPerfMode) return;
+    if (
+        typeof window !== 'undefined' &&
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    ) {
+        return true;
+    }
+    return false;
+}
 
-    const existingCanvas = container.querySelector('.puzzle-confetti-canvas');
-    if (existingCanvas) existingCanvas.remove();
+export function clearConfetti(container: HTMLElement | null | undefined): void {
+    if (!container) return;
+    container.querySelectorAll('.puzzle-confetti-canvas').forEach((node) => node.remove());
+}
+
+export function spawnConfetti(container: HTMLElement | null | undefined): void {
+    if (!container) return;
+    clearConfetti(container);
+    if (shouldSkipConfetti()) return;
 
     const canvas = document.createElement('canvas');
     canvas.className = 'puzzle-confetti-canvas';
-    canvas.style.position = 'fixed';
-    canvas.style.top = '0';
-    canvas.style.left = '0';
-    canvas.style.width = '100%';
-    canvas.style.height = '100%';
-    canvas.style.pointerEvents = 'none';
-    canvas.style.zIndex = '60000';
+    canvas.setAttribute('aria-hidden', 'true');
     container.appendChild(canvas);
 
     const ctx = canvas.getContext('2d');
@@ -43,13 +61,26 @@ export function spawnConfetti(container: HTMLElement): void {
         canvas.remove();
         return;
     }
-    const width = canvas.width = window.innerWidth;
-    const height = canvas.height = window.innerHeight;
 
-    const accentColor = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#ff3b6b';
-    const accentAltColor = getComputedStyle(document.documentElement).getPropertyValue('--accent-alt').trim() || '#ff5e8c';
+    const dpr = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
+    let width = window.innerWidth;
+    let height = window.innerHeight;
+    const syncCanvasSize = (): void => {
+        width = window.innerWidth;
+        height = window.innerHeight;
+        canvas.width = Math.round(width * dpr);
+        canvas.height = Math.round(height * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    };
+    syncCanvasSize();
 
-    const colors = [
+    const rootStyle = getComputedStyle(document.documentElement);
+    const accentColor = rootStyle.getPropertyValue('--accent').trim() || '#ff3b6b';
+    const accentAltColor = rootStyle.getPropertyValue('--accent-alt').trim() || '#ff5e8c';
+
+    const festiveRoot = document.documentElement;
+    const festive = festiveRoot.dataset.festive === 'on' && festiveRoot.dataset.festiveGames !== 'off';
+    const colors = festive ? ['#e5484d', '#30a46c', '#f5c451', '#b8e3ff', '#f4f8ff'] : [
         accentColor,
         accentAltColor,
         '#f59e0b',
@@ -57,7 +88,7 @@ export function spawnConfetti(container: HTMLElement): void {
         '#3b82f6',
         '#f472b6',
         '#a78bfa',
-        '#22d3ee'
+        '#22d3ee',
     ];
     const pieces: ConfettiPiece[] = [];
 
@@ -79,16 +110,30 @@ export function spawnConfetti(container: HTMLElement): void {
             width: Math.random() * 8 + 6,
             height: Math.random() * 14 + 6,
             rotation: Math.random() * Math.PI * 2,
-            rotationSpeed: Math.random() * 0.04 - 0.02
+            rotationSpeed: Math.random() * 0.04 - 0.02,
         });
     }
 
     let animationFrameId = 0;
+    const abortController = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    if (abortController) {
+        window.addEventListener('resize', syncCanvasSize, { passive: true, signal: abortController.signal });
+    }
+
     const startTime = Date.now();
     const duration = 4000;
 
+    const cleanup = (): void => {
+        if (animationFrameId) {
+            cancelAnimationFrame(animationFrameId);
+            animationFrameId = 0;
+        }
+        abortController?.abort();
+        canvas.remove();
+    };
+
     function drawStar(c: CanvasRenderingContext2D, cx: number, cy: number, spikes: number, outerRadius: number, innerRadius: number): void {
-        let rot = Math.PI / 2 * 3;
+        let rot = (Math.PI / 2) * 3;
         const step = Math.PI / spikes;
         c.beginPath();
         c.moveTo(cx, cy - outerRadius);
@@ -105,13 +150,12 @@ export function spawnConfetti(container: HTMLElement): void {
 
     function update(): void {
         if (!canvas.isConnected) {
-            cancelAnimationFrame(animationFrameId);
+            cleanup();
             return;
         }
         const elapsed = Date.now() - startTime;
         if (elapsed > duration) {
-            cancelAnimationFrame(animationFrameId);
-            canvas.remove();
+            cleanup();
             return;
         }
 
@@ -134,9 +178,6 @@ export function spawnConfetti(container: HTMLElement): void {
             ctx!.rotate(p.rotation);
             ctx!.fillStyle = p.color;
 
-            ctx!.shadowBlur = 6;
-            ctx!.shadowColor = p.color;
-
             if (elapsed > duration - 1000) {
                 ctx!.globalAlpha = 1 - (elapsed - (duration - 1000)) / 1000;
             } else {
@@ -158,7 +199,7 @@ export function spawnConfetti(container: HTMLElement): void {
         if (active) {
             animationFrameId = requestAnimationFrame(update);
         } else {
-            canvas.remove();
+            cleanup();
         }
     }
     update();

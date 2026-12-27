@@ -2,6 +2,8 @@ import { setRangeGradient } from '../../shared/utils/utils';
 import { icon } from '../../shared/utils/icons';
 import { showConfirmModal } from '../../modals/confirmModal';
 import { showToast } from '../../shared/utils/toast';
+import { IS_WEB } from '../../shared/runtime';
+import { clearWebCredentials } from '../../shared/services/webCreds';
 import {
     initBackupSettings,
     type BackupGalleryControllerLike,
@@ -55,8 +57,7 @@ export function initSystemSettings(options: SystemSettingsOptions = {}): void {
     const { signal } = infoHelpAbort;
 
     // 11. Кнопка сброса настроек API (во вкладке «Система и отладка»)
-    const settingsResetApiBtn =
-        document.getElementById('settingsResetApiBtn') || document.getElementById('settingsResetBtn');
+    const settingsResetApiBtn = document.getElementById('settingsResetApiBtn');
     if (settingsResetApiBtn) {
         settingsResetApiBtn.addEventListener('click', async () => {
             const confirmed = await showConfirmModal(
@@ -112,7 +113,12 @@ export function initSystemSettings(options: SystemSettingsOptions = {}): void {
             e.preventDefault();
             const confirmed = await showConfirmModal('Выход из аккаунта', 'Вы уверены, что хотите выйти из аккаунта?');
             if (confirmed) {
-                window.location.href = '/logout';
+                if (IS_WEB) {
+                    clearWebCredentials();
+                    window.location.replace('login.html');
+                } else {
+                    window.location.href = '/logout';
+                }
             }
         }, { signal });
     }

@@ -9,6 +9,7 @@ export interface R34AppShellBridge {
   enterFullscreen(): void;
   exitFullscreen(): void;
   keepAwake(on: boolean): void;
+  setLauncherIcon?(variant: 'default' | 'winter'): void;
 }
 
 export interface R34ClipboardBridge {

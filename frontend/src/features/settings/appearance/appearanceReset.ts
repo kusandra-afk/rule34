@@ -1,7 +1,7 @@
 import { setRangeGradient } from '../../../shared/utils/utils';
 import { showToast } from '../../../shared/utils/toast';
 import { showConfirmModal } from '../../../modals/confirmModal';
-import { getExpertStylesEditor } from '../../devtools/expertStylesEditorLoader';
+import { getExpertStylesEditor } from '../expert/expertStylesEditorLoader';
 
 export interface AppearanceResetDeps {
     applyThemeSettings: () => void;

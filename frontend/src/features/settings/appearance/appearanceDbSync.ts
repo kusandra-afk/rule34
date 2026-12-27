@@ -1,5 +1,6 @@
 import { dbSync, type DbSyncProvider } from '../../../shared/services/dbSync';
-import { saveSyncConfigToServer } from '../../../app/init/initServerSync';
+import { saveSyncConfigToServer } from '../../../shared/services/serverSync';
+import { apiFetch } from '../../../shared/services/backend';
 
 function getSelectedProvider(): DbSyncProvider {
     const el = document.getElementById('settingsDbProvider') as HTMLSelectElement | null;
@@ -96,7 +97,7 @@ export function initAppearanceDbSync(): void {
             if (!enabled) {
                 setStatus('Синхронизация выключена (данные хранятся только локально).', 'warning');
             } else if (url) {
-                setStatus('✓ Синхронизация включена.', 'success');
+                setStatus('Переключатель включён; сохраните настройки для проверки БД и загрузки данных.', 'warning');
             }
         }, { signal });
     }
@@ -111,33 +112,95 @@ export function initAppearanceDbSync(): void {
             saveBtn.disabled = true;
             setStatus('Сохранение...', 'accent');
 
-            localStorage.setItem('r34_db_provider', provider);
-            localStorage.setItem('r34_db_url', url);
-            localStorage.setItem('r34_db_token', token);
-            dbSync.updateSettings(enabled, url, token, provider);
+            try {
+                localStorage.setItem('r34_db_provider', provider);
+                localStorage.setItem('r34_db_url', url);
+                localStorage.setItem('r34_db_token', token);
+                dbSync.updateSettings(enabled, url, token, provider);
 
-            await saveSyncConfigToServer(url, token, provider, enabled);
+                await saveSyncConfigToServer(url, token, provider, enabled);
 
-            saveBtn.disabled = false;
-
-            if (!url) {
-                setStatus('✓ Настройки синхронизации очищены!', 'success');
-                return;
-            }
-
-            setStatus('Проверка соединения...', 'accent');
-
-            const testRes = await dbSync.testConnection(url, token, provider);
-            if (testRes.ok) {
-                const detail = testRes.message ? ` ${testRes.message}` : '';
-                if (enabled) {
-                    setStatus(`✓ Синхронизация активна!${detail}`, 'success');
-                    void dbSync.initializeTables();
-                } else {
-                    setStatus(`⚠ Соединение есть, но переключатель выключен.${detail}`, 'warning');
+                if (!url) {
+                    setStatus('✓ Настройки синхронизации очищены!', 'success');
+                    return;
                 }
-            } else {
-                setStatus('✓ Сохранено! (' + (testRes.error || 'проверьте параметры') + ')', 'warning');
+
+                setStatus('Проверка соединения...', 'accent');
+
+                const testRes = await dbSync.testConnection(url, token, provider);
+                if (testRes.ok) {
+                    const detail = testRes.message ? ` ${testRes.message}` : '';
+                    if (enabled) {
+                        try {
+                            setStatus('Проверка таблиц и загрузки данных...', 'accent');
+                            const tablesReady = await dbSync.initializeTables();
+                            if (!tablesReady) {
+                                setStatus('Сервер доступен, но проверка таблиц/чтения SQL не прошла.', 'warning');
+                                return;
+                            }
+
+                            const [favoritesResponse, puzzlesResponse] = await Promise.all([
+                                apiFetch('/api/my-favorites', { cache: 'no-store' }),
+                                apiFetch('/api/puzzle-completed', { cache: 'no-store' }),
+                            ]);
+                            if (!favoritesResponse.ok || !puzzlesResponse.ok) {
+                                setStatus(
+                                    `Подключение есть, но не удалось загрузить данные (избранное: HTTP ${favoritesResponse.status}, пазлы: HTTP ${puzzlesResponse.status}).`,
+                                    'warning',
+                                );
+                                return;
+                            }
+
+                            const [favoritesData, puzzlesData] = await Promise.all([
+                                favoritesResponse.json() as Promise<{
+                                    favorites?: unknown[];
+                                    syncError?: string;
+                                }>,
+                                puzzlesResponse.json() as Promise<{
+                                    puzzles?: unknown[];
+                                    syncError?: string;
+                                }>,
+                            ]);
+                            const syncError = favoritesData.syncError || puzzlesData.syncError;
+                            if (
+                                syncError ||
+                                !Array.isArray(favoritesData.favorites) ||
+                                !Array.isArray(puzzlesData.puzzles)
+                            ) {
+                                setStatus(
+                                    `Подключение есть, но синхронизация данных не прошла: ${syncError || 'неверный ответ API'}`,
+                                    'warning',
+                                );
+                                return;
+                            }
+                            setStatus(
+                                `✓ Синхронизация активна. Избранное: ${favoritesData.favorites.length}, пазлы: ${puzzlesData.puzzles.length}.${detail}`,
+                                'success',
+                            );
+                        } catch (error) {
+                            console.error('[DB Sync] Verification failed:', error);
+                            setStatus(
+                                `Подключение есть, но не удалось проверить загрузку: ${error instanceof Error ? error.message : String(error)}`,
+                                'warning',
+                            );
+                        }
+                    } else {
+                        setStatus(`⚠ Соединение есть, но переключатель выключен.${detail}`, 'warning');
+                    }
+                } else {
+                    setStatus(
+                        'Настройки сохранены, но проверка БД не пройдена: ' + (testRes.error || 'проверьте параметры'),
+                        'warning',
+                    );
+                }
+            } catch (error) {
+                console.error('[DB Sync] Settings verification failed:', error);
+                setStatus(
+                    `Не удалось проверить настройки: ${error instanceof Error ? error.message : String(error)}`,
+                    'warning',
+                );
+            } finally {
+                saveBtn.disabled = false;
             }
         }, { signal });
     }

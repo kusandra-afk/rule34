@@ -1,5 +1,5 @@
 import { fetchPuzzleCompleted } from '../../../shared/services/api';
-import { makeCustomDropdown } from '../../search/customDropdown';
+import { makeCustomDropdown } from '../../../shared/ui/customDropdown';
 import { localeTag, t } from '../../../shared/i18n/i18n';
 import { icon } from '../../../shared/utils/icons';
 import { showConfirmModal } from '../../../modals/confirmModal';
@@ -14,6 +14,7 @@ import {
     releaseModalOpen,
 } from './puzzleModalUtils';
 import { showPuzzleStats } from './puzzleStatsModal';
+import { apiFetch } from '../../../shared/services/backend';
 
 function ruPlural(n: number, one: string, few: string, many: string): string {
     const abs = Math.abs(Math.trunc(Number(n) || 0));
@@ -97,7 +98,7 @@ async function confirmClear(_puzzleGame: any, completedPuzzles: any[]): Promise<
     );
     if (!confirmed) return completedPuzzles;
     try {
-        const resp = await fetch('/api/puzzle-completed', {
+        const resp = await apiFetch('/api/puzzle-completed', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ puzzles: [] }),

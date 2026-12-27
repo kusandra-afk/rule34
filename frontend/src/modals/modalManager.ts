@@ -4,7 +4,7 @@
  * Tab focus trapping, and focus restoration across all application dialogs.
  */
 
-import { isSafeScreenActive } from '../app/state/safeScreenState';
+import { isSafeScreenActive } from '../shared/state/safeScreenState';
 import { rememberScrollAt, restoreScroll } from '../shared/utils/scrollState';
 
 export interface ManagedModalEntry {

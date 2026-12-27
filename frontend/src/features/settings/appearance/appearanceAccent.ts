@@ -116,6 +116,9 @@ export function initAppearanceAccent({
             }
         }
         if (manual && document.activeElement !== manual) manual.value = cur;
+        if (manual) {
+            manual.classList.toggle('r34-hidden', select ? select.value !== '__custom__' : false);
+        }
     };
 
     // То же для фона: пресеты в редакторе стилей меняют тему целиком
@@ -131,6 +134,9 @@ export function initAppearanceAccent({
     if (settingsBgSelect) {
         settingsBgSelect.addEventListener('change', () => {
             const val = settingsBgSelect.value;
+            if (settingsBgManual) {
+                settingsBgManual.classList.toggle('r34-hidden', val !== '__custom__');
+            }
             // Пункт «Свой фон» — это не тема, а состояние: менять ничего
             // не нужно, значение уже в поле ручного ввода.
             if (val === '__custom__') return;

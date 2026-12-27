@@ -144,7 +144,7 @@
   --press-duration: 90ms;
 
   /* ── Адаптивные цвета текста (вычисляются в JS на основе WCAG & YIQ) ── */
-  --btn-primary-color: #ffffff;
+  --btn-primary-color: #0a0b10;
   --btn-secondary-color: #ffffff;
   --tag-text-color: #ffffff;
   --card-text-color: #ffffff;
@@ -482,8 +482,6 @@ h1 {
   font-weight: 600;
   cursor: pointer;
   transition: background-color 0.22s var(--ease), color 0.22s var(--ease), box-shadow 0.22s var(--ease), transform 0.15s var(--ease);
-  will-change: transform, background-color;
-  transform: translateZ(0);
 }
 
 .app-mode-btn svg {

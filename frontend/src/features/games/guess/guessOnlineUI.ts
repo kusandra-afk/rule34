@@ -2,12 +2,19 @@
  * UI для онлайн-режима "Больше / Меньше".
  */
 import { showToast, type ToastType } from '../../../shared/utils/toast';
+import { IS_WEB } from '../../../shared/runtime';
+import {
+    requestGuessClassification,
+    type GuessClassificationResult,
+} from './guessClassification';
 import { prettifyTag } from './guessGame';
 import { icon } from '../../../shared/utils/icons';
 import { hasCustomTurnConfigured } from '../../../shared/config/networkConfig';
 import { localeTag } from '../../../shared/i18n/i18n';
 import { copyText } from '../../../shared/utils/clipboard';
 import { lockPageScroll, releasePageScroll } from '../../../shared/utils/backgroundPause';
+import { openGameChoiceModal } from '../gameLaunchers';
+import { mountRoomDirectory, type ListedRoom } from '../roomDirectory';
 import {
     ONLINE_SYNC_TEXT,
     createGameShellElements,
@@ -44,6 +51,7 @@ function typeIcon(name: string, size = 12): string {
 }
 
 const TARGET_SCORE_OPTIONS = [5, 10, 15, 20];
+let webClassificationNoticeShown = false;
 
 function escapeHtml(str: unknown): string {
     const div = document.createElement('div');
@@ -51,16 +59,17 @@ function escapeHtml(str: unknown): string {
     return div.innerHTML;
 }
 
-async function classifyEntry(entry: any): Promise<any> {
+async function classifyEntry(entry: any): Promise<GuessClassificationResult | null> {
     try {
-        const resp = await fetch('/api/game/classify', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ characterTag: entry.tag, copyrightTags: entry.copyrightTags }),
-        });
-        if (!resp.ok) return null;
-        const data = await resp.json();
-        return data && data.ok ? data.result : null;
+        const outcome = await requestGuessClassification(entry.tag, entry.copyrightTags);
+        if (!outcome.result) {
+            if (IS_WEB && outcome.status === 503 && !webClassificationNoticeShown) {
+                webClassificationNoticeShown = true;
+                showToast('Определение франшизы временно недоступно в веб-версии.', 'info');
+            }
+            return null;
+        }
+        return outcome.result;
     } catch {
         return null;
     }
@@ -76,8 +85,11 @@ export class GuessOnlineUI {
     }
 
     static _escHandler: ((e: KeyboardEvent) => void) | null = null;
+    static _roomDirectoryCleanup: (() => void) | null = null;
 
     static closeModal(): void {
+        GuessOnlineUI._roomDirectoryCleanup?.();
+        GuessOnlineUI._roomDirectoryCleanup = null;
         if (GuessOnlineUI._escHandler) {
             document.removeEventListener('keydown', GuessOnlineUI._escHandler);
             GuessOnlineUI._escHandler = null;
@@ -190,6 +202,7 @@ export class GuessOnlineUI {
             createPasswordInputId: 'gzCreatePasswordInput',
             createBtnId: 'gzCreateBtn',
             backBtnId: 'gzBackBtn',
+            roomDirectoryId: 'gzRoomDirectory',
         });
 
         let targetScore = TARGET_SCORE_OPTIONS[0];
@@ -256,6 +269,14 @@ export class GuessOnlineUI {
             }
         };
 
+        const turnNoticeBtn = card.querySelector<HTMLButtonElement>('[data-action="open-turn-settings"]');
+        if (turnNoticeBtn) {
+            turnNoticeBtn.onclick = () => {
+                GuessOnlineUI._leaveAndClose(onlineMgr);
+                void openGameChoiceModal(undefined, undefined, { openTurnSettings: true });
+            };
+        }
+
         const handleCreate = async () => {
             const rawCustom = customScoreInput.value.trim();
             let chosenTarget = targetScore;
@@ -316,6 +337,24 @@ export class GuessOnlineUI {
                 GuessOnlineUI.renderLobbySetupUI(onlineMgr);
             }
         };
+
+        const roomDirectory = card.querySelector<HTMLElement>('#gzRoomDirectory');
+        if (roomDirectory) {
+            GuessOnlineUI._roomDirectoryCleanup = mountRoomDirectory(
+                roomDirectory,
+                'guess',
+                (room: ListedRoom) => {
+                    const codeInput = card.querySelector<HTMLInputElement>('#gzJoinCodeInput');
+                    const passwordInput = card.querySelector<HTMLInputElement>('#gzJoinPasswordInput');
+                    const joinButton = card.querySelector<HTMLButtonElement>('#gzJoinBtn');
+                    if (!codeInput || !passwordInput || !joinButton) return;
+                    codeInput.value = room.id;
+                    passwordInput.value = '';
+                    if (room.hasPassword) passwordInput.focus();
+                    else joinButton.click();
+                },
+            );
+        }
     }
 
     static renderWaitingRoom(onlineMgr: any): void {
