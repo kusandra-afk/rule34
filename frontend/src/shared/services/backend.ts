@@ -18,7 +18,10 @@ export function resolveWorkerApiUrl(path: string, isWebRuntime = IS_WEB): string
     return null;
   }
 
-  const apiBase = import.meta.env.VITE_API_BASE?.trim();
+  const apiBase = import.meta.env.VITE_API_BASE?.trim() ||
+    (SHARED_ROOM_PATHS.has(pathname)
+      ? 'https://rule34-gallery-api.rule34-gallery.workers.dev'
+      : '');
   return apiBase ? new URL(path, apiBase).toString() : null;
 }
 
