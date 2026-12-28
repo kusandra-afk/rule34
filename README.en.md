@@ -293,6 +293,8 @@ browser-tab favicon and APK launcher icon—switches to its winter version.
 - `package.json` — frontend build, typecheck, and sync scripts.
 - `requirements.txt` — Python dependencies.
 - `run_termux.sh`, `run_windows.bat` — launchers (Android/Windows).
+- `README.en.md`, `CHANGELOG.md` — English README and version history.
+- `AGENTS.md` — rules for AI agents (details in `docs/architecture/RULES.md`).
 - `LICENSE` — MIT.
 
 ### Backend
@@ -306,6 +308,7 @@ browser-tab favicon and APK launcher icon—switches to its winter version.
 - `src/app/` — entry points, composition wiring, and error boundaries.
 - `src/pages/` — `LoginPage.tsx`.
 - `src/features/<feature>/` — isolated areas such as `gallery/`, `search/`, `navigation/`, `safeScreen/`, `settings/`, `games/`, `festive/`, and `devtools/`.
+- `src/features/games/` — game menu, the Online tab, the online-game registry (`onlineGames.ts`), and room directory; `puzzle/`, `guess/` (Higher / Lower), and `watch/` (Watch Together) hold each game.
 - `src/modals/` — shared modal views and controllers.
 - `src/shared/` — reusable `config/`, `events.ts`, `state/`, `ui/`, `services/`, `i18n/`, `theme/`, `types/`, `utils/`, and `effects/`.
 - `src/styles/features/<feature>/` — feature styles, imported in cascade order through the styles entry point.
@@ -325,7 +328,7 @@ and verify that DOM ID lookups have a definition in HTML, JSX, or dynamic markup
 - The web build is a static Cloudflare Pages site; a Worker with D1 handles game APIs and online-room discovery.
 
 ### Other
-- `game_data/` — cached game data; `safe_screen/` — safe screen files; `android/` — Android shell (Chaquopy + WebView, packages `R34/`); `tests/` — self-checking suite (`run_tests.py`, `README.en.md`).
+- `game_data/` — cached game data; `safe_screen/` — safe screen files (created at runtime, not in git); `docs/architecture/` — `RULES.md`, `PROJECT_MAP.md`, `INLINE_BASELINE.json`; `docs/screenshots/` — README screenshots; `android/` — Android shell (Chaquopy + WebView, packages `R34/`); `tests/` — self-checking suite (`run_tests.py`, `README.en.md`).
 
 ---
 

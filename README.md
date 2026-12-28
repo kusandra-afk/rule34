@@ -315,6 +315,9 @@ R34-Gallery/
 ├── server.py                 # Flask-сервер и точка входа
 ├── package.json              # скрипты сборки и проверки фронтенда
 ├── requirements.txt          # зависимости Python
+├── README.en.md              # README на английском
+├── CHANGELOG.md              # история версий
+├── AGENTS.md                 # правила для ИИ-агентов (подробно в docs/architecture/RULES.md)
 ├── run_windows.bat           # запуск сервера на Windows
 ├── run_termux.sh             # запуск сервера в Termux
 ├── frontend/                 # исходники React + TypeScript (Vite)
@@ -328,6 +331,10 @@ R34-Gallery/
 │       ├── app/              # точки входа, composition root и границы ошибок
 │       ├── pages/            # LoginPage.tsx
 │       ├── features/         # gallery/, search/, navigation/, safeScreen/, settings/, games/, festive/, devtools/
+│       │   └── games/        # меню игр, вкладка «Онлайн», реестр онлайн-игр, список комнат
+│       │       ├── puzzle/   # «Пазл» (одиночный и онлайн)
+│       │       ├── guess/    # «Больше / Меньше» (одиночная и онлайн)
+│       │       └── watch/    # «Совместный просмотр»
 │       ├── modals/           # общие модальные окна
 │       ├── shared/           # config/, events, state/, ui/, services/, i18n/, theme/, types/, utils/
 │       └── styles/           # базовые стили и features/<feature>/, подключённые через index.ts
@@ -344,9 +351,12 @@ R34-Gallery/
 ├── core/                     # общая инфраструктура backend
 ├── worker/                   # Cloudflare Worker и схема D1
 ├── android/                  # Android shell и копирование R34/ в assets
-├── tests/                    # автопроверки проекта
+├── tests/                    # автопроверки проекта (run_tests.py и *.test.ts)
+├── docs/
+│   ├── architecture/         # RULES.md, PROJECT_MAP.md, INLINE_BASELINE.json
+│   └── screenshots/          # скриншоты для README
 ├── game_data/                # кэш данных игр
-├── safe_screen/              # файлы Safe Screen
+├── safe_screen/              # файлы Safe Screen (создаётся при работе, в git не хранится)
 └── LICENSE                   # лицензия проекта
 ```
 
