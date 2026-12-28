@@ -315,7 +315,7 @@ export function loadMedia(
             const isPlayClick = Boolean(targetEl?.closest('.center-play-btn') || targetEl?.closest('.gif-play-btn') || isCenterClick);
 
             if (isPlayClick) {
-                if (document.body.classList.contains('watch-viewer-active')) {
+                if (document.body.classList.contains('watch-viewer-active') && img.dataset.watchHostPlaying !== 'true') {
                     showToast(t('Запуском гиф и видео управляет организатор'), 'info');
                     return;
                 }

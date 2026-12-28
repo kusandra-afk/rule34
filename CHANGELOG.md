@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.5.3] - 2026-12-28
+
+### Fixed
+
+- Watch Together: viewers can now pause and resume GIFs and videos that the host has already started; local pause is kept while host sync updates arrive.
+
 ## [0.5.2] - 2026-12-28
 
 ### Changed

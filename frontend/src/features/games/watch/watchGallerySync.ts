@@ -1253,7 +1253,7 @@ export class WatchGallerySync {
             !payload.videoPaused,
             () => { this.viewerSeekNeedsResync = true; },
         );
-        video.dataset.manuallyPaused = payload.videoPaused ? 'true' : 'false';
+        const localPaused = video.dataset.manuallyPaused === 'true';
         if (
             Number.isFinite(expectedTime)
             && (this.viewerSeekNeedsResync || Math.abs(video.currentTime - expectedTime) > VIDEO_SEEK_THRESHOLD_SEC)
@@ -1267,9 +1267,10 @@ export class WatchGallerySync {
         }
 
         if (payload.videoPaused) {
+            if (localPaused) video.dataset.manuallyPaused = 'false';
             if (!video.paused) video.pause();
             this.setAutoplayBlocked(false);
-        } else if (video.paused) {
+        } else if (video.paused && !localPaused) {
             const playPromise = video.play();
             if (playPromise && typeof playPromise.catch === 'function') {
                 playPromise
@@ -1347,13 +1348,15 @@ export class WatchGallerySync {
             if (payload.mediaType === 'gif') {
                 const gifImg = card.querySelector<GifImageBridge>('img[data-is-gif="true"]');
                 if (!gifImg) return;
+                gifImg.dataset.watchHostPlaying = payload.playing ? 'true' : 'false';
                 const currentlyPlaying = gifImg.isGifPlaying ? gifImg.isGifPlaying() : gifImg.dataset.gifPlaying === 'true';
-                if (payload.playing && !currentlyPlaying) {
+                const localPaused = gifImg.dataset.userPaused === 'true';
+                if (payload.playing && !currentlyPlaying && !localPaused) {
                     gifImg.playGif?.();
                     gifImg.dataset.userPaused = 'false';
-                } else if (!payload.playing && currentlyPlaying) {
-                    gifImg.pauseGif?.();
-                    gifImg.dataset.userPaused = 'true';
+                } else if (!payload.playing) {
+                    if (currentlyPlaying) gifImg.pauseGif?.();
+                    gifImg.dataset.userPaused = 'false';
                 }
                 return;
             }
@@ -1366,6 +1369,7 @@ export class WatchGallerySync {
                 payload.playing,
                 () => { this.viewerSeekNeedsResync = true; },
             );
+            const localPaused = video.dataset.manuallyPaused === 'true';
 
             const now = Date.now();
             const receivedAt = this.viewerMediaReceivedAt.get(String(payload.postId));
@@ -1390,7 +1394,7 @@ export class WatchGallerySync {
             }
 
             if (payload.playing) {
-                if (isRecent && video.paused) {
+                if (!localPaused && isRecent && video.paused) {
                     const playPromise = video.play();
                     if (playPromise && typeof playPromise.catch === 'function') {
                         playPromise
@@ -1411,8 +1415,9 @@ export class WatchGallerySync {
                             });
                     }
                 }
-            } else if (!video.paused) {
-                video.pause();
+            } else {
+                if (localPaused) video.dataset.manuallyPaused = 'false';
+                if (!video.paused) video.pause();
             }
         } finally {
             this.isApplyingRemoteMedia = false;

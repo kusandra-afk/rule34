@@ -660,13 +660,23 @@ export class VideoPlayer {
     }
 
     _togglePlay(): void {
-        if (document.body.classList.contains('watch-viewer-active')) {
+        const viewerActive = document.body.classList.contains('watch-viewer-active');
+        if (viewerActive && !this._watchControlLocked) {
             showToast(t('Запуском гиф и видео управляет организатор'), 'info');
             return;
         }
         if (this._watchControlLocked) {
-            if (this._watchHostPlaying) this.video.play().catch(() => {});
-            else this.video.pause();
+            if (!this._watchHostPlaying) {
+                showToast(t('Запуском гиф и видео управляет организатор'), 'info');
+                return;
+            }
+            if (this.video.paused) {
+                this.video.dataset.manuallyPaused = 'false';
+                this.video.play().catch(() => {});
+            } else {
+                this.video.dataset.manuallyPaused = 'true';
+                this.video.pause();
+            }
             return;
         }
         if (this._mediaFailed) return;
