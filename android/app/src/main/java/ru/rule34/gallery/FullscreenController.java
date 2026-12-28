@@ -17,6 +17,9 @@ import android.widget.FrameLayout;
  * скрытие системных полос и мост window.R34AppShell.
  */
 public class FullscreenController {
+    private static final String LAUNCHER_ICON_PREFERENCES = "launcher_icon";
+    private static final String KEY_WINTER_ICON = "winter";
+
     private final Activity activity;
     private final FrameLayout container;
     private final Runnable onInsetsChanged;
@@ -106,6 +109,13 @@ public class FullscreenController {
         }
     }
 
+    void applyLauncherIconPreference() {
+        boolean winter = activity.getSharedPreferences(
+                LAUNCHER_ICON_PREFERENCES, Context.MODE_PRIVATE)
+                .getBoolean(KEY_WINTER_ICON, false);
+        LauncherIcon.apply(activity.getApplicationContext(), winter);
+    }
+
     /**
      * Мост window.R34AppShell: полноэкранный просмотр медиа без
      * requestFullscreen. WebView рисует элемент полного экрана отдельно,
@@ -143,7 +153,10 @@ public class FullscreenController {
 
         @JavascriptInterface
         public void setLauncherIcon(String variant) {
-            LauncherIcon.apply(appContext, "winter".equals(variant));
+            appContext.getSharedPreferences(LAUNCHER_ICON_PREFERENCES, Context.MODE_PRIVATE)
+                    .edit()
+                    .putBoolean(KEY_WINTER_ICON, "winter".equals(variant))
+                    .apply();
         }
     }
 }

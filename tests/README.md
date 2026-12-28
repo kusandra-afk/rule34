@@ -8,19 +8,20 @@
 
 ![Python](https://img.shields.io/badge/Python-3.8%2B-3776AB?style=flat-square&logo=python&logoColor=white)
 ![Deps](https://img.shields.io/badge/dependencies-stdlib%20only-2ea44f?style=flat-square)
-![Node](https://img.shields.io/badge/node-optional-339933?style=flat-square&logo=node.js&logoColor=white)
-![Checks](https://img.shields.io/badge/checks-142-8b5cf6?style=flat-square)
+![Node](https://img.shields.io/badge/node-required%20for%20strict-339933?style=flat-square&logo=node.js&logoColor=white)
+![Checks](https://img.shields.io/badge/checks-154-8b5cf6?style=flat-square)
 ![Time](https://img.shields.io/badge/run-~26%20s-f59e0b?style=flat-square)
 
 </div>
 
-Основной набор запускается через `tests/run_tests.py` и использует только
-стандартную библиотеку Python. Отдельные TypeScript-тесты лежат в
+Основной набор запускается через `tests/run_tests.py`; проверки на Python
+используют стандартную библиотеку. Все TypeScript-тесты из
 `tests/*.test.ts`; `webHosting.test.ts` проверяет поведение публичной версии
 в браузерном окружении, включая маршрутизацию API, хранение и синхронизацию
-данных, фильтр длительности и комнаты через Worker. Python-набор эти файлы
-не запускает. Для `webHosting.test.ts` нужен web-профиль (`VITE_RUNTIME=web`)
-и адрес API Worker; остальные TS-тесты запускаются в локальном профиле. Ни один
+данных, фильтр длительности и комнаты через Worker. Они выполняются как
+именованные проверки через esbuild и `node --test`. Для `webHosting.test.ts`
+используется web-профиль (`VITE_RUNTIME=web`) и адрес API Worker; остальные
+TS-тесты запускаются в локальном профиле. Ни один
 из наборов не запускает Playwright/реальный браузер и
 не заменяет browser-аудит; живой сервер проверяется через встроенный Flask
 test client. Python-набор обходит проект и на каждый провал показывает файл,
@@ -52,8 +53,8 @@ python tests/run_tests.py --lang en   # вывод по-английски
 | `--pause` / `--no-pause` | ждать Enter в конце или нет |
 
 Зависимостей Python нет — только стандартная библиотека. `node`, `typescript`
-и `esbuild` из установленных зависимостей frontend нужны для `tsc --noEmit`,
-словарей и проверки инициализации синхронизации; без них эти проверки помечаются пропущенными
+и `esbuild` из установленных зависимостей frontend нужны для TS-тестов,
+`tsc --noEmit`, словарей и проверки инициализации синхронизации; без них эти проверки помечаются пропущенными
 (с `--strict` это провал).
 
 Код возврата: `0` — чисто, `1` — есть провалы, `2` — неизвестная группа.

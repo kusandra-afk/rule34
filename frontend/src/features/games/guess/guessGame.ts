@@ -14,216 +14,22 @@ import {
     type GuessClassificationResult,
 } from './guessClassification';
 
+import {
+    MAX_ARTS_PER_ENTRY,
+    JUNK_COPYRIGHT_TAGS,
+    dedupeKey,
+    isJunkCharacterTag,
+    normalizeTag,
+    postImageUrl,
+    prettifyTag,
+    rankCopyrightTags,
+} from './guessTags';
+
+export { MAX_ARTS_PER_ENTRY, JUNK_COPYRIGHT_TAGS, normalizeTag, prettifyTag, postImageUrl };
+
 const BEST_SCORE_KEY = 'r34_guess_best_score';
 
-export const MAX_ARTS_PER_ENTRY = 15;
-
 const COUNT_THRESHOLDS = [4000, 1500, 500, 100, 2];
-
-const JUNK_CHARACTER_TAGS = new Set([
-    'fan character',
-    'fan characters',
-    'fanmade character',
-    'original character',
-    'original characters',
-    'original',
-    'oc',
-    'ocs',
-    'unknown character',
-    'unknown',
-    'character request',
-    'no character',
-    'self insert',
-    'reader',
-    'you',
-    'viewer',
-    'male protagonist',
-    'female protagonist',
-    'protagonist',
-    'player character',
-    'player',
-    'nameless character',
-    'character',
-    'characters',
-    'persona',
-    'personas',
-    'generic character',
-    'unidentified character',
-    'character placeholder',
-    'character tag',
-]);
-
-const JUNK_CHARACTER_PATTERNS = [
-    /\bfan[_ ]?character\b/,
-    /\boriginal[_ ]?character\b/,
-    /\bcharacter[_ ]?request\b/,
-    /\bunknown\b/,
-    /\bnameless\b/,
-    /\bunnamed\b/,
-    /\bbackground[_ ]character\b/,
-    /\bnpc\b/,
-    /^characters?(?:\s+\d+)?$/,
-    /^personas?(?:\s+\d+)?$/,
-    /\b(?:generic|unnamed|unidentified)\s+(?:character|persona)\b/,
-    /^(generation|gen)[_ ]?\d+\b/,
-    /\bgeneration[_ ]?\d+\b/,
-    /\bpokemon$/,
-    /\beeveelution(s)?\b/,
-    /\bspecies\b/,
-    /\bcrossover\b/,
-];
-
-function isJunkCharacterTag(tag: string): boolean {
-    if (typeof tag !== 'string' || !tag.trim()) return true;
-    const n = normalizeTag(tag);
-    if (!n) return true;
-    if (JUNK_CHARACTER_TAGS.has(n)) return true;
-    return JUNK_CHARACTER_PATTERNS.some((re) => re.test(n));
-}
-
-export const JUNK_COPYRIGHT_TAGS = new Set([
-    'original',
-    'original character',
-    'original characters',
-    'oc',
-    'ocs',
-    'crossover',
-    'crossover pairing',
-    'parody',
-    'fanart',
-    'fan art',
-    'fanmade',
-    'au',
-    'alternate universe',
-    'meme',
-    'memes',
-    'nsfw',
-    'real life',
-    'no copyright',
-    'unknown',
-    'misc',
-    'other',
-    'character',
-    'characters',
-    'unknown character',
-    'generic character',
-    'unnamed character',
-    'unidentified character',
-    'character placeholder',
-    'character tag',
-    'doujinshi',
-    'webcomic',
-    'comic',
-    'manga',
-    'anime',
-    'video game',
-    'video games',
-    'game',
-    'games',
-]);
-
-const ORIGINAL_ONLY_TAGS = new Set(['original', 'original character', 'original characters', 'oc', 'ocs']);
-
-/** Достаёт подсказку франшизы из скобок тега персонажа: "2b_(nier:automata)" -> "nier automata". */
-function extractParenHint(tag: string): string {
-    if (typeof tag !== 'string') return '';
-    const m = tag.match(/\(([^)]+)\)\s*$/);
-    if (!m) return '';
-    return normalizeTag(m[1].replace(/_/g, ' '));
-}
-
-function hintMatchesCopyright(hint: string, normCopyright: string): number {
-    if (!hint || !normCopyright) return 0;
-    if (normCopyright === hint) return 3;
-    const hintTokens = hint.split(' ').filter((w) => w.length >= 2);
-    const copyTokens = normCopyright.split(' ').filter((w) => w.length >= 2);
-    if (!hintTokens.length || !copyTokens.length) return 0;
-    if (normCopyright.startsWith(hint + ' ') || hint.startsWith(normCopyright + ' ')) return 2;
-    const copySet = new Set(copyTokens);
-    if (hintTokens.every((w) => copySet.has(w))) return 2;
-    const hintSet = new Set(hintTokens);
-    if (copyTokens.every((w) => hintSet.has(w)) && copyTokens.length >= 2) return 1;
-    return 0;
-}
-
-/**
- * Ранжирует copyright-теги персонажа:
- * 1) совпадение со скобками в теге персонажа (защищает от кроссоверов),
- * 2) частота совместного появления на постах этого персонажа,
- * 3) более конкретный тег при равенстве (без суффикса "_(series)").
- * Редкие кроссовер-теги отбрасываются, если есть явная доминирующая франшиза.
- */
-function rankCopyrightTags(characterTag: string, counts: Record<string, number>, rawTags: Set<string>): string[] {
-    const hint = extractParenHint(characterTag);
-    const items: Array<{ tag: string; norm: string; count: number; hintScore: number; isSeries: boolean }> = [];
-    let hasOriginal = false;
-
-    for (const tag of rawTags) {
-        const norm = normalizeTag(tag.replace(/_/g, ' '));
-        if (!norm) continue;
-        if (ORIGINAL_ONLY_TAGS.has(norm)) {
-            hasOriginal = true;
-            continue;
-        }
-        if (JUNK_COPYRIGHT_TAGS.has(norm)) continue;
-        const count = counts[tag] || 1;
-        const hintScore = hintMatchesCopyright(hint, norm);
-        const isSeries = /_\(series\)$/i.test(tag) || /\bseries$/.test(norm);
-        items.push({ tag, norm, count, hintScore, isSeries });
-    }
-
-    if (!items.length) {
-        return hasOriginal ? ['original'] : [];
-    }
-
-    items.sort((a, b) => {
-        if (b.hintScore !== a.hintScore) return b.hintScore - a.hintScore;
-        if (b.count !== a.count) return b.count - a.count;
-        if (a.isSeries !== b.isSeries) return a.isSeries ? 1 : -1;
-        return a.norm.length - b.norm.length;
-    });
-
-    const maxCount = Math.max(...items.map((x) => x.count));
-    const filtered = items.filter((item) => {
-        if (item.hintScore > 0) return true;
-        if (maxCount >= 2 && item.count === 1 && item.count < maxCount * 0.45) return false;
-        return true;
-    });
-
-    return (filtered.length ? filtered : items).slice(0, 4).map((x) => x.tag);
-}
-
-/** Приводит тег к сравнимому виду: нижний регистр, только буквы и цифры. */
-export function normalizeTag(tag: string): string {
-    return typeof tag === 'string'
-        ? tag
-              .toLowerCase()
-              .replace(/[^a-z0-9]+/g, ' ')
-              .trim()
-        : '';
-}
-
-function dedupeKey(tag: string): string {
-    return normalizeTag(tag);
-}
-
-export function prettifyTag(tag: string): string {
-    if (typeof tag !== 'string') return '';
-    return tag
-        .replace(/_/g, ' ')
-        .replace(/\s*\([^)]*\)\s*$/, '')
-        .replace(/[\u0000-\u001f\u007f-\u009f]/g, '')
-        .replace(/\s+/g, ' ')
-        .trim()
-        .replace(/^[\p{P}\p{S}\s]+|[\p{P}\p{S}\s]+$/gu, '')
-        .replace(/\b\w/g, (c) => c.toUpperCase());
-}
-
-/** URL картинки поста в порядке предпочтения — одинаково нужен и офлайну, и онлайну. */
-export function postImageUrl(post: any): string {
-    if (!post) return '';
-    return post.sample_url || post.preview_url || post.file_url || '';
-}
 
 export interface GuessEntry {
     tag: string;
@@ -259,9 +65,11 @@ export class GuessGame {
     hidden: GuessEntry | null;
     score: number;
     best: number;
+    initialBest: number;
     active: boolean;
     _classifyCache: Map<string, GuessClassificationResult>;
     _warmedKeys: Set<string>;
+    _recentTags: string[];
 
     constructor({ getGallery }: { getGallery?: () => any } = {}) {
         this.getGallery = typeof getGallery === 'function' ? getGallery : () => null;
@@ -273,9 +81,11 @@ export class GuessGame {
         this.hidden = null;
         this.score = 0;
         this.best = parseInt(localStorage.getItem(BEST_SCORE_KEY) || '0', 10) || 0;
+        this.initialBest = this.best;
         this.active = false;
         this._classifyCache = new Map();
         this._warmedKeys = new Set();
+        this._recentTags = [];
     }
 
     get threshold(): number {
@@ -338,6 +148,9 @@ export class GuessGame {
 
                 const existing = this.byTag.get(tag);
                 if (existing) {
+                    if (count > existing.count) {
+                        existing.count = count;
+                    }
                     this._recordCopyrights(existing, post, copyrightTags);
                     this._addArt(existing, post);
                     continue;
@@ -412,9 +225,9 @@ export class GuessGame {
         }
     }
 
-    async _fetchMore(query: string): Promise<number> {
+    async _fetchMore(query: string, page = 0): Promise<number> {
         try {
-            const data: any = await fetchPosts(query, false, 0);
+            const data: any = await fetchPosts(query, false, page);
             const fresh: any[] = Array.isArray(data)
                 ? data
                 : Array.isArray(data && data.post)
@@ -444,10 +257,22 @@ export class GuessGame {
         this._collapseTwins();
 
         let attempts = 0;
+        let fallbackPage = 0;
         while (this._eligible().length < minSize && attempts < 6) {
             attempts++;
-            if (!(await this._fetchMore('sort:random'))) break;
+            const prevEligible = this._eligible().length;
+            const prevPool = this.pool.length;
+            const query = fallbackPage > 0 ? 'score:>=20' : 'sort:random';
+            const fetched = await this._fetchMore(query, fallbackPage);
+            if (!fetched) {
+                if (fallbackPage > 0) break;
+                fallbackPage = 1;
+                continue;
+            }
             this._collapseTwins();
+            if (this.pool.length === prevPool && this._eligible().length === prevEligible) {
+                fallbackPage++;
+            }
         }
 
         while (this._eligible().length < 2 && this.thresholdIndex < COUNT_THRESHOLDS.length - 1) {
@@ -470,7 +295,19 @@ export class GuessGame {
                 : data && data.post
                 ? [data.post]
                 : [];
+            const targetKey = dedupeKey(entry.tag);
             for (const post of fresh) {
+                const tagInfo = post && post.tag_info;
+                if (Array.isArray(tagInfo)) {
+                    for (const t of tagInfo) {
+                        if (!t || t.type !== 'character' || typeof t.tag !== 'string') continue;
+                        if (dedupeKey(t.tag) !== targetKey) continue;
+                        const cnt = Number(t.count);
+                        if (Number.isFinite(cnt) && cnt > entry.count) {
+                            entry.count = cnt;
+                        }
+                    }
+                }
                 const postCopyrights = this._extractCopyrightTags(post);
                 if (postCopyrights.length) {
                     this._recordCopyrights(entry, post, postCopyrights);
@@ -486,7 +323,17 @@ export class GuessGame {
         }
     }
 
-    _pickRandom(exclude: GuessEntry | null): GuessEntry | null {
+    _rememberTag(tag: string): void {
+        const key = normalizeTag(tag);
+        if (!key) return;
+        this._recentTags = this._recentTags.filter((item) => item !== key);
+        this._recentTags.push(key);
+        if (this._recentTags.length > 16) {
+            this._recentTags.shift();
+        }
+    }
+
+    _pickRandom(exclude: GuessEntry | null, extraExcludeTags: string[] = []): GuessEntry | null {
         const eligible = this._eligible();
         const excludeBase = exclude ? normalizeTag(exclude.tag.replace(/_?\([^)]*\)\s*$/, '')) : null;
         const notSame = exclude
@@ -498,10 +345,28 @@ export class GuessGame {
             : eligible;
         if (!notSame.length) return null;
 
+        const recentSet = new Set(extraExcludeTags.map((t) => normalizeTag(t)).filter(Boolean));
+        const freshCandidates = recentSet.size
+            ? notSame.filter((c) => !recentSet.has(normalizeTag(c.tag)))
+            : notSame;
+        const candidates = freshCandidates.length ? freshCandidates : notSame;
+
         if (exclude) {
             const excludePrimary = exclude.copyrightTags && exclude.copyrightTags[0];
+            const distinctCount = candidates.filter((c) => c.count !== exclude.count);
             if (excludePrimary) {
-                const otherFranchise = notSame.filter(
+                const otherFranchiseDistinct = distinctCount.filter(
+                    (c) => (c.copyrightTags && c.copyrightTags[0]) !== excludePrimary
+                );
+                if (otherFranchiseDistinct.length) {
+                    return otherFranchiseDistinct[Math.floor(Math.random() * otherFranchiseDistinct.length)];
+                }
+            }
+            if (distinctCount.length) {
+                return distinctCount[Math.floor(Math.random() * distinctCount.length)];
+            }
+            if (excludePrimary) {
+                const otherFranchise = candidates.filter(
                     (c) => (c.copyrightTags && c.copyrightTags[0]) !== excludePrimary
                 );
                 if (otherFranchise.length) {
@@ -509,7 +374,7 @@ export class GuessGame {
                 }
             }
         }
-        return notSame[Math.floor(Math.random() * notSame.length)];
+        return candidates[Math.floor(Math.random() * candidates.length)];
     }
 
     async _preparePair(): Promise<void> {
@@ -527,14 +392,18 @@ export class GuessGame {
     async startRound(): Promise<boolean> {
         const ok = await this.ensurePool(6);
         this.score = 0;
+        this.initialBest = this.best;
+        this._recentTags = [];
         this.active = ok;
         if (!ok) return false;
         this.current = this._pickRandom(null);
-        this.hidden = this._pickRandom(this.current);
+        if (this.current) this._rememberTag(this.current.tag);
+        this.hidden = this._pickRandom(this.current, this._recentTags);
         if (!this.hidden) {
             await this.ensurePool(this._eligible().length + 4);
-            this.hidden = this._pickRandom(this.current);
+            this.hidden = this._pickRandom(this.current, this._recentTags);
         }
+        if (this.hidden) this._rememberTag(this.hidden.tag);
         this.active = !!(this.current && this.hidden);
         if (this.active) {
             this.warmUp();
@@ -559,10 +428,10 @@ export class GuessGame {
                 localStorage.setItem(BEST_SCORE_KEY, String(this.best));
             }
             this.current = this.hidden;
-            this.hidden = this._pickRandom(this.current);
+            this.hidden = this._pickRandom(this.current, this._recentTags);
             if (!this.hidden) {
                 await this.ensurePool(this._eligible().length + 4);
-                this.hidden = this._pickRandom(this.current);
+                this.hidden = this._pickRandom(this.current, this._recentTags);
                 if (!this.hidden) {
                     this.active = false;
                     return {
@@ -575,6 +444,7 @@ export class GuessGame {
                     };
                 }
             }
+            this._rememberTag(this.hidden.tag);
             this.warmUp();
         } else {
             this.active = false;

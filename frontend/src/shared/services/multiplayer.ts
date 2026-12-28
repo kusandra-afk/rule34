@@ -7,7 +7,6 @@
  */
 
 import { t } from '../i18n/i18n';
-import { apiFetch } from './backend';
 import {
     buildIceServersFromConfig,
     buildPeerOptions,
@@ -16,83 +15,49 @@ import {
     RELAY_KEY_STORAGE_KEY,
     saveTurnConfig,
 } from '../config/networkConfig';
+import {
+    computeHostPeerId,
+    generateRoomCode,
+    loadPeerJs,
+    type ListenerFn,
+    type OnlinePacket,
+    type OnlinePlayer,
+    type OnlineRoomData,
+    type PeerDataConnection,
+    type PeerInstance,
+} from './multiplayerTypes';
+import { RoomAnnouncer, detectIceConnectionType, type RoomAnnouncePayload } from './multiplayerDiscovery';
 
-declare global {
-    interface Window {
-        Peer?: new (id?: string, options?: Record<string, any>) => PeerInstance;
+export type {
+    OnlinePacket,
+    OnlinePlayer,
+    OnlineRoomData,
+    PeerDataConnection,
+    PeerInstance,
+};
+
+const MAX_PEER_MESSAGE_BYTES = 256 * 1024;
+const HEARTBEAT_INTERVAL_MS = 5000;
+const HEARTBEAT_TIMEOUT_MS = 15_000;
+
+export interface BaseOnlineEngineOptions {
+    now?: () => number;
+}
+
+function incomingMessageBytes(data: unknown): number {
+    try {
+        const serialized = typeof data === 'string' ? data : JSON.stringify(data);
+        return serialized === undefined ? MAX_PEER_MESSAGE_BYTES + 1 : new TextEncoder().encode(serialized).byteLength;
+    } catch {
+        return MAX_PEER_MESSAGE_BYTES + 1;
     }
 }
 
-export interface PeerDataConnection {
-    peer: string;
-    open: boolean;
-    peerConnection?: RTCPeerConnection;
-    on: (event: string, cb: (...args: any[]) => void) => void;
-    off: (event: string, cb: (...args: any[]) => void) => void;
-    send: (data: any) => void;
-    close: () => void;
-}
-
-export interface PeerInstance {
-    open: boolean;
-    on: (event: string, cb: (...args: any[]) => void) => void;
-    off: (event: string, cb: (...args: any[]) => void) => void;
-    connect: (peerId: string, options?: Record<string, any>) => PeerDataConnection;
-    destroy: () => void;
-}
-
-export interface OnlinePlayer {
-    id: string;
-    name: string;
-    isHost?: boolean;
-    ready?: boolean;
-    joinedAt?: string;
-    [key: string]: any;
-}
-
-export interface OnlineRoomData {
-    id: string;
-    hostId: string;
-    gameType: string;
-    status: string;
-    mode?: string;
-    maxPlayers?: number;
-    players: Record<string, OnlinePlayer>;
-    createdAt: string;
-    _rev?: number;
-    [key: string]: any;
-}
-
-export interface OnlinePacket {
-    type: string;
-    _msgId?: string;
-    senderId?: string;
-    senderName?: string;
-    targetPlayerId?: string;
-    playerId?: string;
-    player?: OnlinePlayer;
-    roomData?: OnlineRoomData;
-    message?: string;
-    [key: string]: any;
-}
-
-type ListenerFn = (...args: any[]) => void;
-
-const PEERJS_SCRIPT_URL = '/static/js/vendor/peerjs.min.js';
-const ROOM_ANNOUNCE_INTERVAL_MS = 30_000;
-let peerJsLoadPromise: Promise<void> | null = null;
-
-function loadPeerJs(): Promise<void> {
-    if (window.Peer) return Promise.resolve();
-    if (peerJsLoadPromise) return peerJsLoadPromise;
-    peerJsLoadPromise = new Promise((resolve, reject) => {
-        const script = document.createElement('script');
-        script.src = PEERJS_SCRIPT_URL;
-        script.onload = () => resolve();
-        script.onerror = () => reject(new Error('Не удалось загрузить библиотеку PeerJS'));
-        document.head.appendChild(script);
-    });
-    return peerJsLoadPromise;
+function isOnlinePacket(value: unknown): value is OnlinePacket {
+    return typeof value === 'object'
+        && value !== null
+        && !Array.isArray(value)
+        && typeof (value as { type?: unknown }).type === 'string';
 }
 
 export class BaseOnlineEngine {
@@ -110,24 +75,34 @@ export class BaseOnlineEngine {
     connections: Array<{ playerId: string; conn: PeerDataConnection }>;
     hostConn: PeerDataConnection | null;
     roomHeartbeatTimer: ReturnType<typeof setInterval> | null;
-    _announceTimer: ReturnType<typeof setInterval> | null = null;
-    _announceVisibilityHandler: (() => void) | null = null;
-    _roomDirectoryWarningShown = false;
+    private _roomAnnouncer = new RoomAnnouncer();
     _abortPendingPeer: (() => void) | null = null;
     connectionType: string | null = null;
+    connectionTypesByPlayer = new Map<string, 'direct' | 'relay'>();
     syncLogs: string[];
     processedPacketIds: Set<string>;
     iceServers: RTCIceServer[];
     listeners: Record<string, ListenerFn[]>;
     syncLogElementId: string;
+    _networkConfigHandler: (() => void) | null = null;
+    private readonly _now: () => number;
+    private _lastHostHeartbeatAt = 0;
+    private readonly _lastHeartbeatAtByPlayer = new Map<string, number>();
+    private readonly _heartbeatCapablePlayerIds = new Set<string>();
+    private readonly _iceStateListeners = new Map<
+        PeerDataConnection,
+        { peerConnection: RTCPeerConnection; handler: () => void }
+    >();
+    private readonly _connectionDetectTimers = new Map<PeerDataConnection, ReturnType<typeof setTimeout>>();
 
-    constructor(gameType = 'generic') {
+    constructor(gameType = 'generic', options: BaseOnlineEngineOptions = {}) {
         this.gameType = gameType;
+        this._now = options.now || Date.now;
         this.syncLogElementId = `${gameType}-sync-logs`;
 
         // Player credentials
         this.playerId = 'pl_' + Math.random().toString(36).substring(2, 9);
-        this.playerName = localStorage.getItem('r34_puzzle_nickname') || 'Игрок_' + Math.floor(1000 + Math.random() * 9000);
+        this.playerName = localStorage.getItem('r34_puzzle_nickname') || t('Игрок_') + Math.floor(1000 + Math.random() * 9000);
         // Собственный адрес на брокере PeerJS — отдельный от playerId и
         // намеренно длинный/случайный, чтобы избежать коллизий в общем
         // публичном пространстве ID (в отличие от playerId у хоста, который
@@ -162,17 +137,27 @@ export class BaseOnlineEngine {
             hostReceivedMessage: [],   // (senderId, packet) => {}
             clientReceivedMessage: [], // (packet) => {}
             syncLog: [],               // (msg) => {}
-            quality: []                // (type) => {}
+            quality: [],               // (type) => {}
+            joinRejected: []           // (reason) => {}
         };
 
         // Load active ICE/STUN/TURN configuration (STUN-only, custom TURN/coturn, or optional preset).
         this.iceServers = buildIceServersFromConfig();
 
         if (typeof window !== 'undefined') {
-            window.addEventListener('r34:network-config-changed', () => {
+            this._networkConfigHandler = () => {
                 this.iceServers = buildIceServersFromConfig();
-            });
+            };
+            window.addEventListener('r34:network-config-changed', this._networkConfigHandler);
         }
+    }
+
+    destroy(): void {
+        if (this._networkConfigHandler && typeof window !== 'undefined') {
+            window.removeEventListener('r34:network-config-changed', this._networkConfigHandler);
+            this._networkConfigHandler = null;
+        }
+        this.leaveRoom();
     }
 
     // --- NICKNAME MANAGEMENT ---
@@ -208,12 +193,7 @@ export class BaseOnlineEngine {
 
     // --- ROOM CODE GENERATOR ---
     generateRoomCode(): string {
-        const chars = 'BCDFGHJKLMNPQRSTVWXYZ23456789';
-        let code = '';
-        for (let i = 0; i < 5; i++) {
-            code += chars.charAt(Math.floor(Math.random() * chars.length));
-        }
-        return code;
+        return generateRoomCode();
     }
 
     // --- EVENT EMITTER API ---
@@ -257,21 +237,7 @@ export class BaseOnlineEngine {
 
     // --- HOST PEER ID DERIVATION ---
     async _computeHostPeerId(roomCode: string, password?: string): Promise<string> {
-        const raw = `r34_${this.gameType}_${roomCode}_${password || ''}`;
-        try {
-            if (window.crypto && window.crypto.subtle) {
-                const buf = await window.crypto.subtle.digest('SHA-256', new TextEncoder().encode(raw));
-                const hex = Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
-                return `r34h${hex.slice(0, 40)}`;
-            }
-        } catch (_e) {
-            // crypto.subtle недоступен вне secure context — падаем на простой хэш.
-        }
-        let hash = 0;
-        for (let i = 0; i < raw.length; i++) {
-            hash = ((hash << 5) - hash + raw.charCodeAt(i)) | 0;
-        }
-        return `r34h${roomCode}${Math.abs(hash)}`;
+        return computeHostPeerId(this.gameType, roomCode, password);
     }
 
     _openPeer(desiredId?: string, timeoutMs = 15000): Promise<PeerInstance> {
@@ -330,7 +296,7 @@ export class BaseOnlineEngine {
     }
 
     // --- ПУБЛИЧНЫЙ СПРАВОЧНИК КОМНАТ ---
-    _roomAnnouncePayload() {
+    _roomAnnouncePayload(): RoomAnnouncePayload {
         const players = this.roomData && this.roomData.players
             ? Object.keys(this.roomData.players).length
             : 1;
@@ -347,77 +313,20 @@ export class BaseOnlineEngine {
     }
 
     startRoomAnnounce(): void {
-        if (this._announceTimer) {
-            clearInterval(this._announceTimer);
-            this._announceTimer = null;
-        }
-        if (this._announceVisibilityHandler) {
-            document.removeEventListener('visibilitychange', this._announceVisibilityHandler);
-            this._announceVisibilityHandler = null;
-        }
-        this._roomDirectoryWarningShown = false;
-        let sendInFlight = false;
-        const send = async () => {
-            if (!this.active || !this.isHost || !this.roomId) {
-                this.stopRoomAnnounce();
-                return;
-            }
-            if (sendInFlight) return;
-            sendInFlight = true;
-            try {
-                const response = await apiFetch('/api/rooms/announce', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    credentials: 'omit',
-                    body: JSON.stringify(this._roomAnnouncePayload())
-                });
-                if (!response.ok) throw new Error(`HTTP ${response.status}`);
-                const result = await response.json() as { ok?: unknown };
-                if (result.ok !== true) throw new Error('invalid_room_announce_response');
-                this._roomDirectoryWarningShown = false;
-            } catch (error) {
-                this._reportRoomDirectoryError(error);
-            } finally {
-                sendInFlight = false;
-            }
-        };
-        void send();
-        this._announceTimer = setInterval(() => void send(), ROOM_ANNOUNCE_INTERVAL_MS);
-        this._announceVisibilityHandler = () => {
-            if (document.visibilityState === 'visible') void send();
-        };
-        document.addEventListener('visibilitychange', this._announceVisibilityHandler);
-    }
-
-    _reportRoomDirectoryError(error: unknown): void {
-        if (this._roomDirectoryWarningShown) return;
-        this._roomDirectoryWarningShown = true;
-        const reason = error instanceof Error ? error.message : String(error);
-        this.addSyncLog(`[Комнаты] Общий список недоступен: ${reason}`);
+        this._roomAnnouncer.start(
+            () => this.active && this.isHost && !!this.roomId,
+            () => this._roomAnnouncePayload(),
+            (msg) => this.addSyncLog(msg)
+        );
     }
 
     stopRoomAnnounce(): void {
-        if (this._announceTimer) {
-            clearInterval(this._announceTimer);
-            this._announceTimer = null;
-        }
-        if (this._announceVisibilityHandler) {
-            document.removeEventListener('visibilitychange', this._announceVisibilityHandler);
-            this._announceVisibilityHandler = null;
-        }
-        if (!this.roomId || !this.isHost) return;
-        try {
-            void apiFetch('/api/rooms/unannounce', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                credentials: 'omit',
-                body: JSON.stringify({ roomId: this.roomId, hostId: this.playerId })
-            }).then((response) => {
-                if (!response.ok) throw new Error(`HTTP ${response.status}`);
-            }).catch((error: unknown) => this._reportRoomDirectoryError(error));
-        } catch (error) {
-            this._reportRoomDirectoryError(error);
-        }
+        this._roomAnnouncer.stop(
+            this.roomId,
+            this.isHost,
+            this.playerId,
+            (msg) => this.addSyncLog(msg)
+        );
     }
 
     // --- ROOM CREATION & JOINING ---
@@ -504,8 +413,8 @@ export class BaseOnlineEngine {
             this.peer.on('error', (err: any) => this.addSyncLog(`[PeerJS] Ошибка: ${err.type || err.message}`));
             this.addSyncLog(`Подключение к комнате ${this.roomId}...`);
 
-            const conn = this.peer.connect(hostPeerId, { reliable: false });
-            await this._waitForConnOpen(conn, 40000);
+            const conn = this.peer.connect(hostPeerId, { reliable: true });
+            await this._waitForConnOpen(conn, 40000, peer);
             if (!this.active) {
                 try { conn.close(); } catch (_e) {}
                 return null;
@@ -518,6 +427,8 @@ export class BaseOnlineEngine {
             conn.send(JSON.stringify(joinPacket));
 
             await this._waitForRoomData(10000, conn, joinPacket);
+            this._lastHostHeartbeatAt = this._now();
+            this.startHeartbeat();
 
             return this.roomData;
         } catch (err: any) {
@@ -537,7 +448,7 @@ export class BaseOnlineEngine {
         }
     }
 
-    _waitForConnOpen(conn: PeerDataConnection, timeoutMs: number): Promise<void> {
+    _waitForConnOpen(conn: PeerDataConnection, timeoutMs: number, peer?: PeerInstance): Promise<void> {
         return new Promise((resolve, reject) => {
             const timer = setTimeout(() => {
                 cleanup();
@@ -547,15 +458,24 @@ export class BaseOnlineEngine {
             const onOpen = () => { cleanup(); resolve(); };
             const onError = (err: unknown) => { cleanup(); reject(err instanceof Error ? err : new Error('room_not_responding')); };
             const onClose = () => { cleanup(); reject(new Error('room_not_responding')); };
+            const onPeerError = (err: { type?: string } | null | undefined) => {
+                if (err && err.type === 'peer-unavailable') {
+                    cleanup();
+                    try { conn.close(); } catch (_e) {}
+                    reject(new Error('peer_unavailable'));
+                }
+            };
             const cleanup = () => {
                 clearTimeout(timer);
                 conn.off('open', onOpen);
                 conn.off('error', onError);
                 conn.off('close', onClose);
+                if (peer) peer.off('error', onPeerError);
             };
             conn.on('open', onOpen);
             conn.on('error', onError);
             conn.on('close', onClose);
+            if (peer) peer.on('error', onPeerError);
         });
     }
 
@@ -571,6 +491,7 @@ export class BaseOnlineEngine {
                 if (retryTimer) clearInterval(retryTimer);
                 clearTimeout(timer);
                 this.off('roomUpdate', onUpdate);
+                this.off('joinRejected', onRejected);
             };
             const timer = setTimeout(() => {
                 cleanup();
@@ -580,7 +501,12 @@ export class BaseOnlineEngine {
                 cleanup();
                 resolve();
             };
+            const onRejected = (reason: string) => {
+                cleanup();
+                reject(new Error(reason || 'room_full'));
+            };
             this.on('roomUpdate', onUpdate);
+            this.on('joinRejected', onRejected);
         });
     }
 
@@ -612,72 +538,89 @@ export class BaseOnlineEngine {
     }
 
     _wireDataConnection(conn: PeerDataConnection): void {
-        conn.on('data', (data: any) => {
+        conn.on('data', (data: unknown) => {
             try {
-                const packet: OnlinePacket = typeof data === 'string' ? JSON.parse(data) : data;
-                if (packet.type === 'PING') return;
-                this._registerConnectionForPacket(conn, packet);
-                this.handleIncomingPacket(packet, packet.senderId);
+                if (incomingMessageBytes(data) > MAX_PEER_MESSAGE_BYTES) return;
+                const parsed: unknown = typeof data === 'string' ? JSON.parse(data) : data;
+                if (!isOnlinePacket(parsed)) return;
+                const packet = parsed;
+                if (this.isHost && packet.type === 'JOIN' && this.roomData) {
+                    const pid = packet.playerId || packet.senderId;
+                    const maxPlayers = Number(this.roomData.maxPlayers) || 8;
+                    const players = this.roomData.players || {};
+                    const isExisting = !!(pid && players[pid]);
+                    if (pid && !isExisting && Object.keys(players).length >= maxPlayers) {
+                        const rejectPacket = this._stampPacket({ type: 'JOIN_REJECTED', reason: 'room_full' });
+                        try { conn.send(JSON.stringify(rejectPacket)); } catch (_e) {}
+                        setTimeout(() => {
+                            try { conn.close(); } catch (_e) {}
+                        }, 150);
+                        return;
+                    }
+                }
+                const senderId = this._registerConnectionForPacket(conn, packet);
+                if (!senderId) return;
+                this.handleIncomingPacket(packet, senderId);
             } catch (err) {
                 console.error('[BaseOnlineEngine] Error parsing packet:', err);
             }
         });
         conn.on('close', () => {
-            const entry = this.connections.find(c => c.conn === conn);
-            if (entry) {
-                this.connections = this.connections.filter(c => c.conn !== conn);
-                this.addSyncLog(`[PeerJS] Соединение с ${entry.playerId} закрыто`);
-                this.emit('dcClose', entry.playerId);
-            } else if (!this.isHost) {
-                this.hostConn = null;
-                this.emit('dcClose', conn.peer);
-            }
+            this._handleConnectionDisconnect(conn);
         });
         conn.on('error', (err: any) => {
             console.error('[BaseOnlineEngine] DataConnection error:', err);
         });
         conn.on('open', () => {
-            setTimeout(() => this._detectConnectionType(conn), 1500);
+            this._monitorIceConnection(conn);
+            const timer = setTimeout(() => {
+                this._connectionDetectTimers.delete(conn);
+                void this._detectConnectionType(conn);
+            }, 1500);
+            this._connectionDetectTimers.set(conn, timer);
         });
     }
 
     async _detectConnectionType(conn: PeerDataConnection): Promise<void> {
-        try {
-            const pc = conn && conn.peerConnection;
-            if (!pc || typeof pc.getStats !== 'function') return;
-            const stats = await pc.getStats();
-            let pair: any = null;
-            stats.forEach((report: any) => {
-                if (report.type === 'candidate-pair' && (report.nominated || report.state === 'succeeded')) {
-                    pair = report;
-                }
-            });
-            if (!pair) return;
-            let local: any = null;
-            let remote: any = null;
-            stats.forEach((report: any) => {
-                if (report.id === pair.localCandidateId) local = report;
-                if (report.id === pair.remoteCandidateId) remote = report;
-            });
-            const viaRelay = (local && local.candidateType === 'relay') || (remote && remote.candidateType === 'relay');
-            const type = viaRelay ? 'relay' : 'direct';
-            if (type !== this.connectionType) {
-                this.connectionType = type;
-                this.addSyncLog(`Соединение: ${type === 'relay' ? 'через релей (TURN)' : 'напрямую (P2P)'}`);
-                this.emit('quality', type);
-            }
-        } catch (_e) {}
+        const type = await detectIceConnectionType(conn);
+        const playerId = this.connections.find(entry => entry.conn === conn)?.playerId
+            || (conn === this.hostConn ? this.roomData?.hostId || conn.peer : null);
+        if (type && playerId) this.connectionTypesByPlayer.set(playerId, type);
+        if (type && type !== this.connectionType) {
+            this.connectionType = type;
+            const route = type === 'relay' ? t('через релей (TURN)') : t('напрямую (P2P)');
+            this.addSyncLog(`${t('Соединение')}: ${route}`);
+            this.emit('quality', type);
+        }
     }
 
-    _registerConnectionForPacket(conn: PeerDataConnection, packet: OnlinePacket): void {
-        if (!this.isHost || !packet || !packet.playerId) return;
-        const already = this.connections.find(c => c.playerId === packet.playerId);
-        if (already) {
-            already.conn = conn;
-            return;
+    _registerConnectionForPacket(conn: PeerDataConnection, packet: OnlinePacket): string | null {
+        if (!this.isHost) {
+            if (conn !== this.hostConn) return null;
+            const hostId = this.roomData?.hostId || packet.roomData?.hostId;
+            if (hostId && packet.senderId && packet.senderId !== hostId) return null;
+            return hostId || packet.senderId || conn.peer;
         }
-        this.connections.push({ playerId: packet.playerId, conn });
-        this.emit('dcOpen', packet.playerId);
+        const bound = this.connections.find(entry => entry.conn === conn);
+        if (bound) {
+            if (packet.senderId !== bound.playerId) return null;
+            this._lastHeartbeatAtByPlayer.set(bound.playerId, this._now());
+            return bound.playerId;
+        }
+        if (packet.type !== 'JOIN') return null;
+        const pid = packet.playerId;
+        if (!pid || packet.senderId !== pid || packet.player?.id !== pid) return null;
+        const existingConnection = this.connections.find(entry => entry.playerId === pid);
+        if (existingConnection) {
+            this._clearConnectionResources(existingConnection.conn);
+            this.connections = this.connections.filter(entry => entry !== existingConnection);
+            try { existingConnection.conn.close(); } catch (_e) {}
+        }
+        this.connections.push({ playerId: pid, conn });
+        this._lastHeartbeatAtByPlayer.set(pid, this._now());
+        this._monitorIceConnection(conn);
+        this.emit('dcOpen', pid);
+        return pid;
     }
 
     // --- INCOMING PACKET ROUTING ---
@@ -688,6 +631,21 @@ export class BaseOnlineEngine {
 
         if (packet.targetPlayerId && packet.targetPlayerId !== this.playerId) return;
 
+        if (packet.type === 'PING') {
+            if (!this.isHost) {
+                this._lastHostHeartbeatAt = this._now();
+                this.sendToHost({ type: 'PONG' });
+            }
+            return;
+        }
+        if (packet.type === 'PONG') {
+            if (this.isHost && _senderId && this.connections.some(entry => entry.playerId === _senderId)) {
+                this._heartbeatCapablePlayerIds.add(_senderId);
+                this._lastHeartbeatAtByPlayer.set(_senderId, this._now());
+            }
+            return;
+        }
+
         if (packet._msgId) {
             if (this.processedPacketIds.has(packet._msgId)) return;
             this.processedPacketIds.add(packet._msgId);
@@ -695,6 +653,11 @@ export class BaseOnlineEngine {
                 const first = this.processedPacketIds.values().next().value;
                 if (first !== undefined) this.processedPacketIds.delete(first);
             }
+        }
+
+        if (packet.type === 'JOIN_REJECTED') {
+            this.emit('joinRejected', packet.reason || 'room_full');
+            return;
         }
 
         if (packet.type === 'ROOM_CLOSED') {
@@ -727,30 +690,37 @@ export class BaseOnlineEngine {
         }
 
         if (packet.type === 'JOIN') {
+            if (this.isHost && packet.playerId !== _senderId) return;
             if (this.isHost && this.roomData && packet.playerId && packet.player) {
                 if (!this.roomData.players) this.roomData.players = {};
-                this.roomData.players[packet.playerId] = packet.player;
-                this.emit('playerJoined', packet.player);
+                if (!this.roomData.players[packet.playerId]) {
+                    this.roomData.players[packet.playerId] = packet.player;
+                    this.emit('playerJoined', packet.player);
+                }
                 this.broadcastRoomData();
             }
         }
 
         if (packet.type === 'LEAVE') {
+            if (this.isHost && packet.playerId !== _senderId) return;
             if (this.isHost && packet.playerId && this.roomData?.players?.[packet.playerId]) {
                 const leavingPlayer = this.roomData.players[packet.playerId];
                 delete this.roomData.players[packet.playerId];
                 const entry = this.connections.find(c => c.playerId === packet.playerId);
                 if (entry) {
+                    this._clearConnectionResources(entry.conn);
                     try { entry.conn.close(); } catch (_e) {}
                     this.connections = this.connections.filter(c => c.playerId !== packet.playerId);
                 }
+                this._lastHeartbeatAtByPlayer.delete(packet.playerId);
+                this._heartbeatCapablePlayerIds.delete(packet.playerId);
                 this.emit('playerLeft', packet.playerId, leavingPlayer);
                 this.broadcastRoomData();
             }
         }
 
         if (this.isHost) {
-            this.emit('hostReceivedMessage', packet.senderId, packet);
+            this.emit('hostReceivedMessage', _senderId || '', packet);
         } else {
             this.emit('clientReceivedMessage', packet);
         }
@@ -803,16 +773,31 @@ export class BaseOnlineEngine {
     // --- HEARTBEAT & CLEANUP ---
     startHeartbeat(): void {
         if (this.roomHeartbeatTimer) clearInterval(this.roomHeartbeatTimer);
+        if (!this.isHost && !this._lastHostHeartbeatAt) this._lastHostHeartbeatAt = this._now();
         this.roomHeartbeatTimer = setInterval(() => {
-            if (this.isHost) {
-                const ping = JSON.stringify({ type: 'PING' });
-                this.connections.forEach(c => {
-                    if (c.conn && c.conn.open) {
-                        try { c.conn.send(ping); } catch (_e) {}
-                    }
-                });
+            this._heartbeatTick();
+        }, HEARTBEAT_INTERVAL_MS);
+    }
+
+    private _heartbeatTick(): void {
+        if (!this.active) return;
+        const now = this._now();
+        if (this.isHost) {
+            for (const entry of [...this.connections]) {
+                const lastHeartbeat = this._lastHeartbeatAtByPlayer.get(entry.playerId) ?? now;
+                const timedOut = this._heartbeatCapablePlayerIds.has(entry.playerId)
+                    && now - lastHeartbeat >= HEARTBEAT_TIMEOUT_MS;
+                if (!entry.conn.open || timedOut) {
+                    this._handleConnectionDisconnect(entry.conn);
+                    continue;
+                }
+                try { entry.conn.send(JSON.stringify({ type: 'PING' })); } catch (_e) {}
             }
-        }, 4000);
+            return;
+        }
+        if (this.hostConn && now - this._lastHostHeartbeatAt >= HEARTBEAT_TIMEOUT_MS) {
+            this._handleConnectionDisconnect(this.hostConn);
+        }
     }
 
     stopHeartbeat(): void {
@@ -820,6 +805,73 @@ export class BaseOnlineEngine {
             clearInterval(this.roomHeartbeatTimer);
             this.roomHeartbeatTimer = null;
         }
+        this._lastHeartbeatAtByPlayer.clear();
+        this._heartbeatCapablePlayerIds.clear();
+        this._lastHostHeartbeatAt = 0;
+    }
+
+    private _monitorIceConnection(conn: PeerDataConnection): void {
+        const peerConnection = conn.peerConnection;
+        if (!peerConnection || this._iceStateListeners.has(conn)) return;
+        const handler = () => {
+            const state = peerConnection.iceConnectionState;
+            if (state === 'failed' || state === 'closed') this._handleConnectionDisconnect(conn);
+        };
+        peerConnection.addEventListener('iceconnectionstatechange', handler);
+        this._iceStateListeners.set(conn, { peerConnection, handler });
+        handler();
+    }
+
+    private _clearConnectionResources(conn: PeerDataConnection): void {
+        const iceListener = this._iceStateListeners.get(conn);
+        if (iceListener) {
+            iceListener.peerConnection.removeEventListener('iceconnectionstatechange', iceListener.handler);
+            this._iceStateListeners.delete(conn);
+        }
+        const detectTimer = this._connectionDetectTimers.get(conn);
+        if (detectTimer) {
+            clearTimeout(detectTimer);
+            this._connectionDetectTimers.delete(conn);
+        }
+    }
+
+    private _clearAllConnectionResources(): void {
+        for (const conn of new Set([
+            ...this.connections.map(entry => entry.conn),
+            ...(this.hostConn ? [this.hostConn] : []),
+            ...this._iceStateListeners.keys(),
+            ...this._connectionDetectTimers.keys(),
+        ])) {
+            this._clearConnectionResources(conn);
+        }
+    }
+
+    private _handleConnectionDisconnect(conn: PeerDataConnection): void {
+        this._clearConnectionResources(conn);
+        if (this.isHost) {
+            const entry = this.connections.find(candidate => candidate.conn === conn);
+            if (!entry) return;
+            this.connections = this.connections.filter(candidate => candidate.conn !== conn);
+            this._lastHeartbeatAtByPlayer.delete(entry.playerId);
+            this._heartbeatCapablePlayerIds.delete(entry.playerId);
+            this.connectionTypesByPlayer.delete(entry.playerId);
+            this.addSyncLog(`[PeerJS] Соединение с ${entry.playerId} закрыто`);
+            this.emit('dcClose', entry.playerId);
+            const remainingPlayer = this.roomData?.players?.[entry.playerId];
+            if (remainingPlayer && this.roomData?.players) {
+                delete this.roomData.players[entry.playerId];
+                this.emit('playerLeft', entry.playerId, remainingPlayer);
+                void this.broadcastRoomData();
+            }
+            try { conn.close(); } catch (_e) {}
+            return;
+        }
+        if (this.hostConn !== conn) return;
+        this.hostConn = null;
+        this.stopHeartbeat();
+        const hostId = this.roomData?.hostId || conn.peer;
+        this.connectionTypesByPlayer.delete(hostId);
+        this.emit('dcClose', hostId);
     }
 
     leaveRoom(): void {
@@ -827,12 +879,18 @@ export class BaseOnlineEngine {
         if (typeof this._abortPendingPeer === 'function') {
             this._abortPendingPeer();
         }
+        this.stopHeartbeat();
+        this.stopRoomAnnounce();
+        this._clearAllConnectionResources();
         if (!this.roomId && !this.peer) return;
 
         const targetConns = this.isHost
             ? this.connections.map(c => c.conn).filter(Boolean)
             : (this.hostConn ? [this.hostConn] : []);
-        const leavePayload = JSON.stringify(this._stampPacket({ type: 'LEAVE', playerId: this.playerId }));
+        const leavePacket: OnlinePacket = this.isHost
+            ? { type: 'ROOM_CLOSED', playerId: this.playerId, message: 'Комната закрыта организатором' }
+            : { type: 'LEAVE', playerId: this.playerId };
+        const leavePayload = JSON.stringify(this._stampPacket(leavePacket));
         for (let i = 0; i < 3; i++) {
             setTimeout(() => {
                 targetConns.forEach(conn => {
@@ -843,9 +901,6 @@ export class BaseOnlineEngine {
             }, i * 120);
         }
 
-        this.stopHeartbeat();
-        this.stopRoomAnnounce();
-
         const peerToDestroy = this.peer;
         this.peer = null;
         setTimeout(() => {
@@ -855,6 +910,7 @@ export class BaseOnlineEngine {
         }, 600);
 
         this.connections = [];
+        this.connectionTypesByPlayer.clear();
         this.hostConn = null;
 
         this.active = false;

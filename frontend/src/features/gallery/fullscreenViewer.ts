@@ -27,17 +27,24 @@ interface FullscreenElementWithVendor extends HTMLDivElement {
 export class FullscreenViewer implements FullscreenViewerLike {
     gallery: FullscreenGalleryHost;
     downloadButton: HTMLButtonElement | null = null;
+    private _overlayUpgradeCleanup: (() => void) | null = null;
 
     constructor(gallery: FullscreenGalleryHost) {
         this.gallery = gallery;
     }
 
-    openFullscreen(index: number, customPostsList?: Post[] | null): void {
+    openFullscreen(
+        index: number,
+        customPostsList?: Post[] | null,
+        options?: { allowOverlayFallback?: boolean; onOverlayFallback?: () => void },
+    ): void {
         const g = this.gallery;
         g._activeFullscreenPosts = customPostsList || (g.isFavoritesActive ? g.favoritesPosts : g.currentPosts);
         const post = g._activeFullscreenPosts ? g._activeFullscreenPosts[index] : null;
         if (!post) return;
 
+        const allowOverlayFallback = Boolean(options?.allowOverlayFallback);
+        const onOverlayFallback = options?.onOverlayFallback;
         g._fullscreenTransitioning = false;
         g._autoSlidePausedByUser = false;
         g._fullscreenReturnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -83,6 +90,7 @@ export class FullscreenViewer implements FullscreenViewerLike {
         prevNavBtn.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="15 18 9 12 15 6"></polyline></svg>`;
         prevNavBtn.onclick = (e) => {
             e.stopPropagation();
+            if (document.body.classList.contains('watch-viewer-active')) return;
             g._autoSlidePausedByUser = false;
             this._fullscreenPrev('up');
         };
@@ -96,6 +104,7 @@ export class FullscreenViewer implements FullscreenViewerLike {
         nextNavBtn.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="9 18 15 12 9 6"></polyline></svg>`;
         nextNavBtn.onclick = (e) => {
             e.stopPropagation();
+            if (document.body.classList.contains('watch-viewer-active')) return;
             g._autoSlidePausedByUser = false;
             this._fullscreenNext('down');
         };
@@ -159,15 +168,7 @@ export class FullscreenViewer implements FullscreenViewerLike {
         g.fullscreenIdx = index;
         g.fullscreenContainer = fsContainer;
 
-        const nativeShell = window.R34AppShell;
-        if (nativeShell && typeof nativeShell.enterFullscreen === 'function') {
-            try {
-                nativeShell.enterFullscreen();
-                if (typeof nativeShell.keepAwake === 'function') nativeShell.keepAwake(true);
-            } catch {
-                // ignore
-            }
-            document.documentElement.classList.add('r34-native-fullscreen');
+        const revealAndBind = () => {
             requestAnimationFrame(() => {
                 fsContainer.style.opacity = '1';
                 if (typeof closeBtn.focus === 'function') {
@@ -180,6 +181,18 @@ export class FullscreenViewer implements FullscreenViewerLike {
             });
             this._renderFullscreenMedia();
             this._bindFullscreenHandlers();
+        };
+
+        const nativeShell = window.R34AppShell;
+        if (nativeShell && typeof nativeShell.enterFullscreen === 'function') {
+            try {
+                nativeShell.enterFullscreen();
+                if (typeof nativeShell.keepAwake === 'function') nativeShell.keepAwake(true);
+            } catch {
+                // ignore
+            }
+            document.documentElement.classList.add('r34-native-fullscreen');
+            revealAndBind();
             return;
         }
 
@@ -187,36 +200,147 @@ export class FullscreenViewer implements FullscreenViewerLike {
             || fsContainer.webkitRequestFullscreen
             || fsContainer.msRequestFullscreen;
         if (!requestFs) {
-            this._cleanupFullscreen();
-            this._notifyFullscreenUnavailable();
-            return;
-        }
-        try {
-            const fsPromise = requestFs.call(fsContainer);
-            if (fsPromise && typeof (fsPromise as Promise<void>).catch === 'function') {
-                (fsPromise as Promise<void>).catch(() => {
-                    this._cleanupFullscreen();
-                    this._notifyFullscreenUnavailable();
-                });
+            if (allowOverlayFallback) {
+                fsContainer.classList.add('media-fullscreen-container--overlay');
+                revealAndBind();
+                return;
             }
-            requestAnimationFrame(() => {
-                fsContainer.style.opacity = '1';
-                if (typeof closeBtn.focus === 'function') {
-                    try {
-                        closeBtn.focus({ preventScroll: true });
-                    } catch {
-                        // ignore
-                    }
-                }
-            });
-        } catch {
             this._cleanupFullscreen();
             this._notifyFullscreenUnavailable();
             return;
         }
 
-        this._renderFullscreenMedia();
-        this._bindFullscreenHandlers();
+        const enterOverlayFallback = () => {
+            if (!fsContainer.isConnected || this.gallery.fullscreenContainer !== fsContainer) return;
+            if (document.fullscreenElement === fsContainer) return;
+            fsContainer.classList.add('media-fullscreen-container--overlay');
+            this._attachOverlayUpgrade(fsContainer, requestFs);
+            onOverlayFallback?.();
+        };
+
+        try {
+            const fsPromise = requestFs.call(fsContainer);
+            if (fsPromise && typeof (fsPromise as Promise<void>).then === 'function') {
+                (fsPromise as Promise<void>).then(
+                    () => {
+                        fsContainer.classList.remove('media-fullscreen-container--overlay');
+                        this._detachOverlayUpgrade();
+                        onOverlayFallback?.();
+                    },
+                    () => {
+                        if (allowOverlayFallback) {
+                            enterOverlayFallback();
+                        } else {
+                            this._cleanupFullscreen();
+                            this._notifyFullscreenUnavailable();
+                        }
+                    },
+                );
+            }
+            if (allowOverlayFallback) {
+                setTimeout(() => {
+                    if (fsContainer.isConnected && !document.fullscreenElement && !window.R34AppShell) {
+                        enterOverlayFallback();
+                    }
+                }, 120);
+            }
+            revealAndBind();
+        } catch {
+            if (allowOverlayFallback) {
+                enterOverlayFallback();
+                revealAndBind();
+                return;
+            }
+            this._cleanupFullscreen();
+            this._notifyFullscreenUnavailable();
+            return;
+        }
+    }
+
+    promoteOverlayToFullscreen(): void {
+        const fsContainer = this.gallery.fullscreenContainer as FullscreenElementWithVendor | null;
+        if (!fsContainer || document.fullscreenElement) return;
+        const nativeShell = window.R34AppShell;
+        if (nativeShell && typeof nativeShell.enterFullscreen === 'function') {
+            try {
+                nativeShell.enterFullscreen();
+                if (typeof nativeShell.keepAwake === 'function') nativeShell.keepAwake(true);
+                document.documentElement.classList.add('r34-native-fullscreen');
+                fsContainer.classList.remove('media-fullscreen-container--overlay');
+                this._detachOverlayUpgrade();
+            } catch {
+                // ignore
+            }
+            return;
+        }
+        const requestFs = fsContainer.requestFullscreen
+            || fsContainer.webkitRequestFullscreen
+            || fsContainer.msRequestFullscreen;
+        if (!requestFs) return;
+        try {
+            const res = requestFs.call(fsContainer);
+            if (res && typeof (res as Promise<void>).then === 'function') {
+                (res as Promise<void>).then(() => {
+                    fsContainer.classList.remove('media-fullscreen-container--overlay');
+                    this._detachOverlayUpgrade();
+                }, () => {
+                    this._notifyFullscreenUnavailable();
+                });
+            } else {
+                fsContainer.classList.remove('media-fullscreen-container--overlay');
+                this._detachOverlayUpgrade();
+            }
+        } catch {
+            this._notifyFullscreenUnavailable();
+        }
+    }
+
+    private _detachOverlayUpgrade(): void {
+        if (this._overlayUpgradeCleanup) {
+            this._overlayUpgradeCleanup();
+            this._overlayUpgradeCleanup = null;
+        }
+    }
+
+    private _attachOverlayUpgrade(
+        fsContainer: FullscreenElementWithVendor,
+        requestFs: () => Promise<void> | void,
+    ): void {
+        this._detachOverlayUpgrade();
+        const tryUpgrade = () => {
+            if (!fsContainer.isConnected || document.fullscreenElement) {
+                this._detachOverlayUpgrade();
+                return;
+            }
+            try {
+                const res = requestFs.call(fsContainer);
+                if (res && typeof (res as Promise<void>).then === 'function') {
+                    (res as Promise<void>).then(() => {
+                        fsContainer.classList.remove('media-fullscreen-container--overlay');
+                        this._detachOverlayUpgrade();
+                    }, () => {
+                        // Browser still requires another direct gesture; keep waiting cleanly.
+                    });
+                } else {
+                    fsContainer.classList.remove('media-fullscreen-container--overlay');
+                    this._detachOverlayUpgrade();
+                }
+            } catch {
+                // ignore
+            }
+        };
+
+        const onPointer = () => tryUpgrade();
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') return;
+            tryUpgrade();
+        };
+        fsContainer.addEventListener('pointerdown', onPointer, true);
+        window.addEventListener('keydown', onKey, true);
+        this._overlayUpgradeCleanup = () => {
+            fsContainer.removeEventListener('pointerdown', onPointer, true);
+            window.removeEventListener('keydown', onKey, true);
+        };
     }
 
     _notifyFullscreenUnavailable(): void {
@@ -303,6 +427,7 @@ export class FullscreenViewer implements FullscreenViewerLike {
     }
 
     _cleanupFullscreen(): void {
+        this._detachOverlayUpgrade();
         const g = this.gallery;
         const nativeShell = window.R34AppShell;
         if (nativeShell && typeof nativeShell.exitFullscreen === 'function') {
@@ -349,7 +474,7 @@ export class FullscreenViewer implements FullscreenViewerLike {
                 const gridRoot = g.isFavoritesActive ? g.profileResultsDiv : g.resultsDiv;
                 const el = gridRoot ? gridRoot.querySelector<HTMLElement>(`[data-idx="${g.fullscreenIdx}"]`) : null;
                 if (el) {
-                    el.scrollIntoView({ behavior: 'auto', block: 'center' });
+                    el.scrollIntoView({ behavior: 'instant', block: 'center' });
                 }
                 const restoreTarget = (
                     g._fullscreenReturnFocus

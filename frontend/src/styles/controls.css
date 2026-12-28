@@ -679,6 +679,23 @@ body.can-hover .center-play-btn:hover {
   opacity: 0.82;
 }
 
+.video-error-retry {
+  min-height: 32px;
+  margin-top: 4px;
+  padding: 5px 12px;
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.18));
+  border-radius: 8px;
+  background: var(--accent, #db2777);
+  color: var(--text-on-accent, #fff);
+  font: inherit;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.video-error-retry[hidden] {
+  display: none;
+}
+
 .video-unplayable video {
   opacity: 0;
 }

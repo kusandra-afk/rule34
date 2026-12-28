@@ -92,7 +92,7 @@ rule34/
 │       │   ├── events.ts        # межфункциональные события
 │       │   ├── effects/         # ripple
 │       │   ├── i18n/            # i18n, useI18n, locales/ (en, en-ui, en-dynamic, en-recovered)
-│       │   ├── services/        # api, dbSync, multiplayer, storage, androidBridge
+│       │   ├── services/        # api, dbSync, multiplayer (+ Types/Discovery), storage, androidBridge
 │       │   ├── theme/           # themeManager, themePresets, adaptiveText
 │       │   ├── state/           # puzzleState, safeScreenState
 │       │   ├── types/           # index.ts, android.d.ts
@@ -148,11 +148,12 @@ rule34/
 | Темы | `shared/theme/themeManager.ts`, `themePresets.ts`, `adaptiveText.ts` | CSS-переменные, пресеты, адаптивный текст |
 | Локализация | `shared/i18n/i18n.ts`, `useI18n.ts`, `locales/en*.ts` | Словари и переключение ru/en |
 | Пазлы | `features/games/puzzle/*` (включая `onlineUI.ts` и `onlineUI/*`) | Игровой движок, сетка, перетаскивание, кооп/онлайн, библиотека, статистика, аудио |
-| Higher/Lower | `features/games/guess/*` | Данные раундов, UI, онлайн-режим, многоисточниковая браузерная классификация и Worker fallback |
-| Каталог комнат | `features/games/roomDirectory.ts`, `shared/services/multiplayer.ts` | Общий Worker-каталог и список открытых комнат в обоих онлайн-лобби |
+| Higher/Lower | `features/games/guess/*` (`guessGame`, `guessTags`, `guessClassification` + `Rules`/`Sources`, `guessViewer`, `guessUI`, `guessOnline`, `guessOnlineUI` + `guessOnlineLobbyUI`) | Данные раундов, теги и ранжирование, UI, общий просмотрщик артов, онлайн-режим и лобби, многоисточниковая браузерная классификация и Worker fallback |
+| Совместный просмотр | `features/games/watch/*` (`watchTypes`, `watchRoom`, `watchGallerySync`, `watchHud`, `watchHudMount`, `watchParticipants`, `watchChatPanel`, `watchUI`), `styles/features/games/watch*.css` | P2P-синхронизация галереи, fullscreen и видео; отдельные HUD, участники и чат |
+| Каталог комнат | `features/games/roomDirectory.ts`, `shared/services/multiplayer.ts`, `multiplayerTypes.ts`, `multiplayerDiscovery.ts` | Общий Worker-каталог, типы/загрузка PeerJS и список открытых комнат в обоих онлайн-лобби |
 | Модалки | `modals/*` | Confirm, Settings, Tutorial, WhatsNew, GameChoice, modalManager |
 | DevTools и экспертные настройки | `features/devtools/devPanel.ts` и его `devPanel*.ts` модули, `features/settings/expert/*` | Диагностическая панель и редактор CSS-переменных |
-| Общие сервисы | `shared/services/api.ts`, `dbSync.ts`, `multiplayer.ts`, `storage.ts`, `androidBridge.ts` | HTTP/proxy, синхронизация с БД, PeerJS, хранилище, мост Android |
+| Общие сервисы | `shared/services/api.ts`, `dbSync.ts`, `multiplayer.ts` (`multiplayerTypes.ts`, `multiplayerDiscovery.ts`), `storage.ts`, `androidBridge.ts` | HTTP/proxy, синхронизация с БД, PeerJS, хранилище, мост Android |
 
 ## 4. Backend-домены и API
 

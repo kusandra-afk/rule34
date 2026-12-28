@@ -321,7 +321,6 @@ export const EXTRA = [
     ["без пробелов.", "without spaces."],
     ["больше", "more"],
     ["в поиск.", "to the search."],
-    ["в разработке", "in development"],
     ["вариантов", "variants"],
     ["видео", "video"],
     ["включенные", "included"],

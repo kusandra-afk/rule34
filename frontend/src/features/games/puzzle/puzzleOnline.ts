@@ -3,6 +3,7 @@
 // ============================================================
 
 import { BaseOnlineEngine } from '../../../shared/services/multiplayer';
+import { t } from '../../../shared/i18n/i18n';
 import { OnlineSync } from './onlineSync';
 import { OnlineUI } from './onlineUI';
 import { getLoadMorePostsForPuzzle } from '../../../shared/state/puzzleState';
@@ -38,7 +39,7 @@ export class PuzzleOnlineManager extends BaseOnlineEngine {
         super('puzzle');
         this.game = puzzleGame;
         this.playerName =
-            localStorage.getItem('r34_puzzle_nickname') || 'Игрок_' + Math.floor(Math.random() * 8999 + 1000);
+            localStorage.getItem('r34_puzzle_nickname') || t('Игрок_') + Math.floor(Math.random() * 8999 + 1000);
         this.gameMode = 'race';
         this.inGame = false;
         this.skippedPuzzleIds = new Set();
@@ -71,6 +72,10 @@ export class PuzzleOnlineManager extends BaseOnlineEngine {
                 delete this.roomData!.players[closedId];
                 if (this.game && typeof this.game.clearRemoteDrag === 'function') {
                     this.game.clearRemoteDrag(closedId);
+                }
+                if (this.currentVote?.votes) {
+                    delete this.currentVote.votes[closedId];
+                    this.checkVoteResult();
                 }
                 this.broadcastRoomData();
                 if (!this.inGame) this.updateLobbyPlayerList();
@@ -265,6 +270,8 @@ export class PuzzleOnlineManager extends BaseOnlineEngine {
     hostStartGame() {
         if (!this.isHost || !this.roomData) return;
         this.roomData.status = 'playing';
+        this.currentVote = null;
+        this.roomData._rev = (this.roomData._rev || 0) + 1;
         const startPacket = { type: 'START_GAME', roomData: this.roomData };
         this.broadcast(startPacket);
         this.startGameFromData(this.roomData);
@@ -274,15 +281,18 @@ export class PuzzleOnlineManager extends BaseOnlineEngine {
         if (!this.isHost || !this.roomData) return;
 
         this.roomData.status = 'waiting';
+        this.currentVote = null;
         if (this.roomData.players) {
             for (const id in this.roomData.players) {
                 this.roomData.players[id].won = false;
+                this.roomData.players[id].surrendered = false;
                 this.roomData.players[id].progressPct = 0;
                 this.roomData.players[id].moves = 0;
                 this.roomData.players[id].ready = false;
             }
         }
         this.roomData.teamProgress = 0;
+        this.roomData._rev = (this.roomData._rev || 0) + 1;
 
         this.broadcast({
             type: 'RETURN_TO_LOBBY',
@@ -475,6 +485,7 @@ export class PuzzleOnlineManager extends BaseOnlineEngine {
         }
 
         this.roomData.status = 'playing';
+        this.currentVote = null;
         if (this.roomData.players) {
             for (const id in this.roomData.players) {
                 Object.assign(this.roomData.players[id], {
@@ -488,6 +499,7 @@ export class PuzzleOnlineManager extends BaseOnlineEngine {
             }
         }
         this.roomData.teamProgress = 0;
+        this.roomData._rev = (this.roomData._rev || 0) + 1;
 
         this.broadcast({ type: 'START_GAME', roomData: this.roomData });
         this.startGameFromData(this.roomData);
@@ -578,17 +590,26 @@ export class PuzzleOnlineManager extends BaseOnlineEngine {
 
     sendWinEvent(seconds: number, moves: number, isSurrendered = false) {
         if (!this.active) return;
+        const selfPlayer = this.roomData?.players?.[this.playerId];
+        if (selfPlayer?.won) return;
         const packet = {
             type: 'PLAYER_WIN',
+            playerId: this.playerId,
             winnerId: this.playerId,
             winnerName: this.playerName,
             time: seconds,
             moves,
             isSurrendered: !!isSurrendered,
         };
-        if (this.roomData?.players[this.playerId]) {
-            this.roomData.players[this.playerId].won = true;
-            this.roomData.players[this.playerId].surrendered = !!isSurrendered;
+        if (selfPlayer) {
+            selfPlayer.won = true;
+            selfPlayer.surrendered = !!isSurrendered;
+            selfPlayer.moves = moves;
+            selfPlayer.time = seconds;
+            if (!isSurrendered) selfPlayer.progressPct = 100;
+        }
+        if (this.roomData && (this.gameMode === 'coop' || !isSurrendered)) {
+            this.roomData.status = 'finished';
         }
         this.broadcast(packet);
         this.handlePlayerWin(packet);
@@ -642,7 +663,17 @@ export class PuzzleOnlineManager extends BaseOnlineEngine {
 
     checkVoteResult() {
         if (!this.isHost || !this.currentVote || !this.roomData) return;
-        const totalPlayers = Object.keys(this.roomData.players).length;
+        const activePlayerIds = new Set(Object.keys(this.roomData.players || {}));
+        const totalPlayers = activePlayerIds.size;
+        if (!totalPlayers) {
+            this.currentVote = null;
+            return;
+        }
+        for (const voterId of Object.keys(this.currentVote.votes || {})) {
+            if (!activePlayerIds.has(voterId)) {
+                delete this.currentVote.votes[voterId];
+            }
+        }
         const votes = Object.values(this.currentVote.votes).filter((v) => v === true).length;
 
         if (votes >= totalPlayers) {
@@ -732,8 +763,6 @@ export class PuzzleOnlineManager extends BaseOnlineEngine {
         this._pendingCoopState = null;
         const wasHost = this.isHost;
         const prevRoomId = this.roomId;
-
-        this.broadcast({ type: 'LEAVE', playerId: this.playerId });
 
         super.leaveRoom();
 

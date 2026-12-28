@@ -441,6 +441,11 @@ export function bindFullscreenHandlers(viewer: FullscreenViewerLike): void {
         }
 
         if (currentState === 'slide') {
+            if (document.body.classList.contains('watch-viewer-active')) {
+                snapBackActiveSlide(gesture.activeSlideEl || getActiveSlide());
+                clearGestureSession();
+                return;
+            }
             const diffY = gesture.dragY;
             const screenHeight = window.innerHeight || 800;
             const threshold = Math.min(70, screenHeight * 0.10);
@@ -473,6 +478,21 @@ export function bindFullscreenHandlers(viewer: FullscreenViewerLike): void {
     const keyHandler = (e: KeyboardEvent) => {
         if (g.safeScreen && g.safeScreen.isActive) return;
         if (!g.fullscreenContainer) return;
+        const targetEl = e.target instanceof HTMLElement ? e.target : null;
+        if (targetEl && (targetEl instanceof HTMLInputElement || targetEl instanceof HTMLTextAreaElement || targetEl.isContentEditable)) {
+            if (e.key === 'Escape') {
+                targetEl.blur();
+            }
+            return;
+        }
+        if (
+            document.body.classList.contains('watch-viewer-active')
+            && ['ArrowRight', 'ArrowLeft', 'ArrowDown', 'ArrowUp', 'd', 'D', 'a', 'A', 's', 'S', 'w', 'W', ' '].includes(e.key)
+        ) {
+            e.preventDefault();
+            e.stopPropagation();
+            return;
+        }
         const isShiftEsc = e.shiftKey && e.key === 'Escape';
         const isCtrlShiftS = e.ctrlKey && e.shiftKey && (e.key === 's' || e.key === 'S' || e.key === 'ы' || e.key === 'Ы');
         const isAltS = e.altKey && (e.key === 's' || e.key === 'S' || e.key === 'ы' || e.key === 'Ы');
@@ -503,6 +523,10 @@ export function bindFullscreenHandlers(viewer: FullscreenViewerLike): void {
                     first.focus({ preventScroll: true });
                 }
             }
+            return;
+        }
+
+        if (e.key === 'Escape' && !e.shiftKey && g.fullscreenContainer.querySelector('.watch-hud.is-chat-open')) {
             return;
         }
 
@@ -581,6 +605,7 @@ export function bindFullscreenHandlers(viewer: FullscreenViewerLike): void {
         }
         e.preventDefault();
         e.stopPropagation();
+        if (document.body.classList.contains('watch-viewer-active')) return;
 
         const now = Date.now();
         if (now - lastWheelTime < 800) return;

@@ -4,8 +4,13 @@
  */
 
 import '../../styles/features/games/gameChoice.css';
+import '../../styles/features/games/onlineRooms.css';
 import { icon } from '../../shared/utils/icons';
 import { openManagedModal, closeManagedModal, syncModalScrollLock } from '../../modals/modalManager';
+import { t } from '../../shared/i18n/i18n';
+import { mountOnlineRoomsPanel } from './onlineRoomsPanel';
+import { getOnlineGame } from './onlineGames';
+import { setPendingRoomJoin } from './pendingRoomJoin';
 import {
     clearSignalingConfig,
     clearTurnOverride,
@@ -29,6 +34,7 @@ export function openGameChoiceModal(
     onStartPuzzle?: () => void,
     onStartGuess?: () => void,
     options?: { openTurnSettings?: boolean },
+    onStartWatch?: () => void,
 ): void {
     const existing = document.getElementById('game-choice-modal');
     if (existing) existing.remove();
@@ -70,7 +76,17 @@ export function openGameChoiceModal(
             <button id="closeGameChoiceBtn" type="button" class="game-choice-close-btn" aria-label="Закрыть выбор игры">${icon('x', { size: 18 })}</button>
         </div>
 
-        <div class="custom-scroll game-choice-scroll">
+        <div class="game-choice-tabs" role="tablist" aria-label="${t('Разделы меню игр')}">
+            <button type="button" id="gameChoiceGamesTab" class="game-choice-tab" role="tab"
+                aria-selected="true" aria-controls="gameChoiceGamesPanel" tabindex="0">${t('Игры')}</button>
+            <button type="button" id="gameChoiceOnlineTab" class="game-choice-tab" role="tab"
+                aria-selected="false" aria-controls="gameChoiceOnlinePanel" tabindex="-1">
+                <span>${t('Онлайн')}</span> <span id="gameChoiceOnlineCount" class="game-choice-tab-count"></span>
+            </button>
+        </div>
+
+        <div id="gameChoiceGamesPanel" class="custom-scroll game-choice-scroll"
+            role="tabpanel" aria-labelledby="gameChoiceGamesTab" tabindex="0">
             <section class="game-choice-section">
                 <div class="game-choice-section-title">Доступно сейчас</div>
                 <div class="game-choice-cards-grid">
@@ -85,16 +101,26 @@ export function openGameChoiceModal(
                         <span class="game-choice-btn-arrow" aria-hidden="true">${icon('chevronRight', { size: 18 })}</span>
                     </button>
 
-                    <button type="button" id="selectGuessBtn" class="game-choice-btn game-choice-btn--wip">
+                    <button type="button" id="selectGuessBtn" class="game-choice-btn">
                         <span class="game-choice-btn-icon game-choice-btn-icon--guess" aria-hidden="true">
                             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18"/><path d="M5 7h14"/><path d="M5 7 2 14h6z"/><path d="M19 7l-3 7h6z"/><path d="M8 21h8"/></svg>
                         </span>
                         <span class="game-choice-btn-body">
                             <span class="game-choice-btn-head">
                                 <span class="game-choice-btn-text">Больше / Меньше</span>
-                                <span class="game-choice-wip-badge">в разработке</span>
                             </span>
                             <span class="game-choice-btn-sub">Угадай, у какого персонажа больше постов</span>
+                        </span>
+                        <span class="game-choice-btn-arrow" aria-hidden="true">${icon('chevronRight', { size: 18 })}</span>
+                    </button>
+
+                    <button type="button" id="selectWatchBtn" class="game-choice-btn game-choice-btn--wide">
+                        <span class="game-choice-btn-icon game-choice-btn-icon--watch" aria-hidden="true">${icon('tv', { size: 22 })}</span>
+                        <span class="game-choice-btn-body">
+                            <span class="game-choice-btn-head">
+                                <span class="game-choice-btn-text">Дрочка за ручки</span>
+                            </span>
+                            <span class="game-choice-btn-sub">Смотрите галерею и полный экран вместе через P2P</span>
                         </span>
                         <span class="game-choice-btn-arrow" aria-hidden="true">${icon('chevronRight', { size: 18 })}</span>
                     </button>
@@ -189,15 +215,20 @@ export function openGameChoiceModal(
                 </div>
             </details>
         </div>
+        <div id="gameChoiceOnlinePanel" class="custom-scroll game-choice-scroll game-choice-online-panel"
+            role="tabpanel" aria-labelledby="gameChoiceOnlineTab" tabindex="0" hidden></div>
     `;
 
     modal.appendChild(modalContent);
     document.body.appendChild(modal);
 
     let isClosing = false;
+    let onlineRoomsPanel: ReturnType<typeof mountOnlineRoomsPanel> | null = null;
     const closeModal = () => {
         if (isClosing) return;
         isClosing = true;
+        onlineRoomsPanel?.destroy();
+        onlineRoomsPanel = null;
         modal.dataset.closing = '1';
         closeManagedModal(modal);
         modal.style.animation = 'fadeOut 0.18s ease-out forwards';
@@ -221,6 +252,59 @@ export function openGameChoiceModal(
         initialFocus: closeBtn,
     });
 
+    const gamesTab = modal.querySelector<HTMLButtonElement>('#gameChoiceGamesTab')!;
+    const onlineTab = modal.querySelector<HTMLButtonElement>('#gameChoiceOnlineTab')!;
+    const tabs = [gamesTab, onlineTab];
+    const gamesPanel = modal.querySelector<HTMLElement>('#gameChoiceGamesPanel')!;
+    const onlinePanel = modal.querySelector<HTMLElement>('#gameChoiceOnlinePanel')!;
+    const onlineCount = modal.querySelector<HTMLElement>('#gameChoiceOnlineCount')!;
+    onlineRoomsPanel = mountOnlineRoomsPanel(onlinePanel, {
+        onCountChange: (count) => {
+            onlineCount.textContent = count === null ? '' : `\u00a0· ${count}`;
+            onlineTab.setAttribute(
+                'aria-label',
+                count === null ? t('Онлайн') : `${t('Онлайн')} · ${count}`,
+            );
+        },
+        onJoin: (room) => {
+            const game = getOnlineGame(room.gameType);
+            if (!game) return;
+            setPendingRoomJoin({
+                gameType: room.gameType,
+                id: room.id,
+                hasPassword: room.hasPassword,
+            });
+            closeModal();
+            void game.openLobby();
+        },
+    });
+
+    const selectMenuTab = (index: number) => {
+        tabs.forEach((tab, tabIndex) => {
+            const selected = tabIndex === index;
+            tab.setAttribute('aria-selected', selected ? 'true' : 'false');
+            tab.tabIndex = selected ? 0 : -1;
+        });
+        gamesPanel.hidden = index !== 0;
+        onlinePanel.hidden = index !== 1;
+        onlineRoomsPanel?.setVisible(index === 1);
+    };
+    tabs.forEach((tab, index) => tab.addEventListener('click', () => selectMenuTab(index)));
+    const tabList = modal.querySelector<HTMLElement>('[role="tablist"]')!;
+    tabList.addEventListener('keydown', (event: KeyboardEvent) => {
+        const current = tabs.indexOf(document.activeElement as HTMLButtonElement);
+        if (current < 0) return;
+        let next = current;
+        if (event.key === 'ArrowRight') next = (current + 1) % tabs.length;
+        else if (event.key === 'ArrowLeft') next = (current + tabs.length - 1) % tabs.length;
+        else if (event.key === 'Home') next = 0;
+        else if (event.key === 'End') next = tabs.length - 1;
+        else return;
+        event.preventDefault();
+        selectMenuTab(next);
+        tabs[next].focus();
+    });
+
     modal.querySelector<HTMLButtonElement>('#selectPuzzleBtn')!.onclick = () => {
         closeModal();
         if (typeof onStartPuzzle === 'function') {
@@ -232,6 +316,13 @@ export function openGameChoiceModal(
         closeModal();
         if (typeof onStartGuess === 'function') {
             onStartGuess();
+        }
+    };
+
+    modal.querySelector<HTMLButtonElement>('#selectWatchBtn')!.onclick = () => {
+        closeModal();
+        if (typeof onStartWatch === 'function') {
+            onStartWatch();
         }
     };
 

@@ -84,9 +84,18 @@ export class OnlineSync {
                 playerId: clientPlayerId,
             });
         } else if (packet.type === 'PLAYER_WIN') {
-            if (onlineMgr.roomData.players[clientPlayerId]) {
-                onlineMgr.roomData.players[clientPlayerId].won = true;
-                onlineMgr.roomData.players[clientPlayerId].surrendered = !!packet.isSurrendered;
+            if (packet.playerId !== clientPlayerId || packet.winnerId !== clientPlayerId) return;
+            const winPlayer = onlineMgr.roomData?.players?.[clientPlayerId];
+            if (winPlayer?.won) return;
+            if (winPlayer) {
+                winPlayer.won = true;
+                winPlayer.surrendered = !!packet.isSurrendered;
+                if (typeof packet.moves === 'number') winPlayer.moves = packet.moves;
+                if (typeof packet.time === 'number') winPlayer.time = packet.time;
+                if (!packet.isSurrendered) winPlayer.progressPct = 100;
+            }
+            if (onlineMgr.roomData && (onlineMgr.roomData.mode === 'coop' || !packet.isSurrendered)) {
+                onlineMgr.roomData.status = 'finished';
             }
             onlineMgr.broadcast(packet);
             onlineMgr.handlePlayerWin(packet);
@@ -97,8 +106,16 @@ export class OnlineSync {
                 onlineMgr.showToast(toast.message, toast.type, toast.iconName);
             }
             delete onlineMgr.roomData.players[clientPlayerId];
+            if (onlineMgr.game && typeof onlineMgr.game.clearRemoteDrag === 'function') {
+                onlineMgr.game.clearRemoteDrag(clientPlayerId);
+            }
+            if (onlineMgr.currentVote?.votes) {
+                delete onlineMgr.currentVote.votes[clientPlayerId];
+                onlineMgr.checkVoteResult();
+            }
             onlineMgr.broadcastRoomData();
             if (!onlineMgr.inGame) onlineMgr.updateLobbyPlayerList();
+            else onlineMgr.updateOnlineHUD();
         } else if (packet.type === 'ACTION_REQUEST') {
             if (onlineMgr.currentVote) {
                 onlineMgr.addSyncLog(`Уже идет голосование за ${onlineMgr.currentVote.actionType}`);
@@ -202,9 +219,17 @@ export class OnlineSync {
                 onlineMgr.showEmote(packet.emoji, packet.name);
             }
         } else if (packet.type === 'PLAYER_WIN') {
-            if (onlineMgr.roomData?.players[packet.winnerId]) {
-                onlineMgr.roomData.players[packet.winnerId].won = true;
-                onlineMgr.roomData.players[packet.winnerId].surrendered = !!packet.isSurrendered;
+            const winPlayer = onlineMgr.roomData?.players?.[packet.winnerId];
+            if (winPlayer?.won) return;
+            if (winPlayer) {
+                winPlayer.won = true;
+                winPlayer.surrendered = !!packet.isSurrendered;
+                if (typeof packet.moves === 'number') winPlayer.moves = packet.moves;
+                if (typeof packet.time === 'number') winPlayer.time = packet.time;
+                if (!packet.isSurrendered) winPlayer.progressPct = 100;
+            }
+            if (onlineMgr.roomData && (onlineMgr.roomData.mode === 'coop' || !packet.isSurrendered)) {
+                onlineMgr.roomData.status = 'finished';
             }
             onlineMgr.handlePlayerWin(packet);
         } else if (packet.type === 'RETURN_TO_LOBBY') {

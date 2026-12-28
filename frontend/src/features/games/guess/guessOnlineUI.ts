@@ -7,57 +7,28 @@ import {
     requestGuessClassification,
     type GuessClassificationResult,
 } from './guessClassification';
-import { prettifyTag } from './guessGame';
+import { prettifyTag } from './guessTags';
+import { applyGuessTypeChip, escapeHtml, fallbackFranchise, openGuessArtViewer } from './guessViewer';
+import {
+    renderGuessLobbySetupUI,
+    renderGuessSyncScreen,
+    renderGuessWaitingPlayerList,
+    renderGuessWaitingRoom,
+    type GuessOnlineLobbyHost,
+    type GuessOnlineManagerLike,
+} from './guessOnlineLobbyUI';
 import { icon } from '../../../shared/utils/icons';
 import { hasCustomTurnConfigured } from '../../../shared/config/networkConfig';
 import { localeTag } from '../../../shared/i18n/i18n';
-import { copyText } from '../../../shared/utils/clipboard';
 import { lockPageScroll, releasePageScroll } from '../../../shared/utils/backgroundPause';
-import { openGameChoiceModal } from '../gameLaunchers';
-import { mountRoomDirectory, type ListedRoom } from '../roomDirectory';
 import {
-    ONLINE_SYNC_TEXT,
     createGameShellElements,
-    formatOnlineRoomError,
-    renderLobbyScreenHtml,
     renderPlayersListHtml,
-    renderSetupScreenHtml,
     renderShellHeader,
-    renderSyncScreenHtml,
 } from '../gameShell';
 // GuessOnlineManager НЕ импортируется здесь намеренно — избегаем циклической зависимости.
 
-const TYPE_META: Record<string, { label: string; icon: string }> = {
-    anime: { label: 'Аниме', icon: 'tv' },
-    manga: { label: 'Манга', icon: 'book' },
-    game: { label: 'Игра', icon: 'pad' },
-    visual_novel: { label: 'Визуальная новелла', icon: 'chat' },
-    cartoon: { label: 'Мультсериал', icon: 'tv' },
-    comic: { label: 'Комикс', icon: 'book' },
-    franchise: { label: 'Франшиза', icon: 'pad' },
-    original: { label: 'Ориджинал', icon: 'pencil' },
-};
-
-const TYPE_ICONS: Record<string, string> = {
-    tv: '<rect x="2" y="7" width="20" height="12" rx="4"/><path d="M8 3l4 4 4-4"/>',
-    book: '<path d="M4 4h11a3 3 0 0 1 3 3v13H7a3 3 0 0 1-3-3z"/><path d="M18 16H7a3 3 0 0 0-3 3"/>',
-    pad: '<rect x="2" y="7" width="20" height="12" rx="4"/><path d="M7 11v4M5 13h4M16 12h.01M19 15h.01"/>',
-    chat: '<path d="M21 12a8 8 0 0 1-8 8H7l-4 3v-6.5A8 8 0 1 1 21 12z"/>',
-    pencil: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>',
-};
-
-function typeIcon(name: string, size = 12): string {
-    return `<svg class="guess-type-icon" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${TYPE_ICONS[name] || TYPE_ICONS.tv}</svg>`;
-}
-
-const TARGET_SCORE_OPTIONS = [5, 10, 15, 20];
 let webClassificationNoticeShown = false;
-
-function escapeHtml(str: unknown): string {
-    const div = document.createElement('div');
-    div.textContent = str == null ? '' : String(str);
-    return div.innerHTML;
-}
 
 async function classifyEntry(entry: any): Promise<GuessClassificationResult | null> {
     try {
@@ -86,8 +57,18 @@ export class GuessOnlineUI {
 
     static _escHandler: ((e: KeyboardEvent) => void) | null = null;
     static _roomDirectoryCleanup: (() => void) | null = null;
+    static _gameOverTimer: number | null = null;
+    static _scrollLocked = false;
+
+    static _clearGameOverTimer(): void {
+        if (GuessOnlineUI._gameOverTimer !== null) {
+            clearTimeout(GuessOnlineUI._gameOverTimer);
+            GuessOnlineUI._gameOverTimer = null;
+        }
+    }
 
     static closeModal(): void {
+        GuessOnlineUI._clearGameOverTimer();
         GuessOnlineUI._roomDirectoryCleanup?.();
         GuessOnlineUI._roomDirectoryCleanup = null;
         if (GuessOnlineUI._escHandler) {
@@ -96,7 +77,10 @@ export class GuessOnlineUI {
         }
         const existing = GuessOnlineUI.getModal();
         if (existing) existing.remove();
-        releasePageScroll();
+        if (GuessOnlineUI._scrollLocked) {
+            GuessOnlineUI._scrollLocked = false;
+            releasePageScroll();
+        }
     }
 
     static _newShell(_onlineMgr: any, variant: 'setup' | 'sync' | 'lobby' | 'round' | 'gameover' = 'round'): { modal: HTMLDivElement; card: HTMLDivElement } {
@@ -117,7 +101,10 @@ export class GuessOnlineUI {
         }
         modal.appendChild(card);
         document.body.appendChild(modal);
-        if (variant !== 'round') lockPageScroll();
+        if (variant !== 'round') {
+            lockPageScroll();
+            GuessOnlineUI._scrollLocked = true;
+        }
 
         return { modal, card };
     }
@@ -139,344 +126,40 @@ export class GuessOnlineUI {
         return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18"/><path d="M5 7h14"/><path d="M5 7 2 14h6z"/><path d="M19 7l-3 7h6z"/><path d="M8 21h8"/></svg>`;
     }
 
-    static renderSyncScreen(onlineMgr: any, title: string, subtitle: string): void {
-        const { modal, card } = GuessOnlineUI._newShell(onlineMgr, 'sync');
-        modal.setAttribute('aria-labelledby', 'gzSyncModalTitle');
-        card.dataset.screen = 'sync';
-        card.innerHTML = renderSyncScreenHtml({
-            titleId: 'gzSyncModalTitle',
-            title,
-            subtitle,
-            logId: 'guess-sync-logs',
-            cancelBtnId: 'gzSyncCancelBtn',
-        });
-        (card.querySelector('#gzSyncCancelBtn') as HTMLButtonElement).onclick = () => {
-            try {
-                if (onlineMgr && onlineMgr.roomId) onlineMgr.leaveRoom({ silent: true });
-            } catch {
-                // ignore
-            }
-            GuessOnlineUI.renderLobbySetupUI(onlineMgr);
+    static _lobbyHost(): GuessOnlineLobbyHost {
+        return {
+            newShell: (variant) => GuessOnlineUI._newShell(null, variant),
+            getModal: () => GuessOnlineUI.getModal(),
+            closeModal: () => GuessOnlineUI.closeModal(),
+            leaveAndClose: (mgr) => GuessOnlineUI._leaveAndClose(mgr),
+            setEscHandler: (handler) => {
+                GuessOnlineUI._escHandler = handler;
+            },
+            setRoomDirectoryCleanup: (cleanup) => {
+                GuessOnlineUI._roomDirectoryCleanup = cleanup;
+            },
+            showToast: (msg, type, iconName) => GuessOnlineUI.showToast(msg, type, iconName),
+            hasTurnKey: () => GuessOnlineUI._hasTurnKey(),
+            scalesIcon: (size) => GuessOnlineUI._scalesIcon(size),
+            onRoundStart: (mgr) => GuessOnlineUI.onRoundStart(mgr),
+            onRoundReveal: (mgr) => GuessOnlineUI.onRoundReveal(mgr),
         };
     }
 
-    static renderLobbySetupUI(onlineMgr: any): void {
-        const { modal, card } = GuessOnlineUI._newShell(onlineMgr, 'setup');
-        modal.setAttribute('aria-labelledby', 'gzSetupModalTitle');
-        card.dataset.screen = 'setup';
-        const hasTurnKey = GuessOnlineUI._hasTurnKey();
-
-        const scoreSelectorHtml = `
-            <div class="guess-score-picker">
-                <div class="guess-score-switches" id="gzTargetScorePills" role="group" aria-label="Очков до победы">
-                    ${TARGET_SCORE_OPTIONS.map(
-                        (v, i) => `
-                        <button type="button" class="gm-switch guess-score-switch ${i === 0 ? 'active' : ''}" data-score="${v}" aria-pressed="${i === 0 ? 'true' : 'false'}">
-                            <span class="gm-switch-text">
-                                <b>${v}</b>
-                                <small>очков</small>
-                            </span>
-                        </button>
-                    `
-                    ).join('')}
-                </div>
-                <div class="guess-score-custom">
-                    <label class="gm-hint" for="gzCustomScoreInput">Своё количество (1–999)</label>
-                    <input type="number" id="gzCustomScoreInput" class="game-input guess-score-custom-input" min="1" max="999" step="1" inputmode="numeric" placeholder="Например, 25">
-                </div>
-            </div>
-        `;
-
-        card.innerHTML = renderSetupScreenHtml({
-            titleId: 'gzSetupModalTitle',
-            subtitle: 'Больше / Меньше · Создайте комнату или войдите по коду',
-            closeBtnId: 'gzCloseBtn',
-            nickInputId: 'gzNickInput',
-            playerName: onlineMgr.playerName,
-            hasTurnKey,
-            joinCodeInputId: 'gzJoinCodeInput',
-            joinPasswordInputId: 'gzJoinPasswordInput',
-            joinBtnId: 'gzJoinBtn',
-            createDesc: 'Выберите цель по очкам или введите свою — код появится сразу.',
-            createExtraHtml: scoreSelectorHtml,
-            createPasswordInputId: 'gzCreatePasswordInput',
-            createBtnId: 'gzCreateBtn',
-            backBtnId: 'gzBackBtn',
-            roomDirectoryId: 'gzRoomDirectory',
-        });
-
-        let targetScore = TARGET_SCORE_OPTIONS[0];
-        const pillButtons = Array.from(card.querySelectorAll<HTMLButtonElement>('#gzTargetScorePills .guess-score-switch'));
-        const customScoreInput = card.querySelector('#gzCustomScoreInput') as HTMLInputElement;
-
-        const activatePill = (activeBtn: HTMLButtonElement) => {
-            pillButtons.forEach((p) => {
-                const isActive = p === activeBtn;
-                p.classList.toggle('active', isActive);
-                p.setAttribute('aria-pressed', isActive ? 'true' : 'false');
-            });
-            customScoreInput.value = '';
-            customScoreInput.classList.remove('is-active');
-            targetScore = parseInt(activeBtn.dataset.score || String(TARGET_SCORE_OPTIONS[0]), 10);
-        };
-
-        pillButtons.forEach((btn) => {
-            btn.onclick = () => activatePill(btn);
-        });
-
-        customScoreInput.oninput = () => {
-            const raw = customScoreInput.value.trim();
-            if (!raw) {
-                activatePill(pillButtons[0]);
-                return;
-            }
-            pillButtons.forEach((p) => {
-                p.classList.remove('active');
-                p.setAttribute('aria-pressed', 'false');
-            });
-            customScoreInput.classList.add('is-active');
-            const parsed = Number(raw);
-            if (Number.isInteger(parsed) && parsed >= 1 && parsed <= 999) {
-                targetScore = parsed;
-            }
-        };
-
-        const nickInput = card.querySelector('#gzNickInput') as HTMLInputElement;
-        nickInput.oninput = () => onlineMgr.setPlayerName(nickInput.value);
-
-        GuessOnlineUI._escHandler = (e: KeyboardEvent) => {
-            if (e.key === 'Escape') {
-                e.preventDefault();
-                GuessOnlineUI._leaveAndClose(onlineMgr);
-            }
-        };
-        document.addEventListener('keydown', GuessOnlineUI._escHandler);
-
-        modal.onclick = (e: MouseEvent) => {
-            if (e.target === modal) GuessOnlineUI._leaveAndClose(onlineMgr);
-        };
-
-        (card.querySelector('#gzCloseBtn') as HTMLButtonElement).onclick = () =>
-            GuessOnlineUI._leaveAndClose(onlineMgr);
-        (card.querySelector('#gzBackBtn') as HTMLButtonElement).onclick = async () => {
-            GuessOnlineUI.closeModal();
-            try {
-                const { GuessUI } = await import('./guessUI');
-                GuessUI.open();
-            } catch (error) {
-                console.error('[GuessOnline] Failed to reopen game menu:', error);
-                GuessOnlineUI.showToast('Не удалось открыть меню игр. Обновите страницу.', 'danger');
-            }
-        };
-
-        const turnNoticeBtn = card.querySelector<HTMLButtonElement>('[data-action="open-turn-settings"]');
-        if (turnNoticeBtn) {
-            turnNoticeBtn.onclick = () => {
-                GuessOnlineUI._leaveAndClose(onlineMgr);
-                void openGameChoiceModal(undefined, undefined, { openTurnSettings: true });
-            };
-        }
-
-        const handleCreate = async () => {
-            const rawCustom = customScoreInput.value.trim();
-            let chosenTarget = targetScore;
-            if (rawCustom) {
-                const parsed = Number(rawCustom);
-                if (!/^\d+$/.test(rawCustom) || !Number.isInteger(parsed) || parsed < 1 || parsed > 999) {
-                    GuessOnlineUI.showToast('Укажите целое число очков от 1 до 999.', 'danger');
-                    customScoreInput.focus();
-                    return;
-                }
-                chosenTarget = parsed;
-            }
-            const password = (card.querySelector('#gzCreatePasswordInput') as HTMLInputElement).value;
-            GuessOnlineUI.renderSyncScreen(onlineMgr, ONLINE_SYNC_TEXT.createTitle, ONLINE_SYNC_TEXT.createSubtitle);
-            try {
-                const ok = await onlineMgr.createRoom(chosenTarget, password);
-                if (ok) GuessOnlineUI.renderWaitingRoom(onlineMgr);
-                else {
-                    GuessOnlineUI.showToast('Не удалось создать комнату. Попробуйте ещё раз.', 'danger');
-                    GuessOnlineUI.renderLobbySetupUI(onlineMgr);
-                }
-            } catch (err: any) {
-                GuessOnlineUI.showToast(formatOnlineRoomError(err, 'create'), 'danger');
-                GuessOnlineUI.renderLobbySetupUI(onlineMgr);
-            }
-        };
-
-        (card.querySelector('#gzCreateBtn') as HTMLButtonElement).onclick = handleCreate;
-        customScoreInput.onkeydown = (e: KeyboardEvent) => {
-            if (e.key === 'Enter') {
-                e.preventDefault();
-                handleCreate();
-            }
-        };
-
-        (card.querySelector('#gzJoinBtn') as HTMLButtonElement).onclick = async () => {
-            const code = (card.querySelector('#gzJoinCodeInput') as HTMLInputElement).value.trim().toUpperCase();
-            const password = (card.querySelector('#gzJoinPasswordInput') as HTMLInputElement).value;
-            if (!code) {
-                GuessOnlineUI.showToast('Введите код комнаты!', 'danger');
-                return;
-            }
-            GuessOnlineUI.renderSyncScreen(onlineMgr, ONLINE_SYNC_TEXT.joinTitle, ONLINE_SYNC_TEXT.joinSubtitle(code));
-            try {
-                await onlineMgr.joinRoomAs(code, password);
-                if (onlineMgr.roomData && onlineMgr.roomData.round) {
-                    GuessOnlineUI.onRoundStart(onlineMgr);
-                } else {
-                    GuessOnlineUI.renderWaitingRoom(onlineMgr);
-                }
-            } catch (err: any) {
-                const errCode = err && err.message;
-                const msg =
-                    errCode === 'room_not_responding'
-                        ? 'Хост не отвечает. Проверьте код комнаты и что хост сейчас в сети.'
-                        : formatOnlineRoomError(err, 'join');
-                GuessOnlineUI.showToast(msg, 'danger');
-                GuessOnlineUI.renderLobbySetupUI(onlineMgr);
-            }
-        };
-
-        const roomDirectory = card.querySelector<HTMLElement>('#gzRoomDirectory');
-        if (roomDirectory) {
-            GuessOnlineUI._roomDirectoryCleanup = mountRoomDirectory(
-                roomDirectory,
-                'guess',
-                (room: ListedRoom) => {
-                    const codeInput = card.querySelector<HTMLInputElement>('#gzJoinCodeInput');
-                    const passwordInput = card.querySelector<HTMLInputElement>('#gzJoinPasswordInput');
-                    const joinButton = card.querySelector<HTMLButtonElement>('#gzJoinBtn');
-                    if (!codeInput || !passwordInput || !joinButton) return;
-                    codeInput.value = room.id;
-                    passwordInput.value = '';
-                    if (room.hasPassword) passwordInput.focus();
-                    else joinButton.click();
-                },
-            );
-        }
+    static renderSyncScreen(onlineMgr: GuessOnlineManagerLike, title: string, subtitle: string): void {
+        renderGuessSyncScreen(GuessOnlineUI._lobbyHost(), onlineMgr, title, subtitle);
     }
 
-    static renderWaitingRoom(onlineMgr: any): void {
-        const { modal, card } = GuessOnlineUI._newShell(onlineMgr, 'lobby');
-        modal.setAttribute('aria-labelledby', 'gzLobbyModalTitle');
-        card.dataset.screen = 'waiting';
-        const targetScore = onlineMgr.roomData?.targetScore ?? '?';
-        const maxPlayers = onlineMgr.roomData?.maxPlayers || 8;
-
-        const paramsCardHtml = `
-            <div class="gm-card">
-                <div class="gm-card-head">
-                    <span class="gm-label">${icon('target', { size: 14 })} Параметры комнаты</span>
-                    <span class="gm-chip gm-chip--accent">Больше / Меньше</span>
-                </div>
-                <div class="guess-room-params">
-                    <div class="guess-room-param">
-                        <span class="gm-hint">Очков до победы</span>
-                        <strong>${escapeHtml(String(targetScore))}</strong>
-                    </div>
-                    <div class="guess-room-param">
-                        <span class="gm-hint">Формат</span>
-                        <strong>Общие раунды</strong>
-                    </div>
-                </div>
-                <p class="gm-panel-desc">Все игроки одновременно видят одну и ту же пару персонажей. За верный ответ начисляется 1 очко — побеждает первый, кто дойдёт до цели.</p>
-            </div>
-        `;
-
-        card.innerHTML = renderLobbyScreenHtml({
-            titleId: 'gzLobbyModalTitle',
-            isHost: !!onlineMgr.isHost,
-            subtitle: `Больше / Меньше · До ${targetScore} очков`,
-            iconHtml: GuessOnlineUI._scalesIcon(22),
-            closeBtnId: 'gzWaitCloseBtn',
-            roomId: onlineMgr.roomId || '',
-            copyCodeBtnId: 'gzCopyCodeBtn',
-            mainSlotHtml: paramsCardHtml,
-            playerCountId: 'gzPlayerCount',
-            maxPlayers,
-            playersBadgeText: 'Онлайн',
-            playerListId: 'gzPlayerList',
-            logId: 'guess-sync-logs',
-            leaveBtnId: 'gzLeaveRoomBtn',
-            footerPrimaryHtml: onlineMgr.isHost
-                ? `<button type="button" class="game-btn-primary game-start-btn gm-start" id="gzStartBtn">${icon('sparkles', { size: 16 })} Начать игру</button>`
-                : '',
-        });
-
-        const handleLeaveToSetup = () => {
-            try {
-                if (onlineMgr && onlineMgr.roomId) onlineMgr.leaveRoom();
-            } catch {
-                // ignore
-            }
-            GuessOnlineUI.renderLobbySetupUI(onlineMgr);
-        };
-
-        (card.querySelector('#gzLeaveRoomBtn') as HTMLButtonElement).onclick = handleLeaveToSetup;
-        (card.querySelector('#gzWaitCloseBtn') as HTMLButtonElement).onclick = () =>
-            GuessOnlineUI._leaveAndClose(onlineMgr);
-
-        GuessOnlineUI._escHandler = (e: KeyboardEvent) => {
-            if (e.key === 'Escape') {
-                e.preventDefault();
-                GuessOnlineUI._leaveAndClose(onlineMgr);
-            }
-        };
-        document.addEventListener('keydown', GuessOnlineUI._escHandler);
-
-        const copyBtn = card.querySelector('#gzCopyCodeBtn') as HTMLButtonElement | null;
-        let copyTimer: number | null = null;
-        if (copyBtn) {
-            copyBtn.onclick = () => {
-                copyText(onlineMgr.roomId || '');
-                GuessOnlineUI.showToast('Код комнаты скопирован!', 'success');
-                if (copyTimer) clearTimeout(copyTimer);
-                copyBtn.classList.add('is-copied');
-                copyBtn.innerHTML = `${icon('check', { size: 15 })} <span>Скопировано!</span>`;
-                copyTimer = window.setTimeout(() => {
-                    if (document.body.contains(copyBtn)) {
-                        copyBtn.classList.remove('is-copied');
-                        copyBtn.innerHTML = `${icon('clipboard', { size: 15 })} <span>Копировать</span>`;
-                    }
-                }, 1600);
-            };
-        }
-
-        if (onlineMgr.isHost) {
-            const startBtn = card.querySelector('#gzStartBtn') as HTMLButtonElement | null;
-            if (startBtn) startBtn.onclick = () => onlineMgr.hostStartGame();
-        }
-
-        GuessOnlineUI._renderWaitingPlayerList(onlineMgr);
+    static renderLobbySetupUI(onlineMgr: GuessOnlineManagerLike): void {
+        renderGuessLobbySetupUI(GuessOnlineUI._lobbyHost(), onlineMgr);
     }
 
-    static _renderWaitingPlayerList(onlineMgr: any): void {
-        const card = GuessOnlineUI.getModal()?.querySelector('.game-card') as HTMLElement | null;
-        if (!card || card.dataset.screen !== 'waiting') return;
-        const list = card.querySelector('#gzPlayerList');
-        const countEl = card.querySelector('#gzPlayerCount');
-        if (!list || !onlineMgr.roomData) return;
+    static renderWaitingRoom(onlineMgr: GuessOnlineManagerLike): void {
+        renderGuessWaitingRoom(GuessOnlineUI._lobbyHost(), onlineMgr);
+    }
 
-        const players: any[] = Object.values(onlineMgr.roomData.players || {});
-        if (countEl) countEl.textContent = String(players.length);
-
-        list.innerHTML =
-            renderPlayersListHtml(
-                players.map((p) => ({
-                    id: p.id,
-                    name: p.name,
-                    isHost: !!p.isHost,
-                    chipText: p.isHost ? 'Хост' : 'В комнате',
-                    chipClass: p.isHost ? ' gm-chip--host' : '',
-                })),
-                onlineMgr.playerId
-            ) || '<div class="gm-waiting">Ожидание игроков...</div>';
-
-        const startBtn = card.querySelector('#gzStartBtn') as HTMLButtonElement | null;
-        if (startBtn) {
-            startBtn.disabled = players.length < 1;
-        }
+    static _renderWaitingPlayerList(onlineMgr: GuessOnlineManagerLike): void {
+        renderGuessWaitingPlayerList(GuessOnlineUI._lobbyHost(), onlineMgr);
     }
 
     static onRoomUpdate(onlineMgr: any): void {
@@ -614,16 +297,25 @@ export class GuessOnlineUI {
         (card.querySelector('#gzRoundCloseBtn') as HTMLButtonElement).onclick = () =>
             GuessOnlineUI._leaveAndClose(onlineMgr);
 
+        GuessOnlineUI._escHandler = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') {
+                if (document.getElementById('guess-art-viewer')) return;
+                e.preventDefault();
+                GuessOnlineUI._leaveAndClose(onlineMgr);
+            }
+        };
+        document.addEventListener('keydown', GuessOnlineUI._escHandler);
+
         GuessOnlineUI._wireSlot(card, 'left', cur);
         GuessOnlineUI._wireSlot(card, 'right', hid);
 
         classifyEntry(cur).then((res) => {
             if (!onlineMgr.roomData || onlineMgr.roomData.round !== round) return;
-            GuessOnlineUI._applyType(card, 'gzTypeLeft', res);
+            GuessOnlineUI._applyType(card, 'gzTypeLeft', res, cur);
         });
         classifyEntry(hid).then((res) => {
             if (!onlineMgr.roomData || onlineMgr.roomData.round !== round) return;
-            GuessOnlineUI._applyType(card, 'gzTypeRight', res);
+            GuessOnlineUI._applyType(card, 'gzTypeRight', res, hid);
         });
 
         const buttons = Array.from(card.querySelectorAll<HTMLButtonElement>('.guess-btn'));
@@ -659,22 +351,13 @@ export class GuessOnlineUI {
         GuessOnlineUI._renderPlayerStatusList(onlineMgr);
     }
 
-    static _applyType(card: HTMLDivElement, elId: string, res: any): void {
-        if (!card.isConnected) return;
-        const el = card.querySelector('#' + elId) as HTMLElement | null;
-        if (!el) return;
-        const meta = res && TYPE_META[res.type];
-        if (!meta) {
-            el.innerHTML = '';
-            el.classList.add('guess-type-empty');
-            return;
-        }
-        el.classList.remove('guess-type-empty');
-        const label = res.title || meta.label;
-        const resolvedKey = `${res.type}:${label}`;
-        if (el.dataset.resolvedKey === resolvedKey) return;
-        el.dataset.resolvedKey = resolvedKey;
-        el.innerHTML = `<span class="guess-type-chip guess-type-typed is-resolved" data-type="${escapeHtml(res.type)}" title="${escapeHtml(label)}">${typeIcon(meta.icon)}<span>${escapeHtml(label)}</span></span>`;
+    static _applyType(
+        card: HTMLDivElement,
+        elId: string,
+        res: GuessClassificationResult | null | undefined,
+        entry?: { copyrightTags?: unknown }
+    ): void {
+        applyGuessTypeChip(card, elId, res, entry);
     }
 
     static _slotHtml(entry: any, side: 'left' | 'right', isRiddle: boolean): string {
@@ -703,7 +386,12 @@ export class GuessOnlineUI {
                     }${nav}
                 </div>
                 <div class="guess-name">${escapeHtml(prettifyTag(entry.tag))}</div>
-                <div class="guess-type" id="gzType${side === 'left' ? 'Left' : 'Right'}"><span class="guess-type-skeleton"></span></div>
+                <div class="guess-type" id="gzType${side === 'left' ? 'Left' : 'Right'}">${(() => {
+                    const franchise = fallbackFranchise(entry);
+                    return franchise
+                        ? `<span class="guess-type-chip guess-type-unverified guess-type-pending" title="${escapeHtml(franchise)}"><span>${escapeHtml(franchise)}</span></span>`
+                        : '<span class="guess-type-skeleton"></span>';
+                })()}</div>
                 ${
                     isRiddle
                         ? '<div class="guess-count guess-count-hidden" id="gzHiddenCount">? ? ?</div>'
@@ -740,12 +428,7 @@ export class GuessOnlineUI {
                 return;
             }
             if (!imgs.length) return;
-            try {
-                const { GuessUI } = await import('./guessUI');
-                GuessUI._openViewer(imgs, entry._artIndex || 0, prettifyTag(entry.tag));
-            } catch (error) {
-                console.error('[GuessOnline] Failed to open art viewer:', error);
-            }
+            openGuessArtViewer(imgs, entry._artIndex || 0, prettifyTag(entry.tag));
         });
     }
 
@@ -794,7 +477,7 @@ export class GuessOnlineUI {
 
         const question = card.querySelector('#gzQuestion');
         if (question && (isCorrect || isWrong)) {
-            const cmp = hiddenCount >= curCount ? 'больше' : 'меньше';
+            const cmp = hiddenCount === curCount ? 'столько же' : hiddenCount > curCount ? 'больше' : 'меньше';
             question.classList.remove('guess-verdict-ok', 'guess-verdict-fail');
             question.classList.add(isCorrect ? 'guess-verdict-ok' : 'guess-verdict-fail');
             question.innerHTML = isCorrect
@@ -822,7 +505,14 @@ export class GuessOnlineUI {
         GuessOnlineUI._renderPlayerStatusList(onlineMgr);
 
         if (onlineMgr.roomData.status === 'finished') {
-            setTimeout(() => GuessOnlineUI.renderGameOver(onlineMgr), 1800);
+            GuessOnlineUI._clearGameOverTimer();
+            const finishedMatchId = onlineMgr.roomData.matchId;
+            GuessOnlineUI._gameOverTimer = window.setTimeout(() => {
+                GuessOnlineUI._gameOverTimer = null;
+                if (onlineMgr.roomData?.status !== 'finished') return;
+                if (finishedMatchId !== undefined && onlineMgr.roomData.matchId !== finishedMatchId) return;
+                GuessOnlineUI.renderGameOver(onlineMgr);
+            }, 1800);
         }
     }
 
@@ -831,18 +521,32 @@ export class GuessOnlineUI {
         modal.setAttribute('aria-labelledby', 'gzOverModalTitle');
         card.dataset.screen = 'gameover';
 
-        const winner = onlineMgr.roomData.players[onlineMgr.roomData.winnerId];
-        const iWon = onlineMgr.roomData.winnerId === onlineMgr.playerId;
-        const players: any[] = Object.values(onlineMgr.roomData.players || {}).sort(
-            (a: any, b: any) => (b.score || 0) - (a.score || 0)
-        );
+        const winnerIds: string[] = Array.isArray(onlineMgr.roomData.winnerIds) && onlineMgr.roomData.winnerIds.length
+            ? onlineMgr.roomData.winnerIds
+            : onlineMgr.roomData.winnerId
+            ? [onlineMgr.roomData.winnerId]
+            : [];
+        const isTie = winnerIds.length > 1;
+        const winner = onlineMgr.roomData.players[winnerIds[0] || onlineMgr.roomData.winnerId];
+        const iWon = winnerIds.includes(onlineMgr.playerId);
+        const players = Object.values(onlineMgr.roomData.players || {}) as Array<{
+            id: string;
+            name: string;
+            score?: number;
+        }>;
+        players.sort((a, b) => (b.score || 0) - (a.score || 0));
+        const titleHtml = isTie
+            ? 'Ничья!'
+            : iWon
+            ? 'Вы победили!'
+            : `Победил ${escapeHtml(winner?.name || '?')}`;
 
         card.innerHTML = `
             ${renderShellHeader({
                 titleId: 'gzOverModalTitle',
-                titleHtml: iWon ? 'Вы победили!' : `Победил ${escapeHtml(winner?.name || '?')}`,
+                titleHtml,
                 subtitle: 'Больше / Меньше · Итоги матча',
-                iconHtml: icon(iWon ? 'trophy' : 'gamepad', { size: 22 }),
+                iconHtml: icon(iWon || isTie ? 'trophy' : 'gamepad', { size: 22 }),
                 onlineBadge: true,
                 closeBtnId: 'gzOverCloseBtn',
             })}
@@ -855,7 +559,7 @@ export class GuessOnlineUI {
                     <div class="gm-players">
                         ${renderPlayersListHtml(
                             players.map((p) => {
-                                const isWinner = p.id === onlineMgr.roomData.winnerId;
+                                const isWinner = winnerIds.includes(p.id);
                                 return {
                                     id: p.id,
                                     name: p.name,
@@ -874,6 +578,14 @@ export class GuessOnlineUI {
                 <button type="button" class="game-btn-secondary gm-leave" id="gzOverMenuBtn">${icon('arrowLeft', { size: 15 })} Выйти из комнаты</button>
             </div>
         `;
+
+        GuessOnlineUI._escHandler = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') {
+                e.preventDefault();
+                GuessOnlineUI._leaveAndClose(onlineMgr);
+            }
+        };
+        document.addEventListener('keydown', GuessOnlineUI._escHandler);
 
         (card.querySelector('#gzOverCloseBtn') as HTMLButtonElement).onclick = () =>
             GuessOnlineUI._leaveAndClose(onlineMgr);

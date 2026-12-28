@@ -16,7 +16,6 @@ import { initSettingsRuntime } from '../features/settings/settingsRuntime';
 import { ensureDevPanel, getDevPanel, initDevPanel } from '../features/devtools/devPanelLoader';
 import { initFestive } from '../features/festive/festiveLoader';
 import { initTutorialModal } from '../modals/tutorialModal';
-import { initWhatsNewModal } from '../modals/whatsNewModal';
 import { openGameChoiceModal, setGameServices, startGuessGame, startPuzzleGame } from '../features/games/gameLaunchers';
 import { TutorialModalView } from '../modals/TutorialModalView';
 import { WhatsNewModalView } from '../modals/WhatsNewModalView';
@@ -55,12 +54,6 @@ export function App() {
       closeTutorial: () => {},
       destroy: () => {},
     };
-    const noopWhatsNew: ReturnType<typeof initWhatsNewModal> = {
-      showWhatsNew: () => false,
-      closeWhatsNew: () => {},
-      destroy: () => {},
-    };
-
     const failedInitLabels: Record<string, string> = {
       initI18n: 'Язык интерфейса',
       initBackgroundPause: 'Пауза в фоне',
@@ -73,7 +66,6 @@ export function App() {
       initMobileNavigation: 'Мобильная навигация',
       initBackHandler: 'Кнопка «Назад»',
       initTutorialModal: 'Обучение',
-      initWhatsNewModal: 'Окно новых функций',
       initFestive: 'Новогоднее оформление',
       initGalleryRuntime: 'Галерея',
       initSettingsRuntime: 'Настройки',
@@ -82,7 +74,6 @@ export function App() {
       'initBackHandler.cleanup': 'Очистка кнопки «Назад»',
       'initMobileNavigation.destroy': 'Очистка мобильной навигации',
       'initTutorialModal.destroy': 'Очистка обучения',
-      'initWhatsNewModal.destroy': 'Очистка окна новых функций',
       'initFestive.cleanup': 'Очистка новогоднего оформления',
     };
 
@@ -110,7 +101,6 @@ export function App() {
     }), noopMobileNavigation);
     const cleanupBackHandler = safeInit('initBackHandler', () => initBackHandler(), () => {});
     const tutorial = safeInit('initTutorialModal', () => initTutorialModal(), noopTutorial);
-    const whatsNew = safeInit('initWhatsNewModal', () => initWhatsNewModal(), noopWhatsNew);
     const cleanupFestive = safeInit('initFestive', () => initFestive(), () => {});
 
     const runtime = safeInit('initGalleryRuntime', () => initGalleryRuntime({
@@ -155,19 +145,12 @@ export function App() {
       }
     }).catch(() => {});
 
-    window.r34WhatsNew = (payload) => {
-      if (payload && typeof payload.notes === 'string') {
-        whatsNew.showWhatsNew(payload.notes, payload.version);
-      }
-    };
-
     return () => {
       safeCall('initGalleryRuntime.destroy', () => runtime?.destroy());
       safeCall('initInteractionEnhancements.cleanup', cleanupInteractions);
       safeCall('initBackHandler.cleanup', cleanupBackHandler);
       safeCall('initMobileNavigation.destroy', () => mobileNav.destroy());
       safeCall('initTutorialModal.destroy', () => tutorial.destroy());
-      safeCall('initWhatsNewModal.destroy', () => whatsNew.destroy());
       safeCall('initFestive.cleanup', cleanupFestive);
     };
   }, []);

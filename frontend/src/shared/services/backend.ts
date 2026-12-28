@@ -22,6 +22,10 @@ export function resolveWorkerApiUrl(path: string, isWebRuntime = IS_WEB): string
   return apiBase ? new URL(path, apiBase).toString() : null;
 }
 
+export function apiCredentials(path: string, isWebRuntime = IS_WEB): RequestCredentials {
+  return resolveWorkerApiUrl(path, isWebRuntime) ? 'omit' : 'same-origin';
+}
+
 export function apiFetch(path: string, init?: RequestInit): Promise<Response> {
   const workerUrl = resolveWorkerApiUrl(path);
   if (workerUrl) return fetch(workerUrl, init);

@@ -778,7 +778,7 @@ def tsc_bin():
     return str(candidate) if candidate.is_file() else None
 
 
-def bundle_ts_to_mjs(entry_path, out_path):
+def bundle_ts_to_mjs(entry_path, out_path, runtime='local', api_base=''):
     """Собирает TS/TSX-модуль в один .mjs через esbuild для запуска в Node."""
     exe = esbuild_bin()
     if not exe:
@@ -786,8 +786,8 @@ def bundle_ts_to_mjs(entry_path, out_path):
     try:
         result = subprocess.run(
             [exe, str(entry_path), '--bundle', '--format=esm', '--platform=node',
-             '--define:import.meta.env.VITE_RUNTIME="local"',
-             '--define:import.meta.env.VITE_API_BASE=""',
+             f'--define:import.meta.env.VITE_RUNTIME="{runtime}"',
+             f'--define:import.meta.env.VITE_API_BASE="{api_base}"',
              f'--outfile={out_path}', '--log-level=error'],
             capture_output=True, timeout=60,
         )
@@ -4631,6 +4631,50 @@ def check_quality(r):
 # Точка входа
 # ---------------------------------------------------------------------------
 
+def check_typescript_unit_tests(r):
+    test_files = sorted((ROOT / 'tests').glob('*.test.ts'))
+    if not test_files:
+        r.check('TS tests', ['tests/*.test.ts не найдены'])
+        return
+    if not node() or not esbuild_bin():
+        for path in test_files:
+            r.skip(f'TS tests: {path.name} — node или esbuild не найден')
+        return
+
+    for test_path in test_files:
+        name = f'TS tests: {test_path.name}'
+        runtime = 'web' if test_path.name == 'webHosting.test.ts' else 'local'
+        api_base = 'https://rule34-gallery-api.rule34-gallery.workers.dev' if runtime == 'web' else ''
+        with tempfile.TemporaryDirectory(prefix='r34-ts-test-') as temp_dir:
+            bundled = Path(temp_dir) / f'{test_path.stem}.test.mjs'
+            ok, build_error = bundle_ts_to_mjs(
+                test_path, bundled, runtime=runtime, api_base=api_base,
+            )
+            if not ok:
+                r.check(name, [f'esbuild failed: {build_error}'])
+                continue
+            env = os.environ.copy()
+            env['VITE_RUNTIME'] = runtime
+            env['VITE_API_BASE'] = api_base
+            try:
+                result = subprocess.run(
+                    [node(), '--test', str(bundled)],
+                    cwd=ROOT,
+                    env=env,
+                    capture_output=True,
+                    timeout=180,
+                )
+                output = (
+                    result.stdout.decode('utf-8', 'replace')
+                    + result.stderr.decode('utf-8', 'replace')
+                ).strip()
+                problems = [] if result.returncode == 0 else [
+                    f'node --test exited {result.returncode}:\n{output[-6000:]}'
+                ]
+            except Exception as exc:                  # noqa: BLE001
+                problems = [exception_place(exc)]
+            r.check(name, problems)
+
 GROUPS = [
     ('python', 'PYTHON', check_python),
     ('services', 'СЕРВИСЫ', check_services),
@@ -4638,6 +4682,7 @@ GROUPS = [
     ('assets', 'СТАТИКА', check_assets),
     ('js', 'TS/JS: МОДУЛИ', check_js),
     ('i18n', 'ПЕРЕВОДЫ', check_i18n),
+    ('ts-tests', 'TYPESCRIPT TESTS', check_typescript_unit_tests),
     ('console', 'КОНСОЛЬ', check_console),
     ('panel', 'СЛУЖЕБНАЯ ПАНЕЛЬ', check_panel),
     ('games', 'МЕНЮ ИГР', check_games),

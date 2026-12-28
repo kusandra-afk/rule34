@@ -114,11 +114,11 @@ var WIKI_DESC_RULES = [
   [/\banime\b/, "anime"],
   [/\b(?:manga|manhwa|manhua)\b/, "manga"],
   [/\b(?:webcomic|web comic|webtoon|comic book|comic strip|comic series|graphic novel|marvel comics|dc comics)\b/, "comic"],
-  [/\b(?:animated (?:television |web |musical |comedy |fantasy |action )?(?:series|sitcom|film|movie|comedy)|adult animated|animation media franchise)\b/, "cartoon"],
-  [/\b(?:video game|computer game|role-playing game|action game|first-person shooter|shooter|platformer|fighting game|gacha game|mobile game|strategy game|survival horror|battle royale|mo?ba)\b/, "game"],
-  [/\b(?:light novel|media franchise|entertainment franchise|multimedia franchise)\b/, "franchise"]
+  [/\b(?:animated (?:television |web |musical |comedy |fantasy |action )?(?:series|sitcom|film|movie|comedy)|adult animated|animation media franchise|web animation)\b/, "cartoon"],
+  [/\b(?:video game|computer game|action role-playing(?: game)?|role-playing(?: video)? game|action game|first-person shooter|third-person shooter|shooter|platformer|fighting game|gacha game|mobile game|strategy game|survival horror|battle royale|adventure game|horror game|rhythm game|sandbox game|simulation game|puzzle game|indie game|open-world|metroidvania|roguelike|roguelite|hack and slash|mo?ba)\b/, "game"],
+  [/\b(?:light novel|media franchise|entertainment franchise|multimedia franchise|multimedia project)\b/, "franchise"]
 ];
-var WIKI_REJECT_DESC_RE = /\b(?:disambiguation|chemical|garment|clothing|soundtrack|album|extended play|\bep\b|song|single|island|city|country|species|actor|actress|singer|author|artist|person|politician|footballer|episode)\b/;
+var WIKI_REJECT_DESC_RE = /\b(?:disambiguation|chemical|garment|clothing|soundtrack|album|extended play|ep|song|island|city|country|species|actor|actress|singer|author|artist|politician|footballer|episode)\b|\bsingle\b(?!-player|\s+player)|(?<!first-)(?<!third-)(?<!first\s)(?<!third\s)\bperson\b(?!-shooter|\s+(?:shooter|game|perspective|view|action))/;
 var ORIGINAL_TAGS = /* @__PURE__ */ new Set([
   "original",
   "original character",
@@ -315,10 +315,16 @@ function wikipediaDescCategory(description) {
   if (!description) return null;
   const desc = String(description).toLowerCase();
   if (WIKI_REJECT_DESC_RE.test(desc)) return null;
+  let bestCategory = null;
+  let bestIndex = Infinity;
   for (const [pattern, category] of WIKI_DESC_RULES) {
-    if (pattern.test(desc)) return category;
+    const match = pattern.exec(desc);
+    if (match && match.index < bestIndex) {
+      bestIndex = match.index;
+      bestCategory = category;
+    }
   }
-  return null;
+  return bestCategory;
 }
 async function wikipediaClassify(name) {
   const raw = String(name || "").replace(/_/g, " ").trim();
@@ -339,8 +345,7 @@ async function wikipediaClassify(name) {
     const description = String(data.description || "").trim();
     const category = wikipediaDescCategory(description);
     if (category && title) return { type: category, title, source: "wikipedia" };
-    if (WIKI_REJECT_DESC_RE.test(description.toLowerCase())) return null;
-    return null;
+    continue;
   }
   return null;
 }
@@ -468,7 +473,7 @@ async function danbooruCopyrights(characterTag) {
     const seen = /* @__PURE__ */ new Set();
     for (const ct of rawCopyright.split(/\s+/)) {
       const norm = normalize(ct.replace(/_/g, " "));
-      if (!norm || ORIGINAL_TAGS.has(norm) || seen.has(ct)) continue;
+      if (!norm || META_COPYRIGHT_TAGS.has(norm) || seen.has(ct)) continue;
       seen.add(ct);
       counts.set(ct, (counts.get(ct) || 0) + 1);
     }

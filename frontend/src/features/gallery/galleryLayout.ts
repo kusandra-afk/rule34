@@ -1,8 +1,17 @@
 import { StorageManager } from '../../shared/services/storage';
 import type { GalleryHost, MediaCardElement } from './galleryTypes';
 
+export function clampWatchViewerColumns(hostColumns: number, viewportWidth: number): number {
+    const validColumns = Number.isInteger(hostColumns) && hostColumns > 0 ? hostColumns : 1;
+    const maxColumns = viewportWidth < 600 ? 3 : viewportWidth < 900 ? 4 : Number.POSITIVE_INFINITY;
+    return Math.min(validColumns, maxColumns);
+}
+
 export function getDisplayedColumns(gallery: GalleryHost): number {
     const width = window.innerWidth;
+    if (Number.isInteger(gallery.watchViewerColumnOverride)) {
+        return clampWatchViewerColumns(Number(gallery.watchViewerColumnOverride), width);
+    }
     if (width < 600) return Math.min(gallery.currentColumns, 2);
     if (width < 900) return Math.min(gallery.currentColumns, 3);
     return gallery.currentColumns;

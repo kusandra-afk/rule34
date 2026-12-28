@@ -1,0 +1,30 @@
+.watch-hud {
+  max-width: calc(100vw - 16px);
+}
+
+.watch-hud-bar {
+  max-width: calc(100vw - 16px);
+  min-width: 0;
+}
+
+@media (max-width: 600px) {
+  .watch-hud-pill,
+  .watch-hud-quick,
+  .watch-hud-btn,
+  .watch-hud-code {
+    min-height: 40px;
+  }
+
+  body.watch-viewer-active .r34-search-block,
+  body.watch-viewer-active .r34-search-mini {
+    display: none;
+  }
+
+  body.watch-viewer-active .gallery-video-controls-wrapper {
+    touch-action: none;
+  }
+
+  body.watch-viewer-active .video-progress {
+    touch-action: pan-x;
+  }
+}

@@ -675,11 +675,13 @@ test('клиент не кэширует неизвестную классифи
 
   try {
     await requestGuessClassification('unknown_character', ['unknown_game']);
+    const wikipediaCallsAfterFirstLookup = requests.filter((url) => url.startsWith('https://en.wikipedia.org/')).length;
+    assert.equal(wikipediaCallsAfterFirstLookup, IS_WEB ? 2 : 0);
     await requestGuessClassification('unknown_character', ['unknown_game']);
     assert.equal(requests.filter((url) => url.includes('/api/game/classify')).length, 2);
     assert.equal(
       requests.filter((url) => url.startsWith('https://en.wikipedia.org/')).length,
-      IS_WEB ? 1 : 0,
+      wikipediaCallsAfterFirstLookup,
     );
   } finally {
     globalThis.fetch = originalFetch;

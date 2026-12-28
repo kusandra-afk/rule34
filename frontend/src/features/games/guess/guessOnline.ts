@@ -2,6 +2,7 @@
  * Онлайн-режим "Больше / Меньше". Раунды host-авторитетные.
  */
 import { BaseOnlineEngine } from '../../../shared/services/multiplayer';
+import { t } from '../../../shared/i18n/i18n';
 import { GuessGame, prettifyTag, postImageUrl, type GuessEntry } from './guessGame';
 import { GuessOnlineUI } from './guessOnlineUI';
 import { showConfirmModal } from '../../../modals/confirmModal';
@@ -18,13 +19,17 @@ export class GuessOnlineManager extends BaseOnlineEngine {
     inGame = false;
     _lastStartedRound: number;
     _lastRevealedRound: number;
+    _lastMatchId = 0;
+    _matchId = 0;
+    _nextRoundTimer: ReturnType<typeof setTimeout> | null = null;
+    _recentTags: string[] = [];
     _currentEntry: GuessEntry | null = null;
     _hiddenEntry: GuessEntry | null = null;
 
     constructor(options: { getGallery?: () => any } = {}) {
         super('guess');
         this.playerName =
-            localStorage.getItem('r34_puzzle_nickname') || 'Игрок_' + Math.floor(Math.random() * 8999 + 1000);
+            localStorage.getItem('r34_puzzle_nickname') || t('Игрок_') + Math.floor(Math.random() * 8999 + 1000);
         this.pool = new GuessGame({ getGallery: options.getGallery });
         this.pendingAnswers = {};
         this.roundNum = 0;
@@ -40,12 +45,16 @@ export class GuessOnlineManager extends BaseOnlineEngine {
             GuessOnlineUI.showToast(toast.message, toast.type, toast.iconName);
             this.addSyncLog(`Игрок ${player.name} вошел в лобби`);
         });
-        this.on('playerLeft', (_id: string, player: any) => {
+        this.on('playerLeft', (id: string, player: any) => {
             GuessOnlineUI.onRoomUpdate(this);
             if (player) {
                 const toast = formatPlayerEventToast(player.name, 'left', this.inGame);
                 GuessOnlineUI.showToast(toast.message, toast.type, toast.iconName);
                 this.addSyncLog(`Игрок ${player.name} отключился`);
+            }
+            if (this.isHost && this.active && id) {
+                delete this.pendingAnswers[id];
+                void this._checkAllAnswered();
             }
         });
         this.on('dcClose', (closedId: string) => {
@@ -54,17 +63,26 @@ export class GuessOnlineManager extends BaseOnlineEngine {
                 const gone = this.roomData?.players?.[closedId] || null;
                 if (!gone) return;
                 delete this.roomData!.players[closedId];
+                delete this.pendingAnswers[closedId];
                 this.broadcastRoomData();
                 GuessOnlineUI.onRoomUpdate(this);
                 const toast = formatPlayerEventToast(gone.name, 'disconnected', this.inGame);
                 GuessOnlineUI.showToast(toast.message, toast.type, toast.iconName);
                 this.addSyncLog(`Игрок ${gone.name} отключился (соединение закрыто)`);
+                void this._checkAllAnswered();
             } else {
                 GuessOnlineUI.showToast(ONLINE_SYNC_TEXT.hostDisconnectedToast, 'danger', 'ban');
                 this.addSyncLog('Соединение с хостом закрыто');
             }
         });
         this.on('error', (err: any) => GuessOnlineUI.showToast((err && err.message) || 'Ошибка соединения', 'danger'));
+    }
+
+    _clearNextRoundTimer(): void {
+        if (this._nextRoundTimer !== null) {
+            clearTimeout(this._nextRoundTimer);
+            this._nextRoundTimer = null;
+        }
     }
 
     setPlayerName(name: string): void {
@@ -99,35 +117,59 @@ export class GuessOnlineManager extends BaseOnlineEngine {
 
     async hostStartGame(): Promise<void> {
         if (!this.isHost || !this.roomData) return;
+        this._clearNextRoundTimer();
         Object.values(this.roomData.players).forEach((p: any) => {
             p.score = 0;
             p.answered = false;
             p.lastCorrect = null;
         });
+        this._matchId++;
+        this.roomData.matchId = this._matchId;
         this.roomData.status = 'playing';
         this.roomData.winnerId = null;
+        this.roomData.winnerIds = [];
         this.roundNum = 0;
+        this._recentTags = [];
+        this._currentEntry = null;
+        this._hiddenEntry = null;
         await this._hostNextRound();
+    }
+
+    _rememberRecentTag(tag: string): void {
+        const clean = tag.trim().toLowerCase();
+        if (!clean) return;
+        this._recentTags = this._recentTags.filter((item) => item !== clean);
+        this._recentTags.push(clean);
+        if (this._recentTags.length > 16) this._recentTags.shift();
     }
 
     async _hostNextRound(): Promise<void> {
         if (!this.roomData) return;
+        this._clearNextRoundTimer();
         const ok = await this.pool.ensurePool(6);
         if (!ok) {
             GuessOnlineUI.showToast('Не удалось найти достаточно персонажей', 'danger');
             return;
         }
-        const current = this.pool._pickRandom(null);
-        let hidden = this.pool._pickRandom(current);
+        const prevHidden =
+            this._hiddenEntry && this.pool.pool.some((e) => e.tag === this._hiddenEntry!.tag)
+                ? this._hiddenEntry
+                : null;
+        const current = prevHidden || this.pool._pickRandom(null, this._recentTags);
+        if (current) this._rememberRecentTag(current.tag);
+        let hidden = this.pool._pickRandom(current, this._recentTags);
         if (!hidden) {
             await this.pool.ensurePool(this.pool.pool.length + 4);
-            hidden = this.pool._pickRandom(current);
+            hidden = this.pool._pickRandom(current, this._recentTags);
         }
         if (!current || !hidden) {
             GuessOnlineUI.showToast('Не удалось подобрать пару персонажей', 'danger');
             return;
         }
+        this._rememberRecentTag(hidden.tag);
         await Promise.all([this.pool.ensureArts(current), this.pool.ensureArts(hidden)]);
+        this.pool.current = current;
+        this.pool.hidden = hidden;
         this.pool.warmUp();
         this.roundNum++;
         this.pendingAnswers = {};
@@ -162,28 +204,41 @@ export class GuessOnlineManager extends BaseOnlineEngine {
         GuessOnlineUI.onRoundStart(this);
     }
 
-    async hostRecordAnswer(playerId: string, direction: 'more' | 'less'): Promise<void> {
+    async _checkAllAnswered(): Promise<void> {
         if (!this.isHost || !this.roomData || !this.roomData.round) return;
-        if (this.pendingAnswers[playerId]) return;
-        this.pendingAnswers[playerId] = direction;
-        if (this.roomData.players[playerId]) {
-            this.roomData.players[playerId].answered = true;
-        }
-        await this.broadcastRoomData();
-        GuessOnlineUI.onRoomUpdate(this);
-
-        const allIds = Object.keys(this.roomData.players);
-        const allAnswered = allIds.every((id) => this.roomData!.players[id].answered);
+        if (this.roomData.status !== 'playing') return;
+        if (this.roomData.round.hidden?.count !== undefined) return;
+        const allIds = Object.keys(this.roomData.players || {});
+        if (!allIds.length) return;
+        const allAnswered = allIds.every((id) => this.roomData!.players[id]?.answered);
         if (allAnswered) {
             await this._hostRevealRound();
         }
     }
 
+    async hostRecordAnswer(playerId: string, direction: 'more' | 'less', roundNum?: number): Promise<void> {
+        if (!this.isHost || !this.roomData || !this.roomData.round) return;
+        if (this.roomData.status !== 'playing') return;
+        if (this.roomData.round.hidden?.count !== undefined) return;
+        if (direction !== 'more' && direction !== 'less') return;
+        if (roundNum !== undefined && roundNum !== this.roomData.round.num) return;
+        if (!this.roomData.players[playerId]) return;
+        if (this.pendingAnswers[playerId]) return;
+        this.pendingAnswers[playerId] = direction;
+        this.roomData.players[playerId].answered = true;
+        await this.broadcastRoomData();
+        GuessOnlineUI.onRoomUpdate(this);
+        await this._checkAllAnswered();
+    }
+
     async _hostRevealRound(): Promise<void> {
-        if (!this.roomData || !this._hiddenEntry || !this._currentEntry) return;
+        if (!this.roomData || !this.roomData.round || !this._hiddenEntry || !this._currentEntry) return;
+        if (this.roomData.round.hidden?.count !== undefined) return;
         const hiddenCount = this._hiddenEntry.count;
         const currentCount = this._currentEntry.count;
-        let winnerId: string | null = null;
+        const targetScore = Number(this.roomData.targetScore) || 5;
+        const revealedRound = this.roomData.round.num;
+        const revealedMatchId = this.roomData.matchId;
 
         for (const [playerId, direction] of Object.entries(this.pendingAnswers)) {
             const correct = direction === 'more' ? hiddenCount >= currentCount : hiddenCount <= currentCount;
@@ -192,35 +247,55 @@ export class GuessOnlineManager extends BaseOnlineEngine {
             player.lastCorrect = correct;
             if (correct) {
                 player.score = (player.score || 0) + 1;
-                if (player.score >= this.roomData.targetScore) winnerId = playerId;
             }
         }
+
+        const qualified = Object.values(this.roomData.players)
+            .filter((p) => (Number(p.score) || 0) >= targetScore)
+            .sort((a, b) => (Number(b.score) || 0) - (Number(a.score) || 0));
+        const winnerIds = qualified.length
+            ? qualified
+                  .filter((p) => (Number(p.score) || 0) === (Number(qualified[0].score) || 0))
+                  .map((p) => p.id)
+            : [];
 
         this.roomData.round.hidden.count = hiddenCount;
         this.roomData.revealAt = Date.now();
 
-        if (winnerId) {
+        if (winnerIds.length > 0) {
             this.roomData.status = 'finished';
-            this.roomData.winnerId = winnerId;
+            this.roomData.winnerId = winnerIds[0];
+            this.roomData.winnerIds = winnerIds;
             this.inGame = false;
         }
 
         await this.broadcastRoomData();
         GuessOnlineUI.onRoundReveal(this);
 
-        if (!winnerId) {
-            setTimeout(() => {
-                if (this.isHost && this.active) this._hostNextRound();
+        if (winnerIds.length === 0) {
+            this._clearNextRoundTimer();
+            this._nextRoundTimer = setTimeout(() => {
+                this._nextRoundTimer = null;
+                if (
+                    this.isHost &&
+                    this.active &&
+                    this.roomData?.status === 'playing' &&
+                    this.roomData?.round?.num === revealedRound &&
+                    this.roomData?.matchId === revealedMatchId
+                ) {
+                    void this._hostNextRound();
+                }
             }, 2600);
         }
     }
 
     async submitAnswer(direction: 'more' | 'less'): Promise<void> {
-        if (!this.roomData || this.roomData.round?.hidden?.count !== undefined) return;
+        if (!this.roomData || !this.roomData.round || this.roomData.round.hidden?.count !== undefined) return;
+        if (this.roomData.players[this.playerId]?.answered) return;
         if (this.isHost) {
-            await this.hostRecordAnswer(this.playerId, direction);
+            await this.hostRecordAnswer(this.playerId, direction, this.roomData.round.num);
         } else {
-            this.sendToHost({ type: 'ANSWER', direction });
+            this.sendToHost({ type: 'ANSWER', direction, roundNum: this.roomData.round.num });
             if (this.roomData.players[this.playerId]) {
                 this.roomData.players[this.playerId].answered = true;
             }
@@ -230,7 +305,7 @@ export class GuessOnlineManager extends BaseOnlineEngine {
 
     _onHostMessage(senderId: string, packet: any): void {
         if (packet.type === 'ANSWER') {
-            this.hostRecordAnswer(senderId, packet.direction);
+            void this.hostRecordAnswer(senderId, packet.direction, packet.roundNum);
         }
     }
 
@@ -266,6 +341,15 @@ export class GuessOnlineManager extends BaseOnlineEngine {
             this.inGame = false;
             return;
         }
+        const incomingMatchId = packet.roomData.matchId;
+        if (incomingMatchId !== undefined && incomingMatchId !== this._lastMatchId) {
+            this._lastMatchId = incomingMatchId;
+            this._lastStartedRound = 0;
+            this._lastRevealedRound = 0;
+        } else if (round.num < this._lastStartedRound) {
+            this._lastStartedRound = 0;
+            this._lastRevealedRound = 0;
+        }
         const isRevealed = round.hidden && round.hidden.count !== undefined;
         if (isRevealed) {
             if (this.roomData?.status === 'finished') this.inGame = false;
@@ -286,14 +370,14 @@ export class GuessOnlineManager extends BaseOnlineEngine {
         const wasHost = this.isHost;
         const prevRoomId = this.roomId;
 
-        if (prevRoomId) {
-            this.broadcast({ type: 'LEAVE', playerId: this.playerId });
-        }
+        this._clearNextRoundTimer();
 
         super.leaveRoom();
         this.inGame = false;
         this._lastStartedRound = 0;
         this._lastRevealedRound = 0;
+        this._lastMatchId = 0;
+        this._recentTags = [];
 
         if (!opts.silent && prevRoomId) {
             const toast = formatRoomClosedToast(prevRoomId, wasHost);

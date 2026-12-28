@@ -33,6 +33,7 @@ import { icon } from '../../../shared/utils/icons';
 import { getSavedExcludedTags } from '../../../shared/services/serverSync';
 import { createGameShellElements, renderShellHeader, renderModeCard, renderKeyWarningBox } from '../gameShell';
 import { fetchPuzzleCompleted } from '../../../shared/services/api';
+import type { Post } from '../../../shared/types/index';
 
 export interface PuzzleServices {
     gallery?: any;
@@ -42,8 +43,9 @@ export interface PuzzleServices {
 
 let puzzleServices: PuzzleServices = { gallery: null, tagSearch: null, galleryController: null };
 
-export function startPuzzleGame(options: PuzzleServices = {}): void {
-    puzzleServices = { ...puzzleServices, ...options };
+export function startPuzzleGame(options: PuzzleServices & { openOnlineLobby?: boolean } = {}): void {
+    const { openOnlineLobby = false, ...services } = options;
+    puzzleServices = { ...puzzleServices, ...services };
     const { tagSearch, gallery, galleryController } = puzzleServices;
     const activeTags: string[] = tagSearch
         ? tagSearch.activeTags.filter((t: any) => t.active).map((t: any) => t.value.toLowerCase())
@@ -272,6 +274,54 @@ export function startPuzzleGame(options: PuzzleServices = {}): void {
         game.start();
     };
 
+    const startMultiplayerGameFlow = (post: Post): void => {
+        setPuzzleGameActive(true);
+        if (post.id) recordRecentPuzzleId(post.id);
+        prefetchRandomPuzzlePool({ gallery, tagSearch, excludePostId: post.id ?? null });
+        if (getEligiblePosts().length < 15) {
+            loadMorePostsForPuzzle();
+        }
+
+        const game = new PuzzleGame(
+            post,
+            null,
+            async () => {
+                setActivePuzzleGame(null);
+                const nextPost = await getNextPuzzlePost(post.id);
+                if (nextPost) {
+                    startGame(nextPost);
+                } else {
+                    showPuzzleToast('В галерее больше нет подходящих картинок!', 4000);
+                }
+            },
+            { gallery }
+        );
+        setActivePuzzleGame(game);
+
+        if (post.width && post.height) {
+            game.aspectRatio = post.width / post.height;
+        }
+        game.onlineManager = new PuzzleOnlineManager(game);
+        game.onlineManager.renderLobbySetupUI();
+    };
+
+    const launchOnlineLobby = async (onStart?: () => void): Promise<void> => {
+        let post = await getNextPuzzlePost(null);
+        if (!post) {
+            await ensureInitialPostsForPuzzle();
+            post = await getNextPuzzlePost(null);
+        }
+        if (post) {
+            onStart?.();
+            startMultiplayerGameFlow(post);
+        } else {
+            showPuzzleToast(
+                'Не удалось найти подходящие картинки для пазла (видео и вертикальные пропускаются)!',
+                5000
+            );
+        }
+    };
+
     const showModeMenu = () => {
         let solvedCount = 0;
         try {
@@ -331,7 +381,6 @@ export function startPuzzleGame(options: PuzzleServices = {}): void {
                             iconName: 'users',
                             title: 'Онлайн режим',
                             sub: 'С друзьями',
-                            badge: 'Бета',
                             desc: 'Создайте комнату и соревнуйтесь в скорости или собирайте один пазл вместе.',
                             chipsHtml: '<span class="gm-mode-chip">До 8 игроков</span><span class="gm-mode-chip">Вход по коду</span>',
                             ctaLabel: 'Создать комнату',
@@ -504,61 +553,11 @@ export function startPuzzleGame(options: PuzzleServices = {}): void {
         multiBtn.onclick = (e) => {
             const btn = e.currentTarget as HTMLButtonElement;
             const originalHtml = btn.innerHTML;
-
-            const launch = (post: any) => {
-                closeMenu(null, true);
-                const startMultiplayerGameFlow = (p: any) => {
-                    setPuzzleGameActive(true);
-                    if (p?.id) recordRecentPuzzleId(p.id);
-                    prefetchRandomPuzzlePool({ gallery, tagSearch, excludePostId: p?.id ?? null });
-                    if (getEligiblePosts().length < 15) {
-                        loadMorePostsForPuzzle();
-                    }
-
-                    const game = new PuzzleGame(
-                        p,
-                        null,
-                        async () => {
-                            setActivePuzzleGame(null);
-                            const nextPost = await getNextPuzzlePost(p ? p.id : null);
-                            if (nextPost) {
-                                startGame(nextPost);
-                            } else {
-                                showPuzzleToast('В галерее больше нет подходящих картинок!', 4000);
-                            }
-                        },
-                        { gallery }
-                    );
-                    setActivePuzzleGame(game);
-
-                    if (p && p.width && p.height) {
-                        game.aspectRatio = p.width / p.height;
-                    }
-                    game.onlineManager = new PuzzleOnlineManager(game);
-                    game.onlineManager.renderLobbySetupUI();
-                };
-                startMultiplayerGameFlow(post);
-            };
-
             btn.innerHTML = `<div class="pz-mode-loading"><div class="puzzle-loader-spinner puzzle-loader-spinner-light"></div> <span class="puzzle-loader-text">Поиск пазла...</span></div>`;
             btn.disabled = true;
             (async () => {
                 try {
-                    let post = await getNextPuzzlePost(null);
-                    if (!post) {
-                        await ensureInitialPostsForPuzzle();
-                        post = await getNextPuzzlePost(null);
-                    }
-                    if (post) {
-                        launch(post);
-                    } else {
-                        showPuzzleToast(
-                            'Не удалось найти подходящие картинки для пазла (видео и вертикальные пропускаются)!',
-                            5000
-                        );
-                        btn.innerHTML = originalHtml;
-                        btn.disabled = false;
-                    }
+                    await launchOnlineLobby(() => closeMenu(null, true));
                 } catch {
                     showPuzzleToast('Ошибка при загрузке картинок для пазла!', 4000);
                     btn.innerHTML = originalHtml;
@@ -568,5 +567,15 @@ export function startPuzzleGame(options: PuzzleServices = {}): void {
         };
     };
 
-    showModeMenu();
+    if (openOnlineLobby) {
+        void launchOnlineLobby().catch(() => {
+            showPuzzleToast('Ошибка при загрузке картинок для пазла!', 4000);
+        });
+    } else {
+        showModeMenu();
+    }
+}
+
+export function openPuzzleOnlineLobby(options: PuzzleServices = {}): void {
+    startPuzzleGame({ ...options, openOnlineLobby: true });
 }

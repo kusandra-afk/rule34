@@ -435,7 +435,7 @@ Output files:
   When a release key is configured in `android/keystore.properties`, debug uses that same key
   and can be installed over the release build; configure your own signing key for distribution.
 
-The version is set in `android/app/build.gradle`: the current values are `versionName '0.4.0'` and `versionCode 37`; increase `versionCode` for each release.
+The version is set in `android/app/build.gradle`: the current values are `versionName '0.5.0'` and `versionCode 38`; increase `versionCode` for each release.
 
 For signing, create `android/keystore.properties` (excluded from Git):
 

@@ -1,9 +1,10 @@
-import { apiFetch } from '../../shared/services/backend';
+import { apiCredentials, apiFetch } from '../../shared/services/backend';
+import { getOnlineGame, type OnlineGameType } from './onlineGames';
 
 export interface ListedRoom {
   id: string;
   hostName: string;
-  gameType: 'guess' | 'puzzle';
+  gameType: OnlineGameType;
   mode: string;
   players: number;
   maxPlayers: number;
@@ -16,7 +17,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function parseListedRoom(value: unknown, expectedGameType: ListedRoom['gameType']): ListedRoom {
+function parseListedRoom(value: unknown, expectedGameType: OnlineGameType): ListedRoom {
   if (!isRecord(value)) throw new Error('invalid_room_entry');
   if (value.gameType !== expectedGameType) throw new Error('room_game_type_mismatch');
 
@@ -50,12 +51,36 @@ function parseListedRoom(value: unknown, expectedGameType: ListedRoom['gameType'
 
 export function parseRoomDirectoryResponse(
   value: unknown,
-  gameType: ListedRoom['gameType'],
+  gameType?: OnlineGameType,
 ): ListedRoom[] {
   if (!isRecord(value) || value.ok !== true || !Array.isArray(value.rooms)) {
     throw new Error('invalid_room_directory_response');
   }
-  return value.rooms.map((room) => parseListedRoom(room, gameType));
+  const rooms: ListedRoom[] = [];
+  for (const room of value.rooms) {
+    if (!isRecord(room)) throw new Error('invalid_room_entry');
+    const game = getOnlineGame(typeof room.gameType === 'string' ? room.gameType : '');
+    if (!game) continue;
+    if (gameType && game.gameType !== gameType) throw new Error('room_game_type_mismatch');
+    rooms.push(parseListedRoom(room, game.gameType));
+  }
+  return rooms;
+}
+
+export async function fetchOpenRooms(
+  gameType?: OnlineGameType,
+  signal?: AbortSignal,
+): Promise<ListedRoom[]> {
+  const query = gameType ? `?gameType=${encodeURIComponent(gameType)}` : '';
+  const path = `/api/rooms/list${query}`;
+  const response = await apiFetch(path, {
+    signal,
+    credentials: apiCredentials(path),
+  });
+  if (!response.ok) throw new Error(`room_directory_http_${response.status}`);
+  const contentType = (response.headers.get('content-type') || '').toLowerCase();
+  if (contentType.includes('text/html')) throw new Error('room_directory_unexpected_html');
+  return parseRoomDirectoryResponse(await response.json(), gameType);
 }
 
 function createRoomRow(room: ListedRoom, onJoin: RoomJoinHandler): HTMLElement {
@@ -78,7 +103,13 @@ function createRoomRow(room: ListedRoom, onJoin: RoomJoinHandler): HTMLElement {
 
   const meta = document.createElement('p');
   meta.className = 'gm-room-directory-meta';
-  const mode = room.mode === 'coop' ? ' · Совместно' : room.mode === 'race' ? ' · Гонка' : '';
+  const mode = room.mode === 'coop'
+    ? ' · Совместно'
+    : room.mode === 'race'
+      ? ' · Гонка'
+      : room.mode === 'watch'
+        ? ' · Просмотр'
+        : '';
   const password = room.hasPassword ? ' · С паролем' : '';
   meta.textContent = `${room.players}/${room.maxPlayers} игроков${mode}${password}`;
   details.append(title, meta);
@@ -97,7 +128,7 @@ function createRoomRow(room: ListedRoom, onJoin: RoomJoinHandler): HTMLElement {
 
 export function mountRoomDirectory(
   container: HTMLElement,
-  gameType: ListedRoom['gameType'],
+  gameType: OnlineGameType,
   onJoin: RoomJoinHandler,
 ): () => void {
   const status = container.querySelector<HTMLElement>('.gm-room-directory-status');
@@ -118,12 +149,7 @@ export function mountRoomDirectory(
     list.replaceChildren();
 
     try {
-      const response = await apiFetch(
-        `/api/rooms/list?gameType=${encodeURIComponent(gameType)}`,
-        { signal: controller.signal, credentials: 'omit' },
-      );
-      if (!response.ok) throw new Error(`room_directory_http_${response.status}`);
-      const rooms = parseRoomDirectoryResponse(await response.json(), gameType);
+      const rooms = await fetchOpenRooms(gameType, controller.signal);
       if (disposed) return;
 
       if (rooms.length === 0) {

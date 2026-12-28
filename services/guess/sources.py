@@ -176,13 +176,15 @@ _WIKI_DESC_RULES = [
     (re.compile(r'\banime\b'), 'anime'),
     (re.compile(r'\b(?:manga|manhwa|manhua)\b'), 'manga'),
     (re.compile(r'\b(?:webcomic|web comic|webtoon|comic book|comic strip|comic series|graphic novel|marvel comics|dc comics)\b'), 'comic'),
-    (re.compile(r'\b(?:animated (?:television |web |musical |comedy |fantasy |action )?(?:series|sitcom|film|movie|comedy)|adult animated|animation media franchise)\b'), 'cartoon'),
-    (re.compile(r'\b(?:video game|computer game|role-playing game|action game|first-person shooter|shooter|platformer|fighting game|gacha game|mobile game|strategy game|survival horror|battle royale|mo?ba)\b'), 'game'),
-    (re.compile(r'\b(?:light novel|media franchise|entertainment franchise|multimedia franchise)\b'), 'franchise'),
+    (re.compile(r'\b(?:animated (?:television |web |musical |comedy |fantasy |action )?(?:series|sitcom|film|movie|comedy)|adult animated|animation media franchise|web animation)\b'), 'cartoon'),
+    (re.compile(r'\b(?:video game|computer game|action role-playing(?: game)?|role-playing(?: video)? game|action game|first-person shooter|third-person shooter|shooter|platformer|fighting game|gacha game|mobile game|strategy game|survival horror|battle royale|adventure game|horror game|rhythm game|sandbox game|simulation game|puzzle game|indie game|open-world|metroidvania|roguelike|roguelite|hack and slash|mo?ba)\b'), 'game'),
+    (re.compile(r'\b(?:light novel|media franchise|entertainment franchise|multimedia franchise|multimedia project)\b'), 'franchise'),
 ]
 
 _WIKI_REJECT_DESC_RE = re.compile(
-    r'\b(?:disambiguation|chemical|garment|clothing|soundtrack|album|extended play|\bep\b|song|single|island|city|country|species|actor|actress|singer|author|artist|person|politician|footballer|episode)\b'
+    r'\b(?:disambiguation|chemical|garment|clothing|soundtrack|album|extended play|ep|song|island|city|country|species|actor|actress|singer|author|artist|politician|footballer|episode)\b'
+    r'|\bsingle\b(?!-player|\s+player)'
+    r'|(?<!first-)(?<!third-)(?<!first\s)(?<!third\s)\bperson\b(?!-shooter|\s+(?:shooter|game|perspective|view|action))'
 )
 
 
@@ -301,10 +303,14 @@ def _wikipedia_desc_category(description):
     desc = description.lower()
     if _WIKI_REJECT_DESC_RE.search(desc):
         return None
+    best_cat = None
+    best_pos = None
     for pattern, category in _WIKI_DESC_RULES:
-        if pattern.search(desc):
-            return category
-    return None
+        m = pattern.search(desc)
+        if m and (best_pos is None or m.start() < best_pos):
+            best_pos = m.start()
+            best_cat = category
+    return best_cat
 
 
 def _wikipedia_classify(name, errors=None):
@@ -342,11 +348,8 @@ def _wikipedia_classify(name, errors=None):
         if category and title:
             return {'type': category, 'title': title, 'source': 'wikipedia'}
         # Статья нашлась, но описание не похоже на медиа-франшизу (например 'Bleach' -> химикат)
-        if _WIKI_REJECT_DESC_RE.search(desc.lower()):
-            return None
-        # Если статья без явного описания, но с wikibase_item — можно пропустить,
-        # дальше отработает строгий Wikidata/Steam/Kitsu/VNDB.
-        return None
+        # Пробуем следующий вариант написания, прежде чем сдаться.
+        continue
     return None
 
 
@@ -355,7 +358,7 @@ def _danbooru_copyrights(character_tag):
     настоящей франшизой (защищает от кроссовер-тегов и отсутствующих copyright)."""
     if not character_tag:
         return []
-    from services.guess.classifier import ORIGINAL_TAGS
+    from services.guess.classifier import META_COPYRIGHT_TAGS, ORIGINAL_TAGS
 
     tag_key = character_tag.strip().lower().replace(' ', '_')
     if not tag_key or _normalize(tag_key) in ORIGINAL_TAGS:
@@ -394,7 +397,7 @@ def _danbooru_copyrights(character_tag):
         seen = set()
         for ct in raw_c.split():
             norm = _normalize(ct.replace('_', ' '))
-            if not norm or norm in ORIGINAL_TAGS or ct in seen:
+            if not norm or norm in META_COPYRIGHT_TAGS or ct in seen:
                 continue
             seen.add(ct)
             counts[ct] += 1

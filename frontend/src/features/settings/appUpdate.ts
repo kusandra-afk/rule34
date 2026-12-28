@@ -36,7 +36,10 @@ export function initAppUpdate(): void {
     const whatsNew = initWhatsNewModal();
     window.r34WhatsNew = (data) => {
         if (!data || !data.ok || !data.notes) return;
-        whatsNew.showWhatsNew(data.notes, data.version || bridgeVersion);
+        const version = data.version || bridgeVersion;
+        if (whatsNew.showWhatsNew(data.notes, version)) {
+            window.R34AppUpdate?.markWhatsNewShown?.(version);
+        }
     };
     try {
         if (typeof bridge.checkWhatsNew === 'function') {

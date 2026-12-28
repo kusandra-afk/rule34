@@ -88,6 +88,7 @@ export interface GalleryHost {
   realCount: number;
   currentColumns: number;
   isCustomColumns: boolean;
+  watchViewerColumnOverride?: number | null;
   isFavoritesActive: boolean;
   openedInfoIndex: number | null;
 

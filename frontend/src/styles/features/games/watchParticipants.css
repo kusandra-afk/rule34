@@ -1,0 +1,72 @@
+.watch-participants-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: min(240px, 34vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  min-width: 0;
+}
+
+.watch-participants-panel[hidden] {
+  display: none;
+}
+
+.watch-participants-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.watch-participants-count,
+.watch-participant-role,
+.watch-participant-transport {
+  white-space: nowrap;
+}
+
+.watch-participants-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.watch-participant-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 7px 8px;
+  border: 1px solid var(--glass-border);
+  border-radius: 10px;
+}
+
+.watch-participant-identity {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.watch-participant-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.watch-participant-self,
+.watch-participant-role,
+.watch-participant-transport {
+  color: var(--text-muted);
+  font-size: 0.68rem;
+}
+
+@media (max-width: 600px) {
+  .watch-participant-row {
+    gap: 5px;
+    padding-inline: 5px;
+  }
+}

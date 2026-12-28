@@ -6,6 +6,7 @@ import { loadRoomSession, clearRoomSession } from '../session';
 import { copyText } from '../../../../shared/utils/clipboard';
 import { openGameChoiceModal, startPuzzleGame } from '../../gameLaunchers';
 import { mountRoomDirectory, type ListedRoom } from '../../roomDirectory';
+import { consumePendingRoomJoin } from '../../pendingRoomJoin';
 import { createGameShellElements, renderSetupScreenHtml } from '../../gameShell';
 import { closeLobbyModal, showToast, type OnlineUIState } from './common';
 
@@ -194,22 +195,27 @@ export function renderLobbySetupUI(onlineMgr: any, state: OnlineUIState): void {
         };
 
         const roomDirectory = card.querySelector<HTMLElement>('#pzRoomDirectory');
+        const joinListedRoom = (id: string, hasPassword: boolean) => {
+            const codeInput = card.querySelector<HTMLInputElement>('#pzJoinCodeInput');
+            const passwordInput = card.querySelector<HTMLInputElement>('#pzJoinPasswordInput');
+            const joinButton = card.querySelector<HTMLButtonElement>('#pzJoinRoomBtn');
+            if (!codeInput || !passwordInput || !joinButton) return;
+            codeInput.value = id;
+            passwordInput.value = '';
+            if (hasPassword) passwordInput.focus();
+            else joinButton.click();
+        };
         if (roomDirectory) {
             state.roomDirectoryCleanup = mountRoomDirectory(
                 roomDirectory,
                 'puzzle',
                 (room: ListedRoom) => {
-                    const codeInput = card.querySelector<HTMLInputElement>('#pzJoinCodeInput');
-                    const passwordInput = card.querySelector<HTMLInputElement>('#pzJoinPasswordInput');
-                    const joinButton = card.querySelector<HTMLButtonElement>('#pzJoinRoomBtn');
-                    if (!codeInput || !passwordInput || !joinButton) return;
-                    codeInput.value = room.id;
-                    passwordInput.value = '';
-                    if (room.hasPassword) passwordInput.focus();
-                    else joinButton.click();
+                    joinListedRoom(room.id, room.hasPassword);
                 },
             );
         }
+        const pendingJoin = consumePendingRoomJoin('puzzle');
+        if (pendingJoin) joinListedRoom(pendingJoin.id, pendingJoin.hasPassword);
     }
 
 export function updateHostPiecesDropdown(onlineMgr: any): void {

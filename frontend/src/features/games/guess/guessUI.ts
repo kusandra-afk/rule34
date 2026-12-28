@@ -10,10 +10,10 @@ import '../../../styles/features/guess/online-play.css';
 import '../../../styles/features/guess/mobile-shell.css';
 import '../../../styles/features/guess/compact-viewports.css';
 import '../../../styles/features/guess/room-lobby.css';
-import { GuessGame, JUNK_COPYRIGHT_TAGS, prettifyTag, postImageUrl, normalizeTag, MAX_ARTS_PER_ENTRY, type GuessEntry, type GuessResult } from './guessGame';
+import { GuessGame, prettifyTag, postImageUrl, MAX_ARTS_PER_ENTRY, type GuessEntry, type GuessResult } from './guessGame';
+import { applyGuessTypeChip, escapeHtml, fallbackFranchise, fmt, openGuessArtViewer } from './guessViewer';
 import { icon } from '../../../shared/utils/icons';
 import { hasCustomTurnConfigured } from '../../../shared/config/networkConfig';
-import { localeTag } from '../../../shared/i18n/i18n';
 import { lockPageScroll, releasePageScroll } from '../../../shared/utils/backgroundPause';
 import { openGameChoiceModal, startPuzzleGame, startGuessGame } from '../gameLaunchers';
 import {
@@ -22,70 +22,6 @@ import {
     renderModeCard,
     renderShellHeader,
 } from '../gameShell';
-
-const TYPE_META: Record<string, { label: string; icon: string }> = {
-    anime: { label: 'Аниме', icon: 'tv' },
-    manga: { label: 'Манга', icon: 'book' },
-    game: { label: 'Игра', icon: 'pad' },
-    visual_novel: { label: 'Визуальная новелла', icon: 'chat' },
-    cartoon: { label: 'Мультсериал', icon: 'tv' },
-    comic: { label: 'Комикс', icon: 'book' },
-    franchise: { label: 'Франшиза', icon: 'pad' },
-    original: { label: 'Ориджинал', icon: 'pencil' },
-};
-
-const ICONS: Record<string, string> = {
-    tv: '<rect x="2" y="7" width="20" height="12" rx="4"/><path d="M8 3l4 4 4-4"/>',
-    book: '<path d="M4 4h11a3 3 0 0 1 3 3v13H7a3 3 0 0 1-3-3z"/><path d="M18 16H7a3 3 0 0 0-3 3"/>',
-    pad: '<rect x="2" y="7" width="20" height="12" rx="4"/><path d="M7 11v4M5 13h4M16 12h.01M19 15h.01"/>',
-    chat: '<path d="M21 12a8 8 0 0 1-8 8H7l-4 3v-6.5A8 8 0 1 1 21 12z"/>',
-    pencil: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>',
-};
-
-function typeIcon(name: string, size = 12): string {
-    return `<svg class="guess-type-icon" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none"
-        stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONS[name] || ICONS.tv}</svg>`;
-}
-
-function escapeHtml(str: unknown): string {
-    const div = document.createElement('div');
-    div.textContent = str == null ? '' : String(str);
-    return div.innerHTML;
-}
-
-function fmt(n: unknown): string {
-    return Number(n || 0).toLocaleString(localeTag());
-}
-
-const JUNK_COPYRIGHT = new Set([
-    'original',
-    'original character',
-    'crossover',
-    'real life',
-    'no copyright',
-    'unknown',
-    'misc',
-    'other',
-    'character',
-    'characters',
-    'unknown character',
-    'generic character',
-    'unnamed character',
-    'unidentified character',
-    'character placeholder',
-    'character tag',
-]);
-
-function fallbackFranchise(entry: GuessEntry): string {
-    const tags = ((entry && entry.copyrightTags) || [])
-        .filter((t) => typeof t === 'string' && t.trim())
-        .map((t) => ({ tag: t.trim(), normalized: normalizeTag(t) }))
-        .filter((item) => item.normalized && !JUNK_COPYRIGHT_TAGS.has(item.normalized));
-    if (tags.length) {
-        return prettifyTag(tags[0].tag);
-    }
-    return '';
-}
 
 let getGallery: () => any = () => null;
 
@@ -106,7 +42,7 @@ export class GuessUI {
         card.innerHTML = `
             ${renderShellHeader({
                 titleId: 'gzMenuModalTitle',
-                titleHtml: 'Больше / Меньше <span class="gm-beta">БЕТА</span>',
+                titleHtml: 'Больше / Меньше',
                 subtitle: 'Угадай, у кого постов больше',
                 iconHtml: scalesIcon,
                 backBtnId: 'guessModeBackBtn',
@@ -134,7 +70,6 @@ export class GuessUI {
                             iconName: 'users',
                             title: 'Онлайн режим',
                             sub: 'С друзьями',
-                            badge: 'Бета',
                             desc: 'Одинаковые раунды для всех участников. Выигрывает тот, кто первым наберёт счёт.',
                             chipsHtml: `<span class="gm-mode-chip">Вход по коду</span><span class="gm-mode-chip">На счёт</span>`,
                             ctaLabel: 'Создать комнату',
@@ -357,9 +292,8 @@ export class GuessUI {
             ['right', hid],
         ];
         for (const [side, entry] of pairs) {
-            if (entry.posts.length > 1) continue;
+            if (entry._artsLoaded) continue;
             const prevPrimary = (entry.copyrightTags && entry.copyrightTags[0]) || '';
-            entry._artsLoaded = false;
             game.ensureArts(entry).then(() => {
                 if (game.current !== cur || game.hidden !== hid) return;
                 GuessUI._refreshCarousel(card, side, entry);
@@ -442,102 +376,11 @@ export class GuessUI {
     }
 
     static _openViewer(urls: string[], startIndex: number, title: string): void {
-        if (!urls || !urls.length) return;
-        const old = document.getElementById('guess-art-viewer');
-        if (old) old.remove();
-
-        let index = Math.min(Math.max(startIndex || 0, 0), urls.length - 1);
-
-        const viewer = document.createElement('div');
-        viewer.id = 'guess-art-viewer';
-        viewer.className = 'guess-viewer';
-        viewer.innerHTML = `
-            <div class="guess-viewer-bar">
-                <span class="guess-viewer-title"></span>
-                <span class="guess-viewer-count"></span>
-                <button class="guess-viewer-close" aria-label="Закрыть">${icon('x', { size: 18 })}</button>
-            </div>
-            <img class="guess-viewer-img" alt="">
-            ${
-                urls.length > 1
-                    ? `
-            <button class="guess-viewer-nav guess-viewer-prev" data-dir="-1" aria-label="Предыдущий">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
-            </button>
-            <button class="guess-viewer-nav guess-viewer-next" data-dir="1" aria-label="Следующий">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
-            </button>`
-                    : ''
-            }
-        `;
-        document.body.appendChild(viewer);
-
-        const imgEl = viewer.querySelector('.guess-viewer-img') as HTMLImageElement;
-        const countEl = viewer.querySelector('.guess-viewer-count');
-        (viewer.querySelector('.guess-viewer-title') as HTMLElement).textContent = title || '';
-
-        const paint = () => {
-            imgEl.src = urls[index];
-            if (countEl) countEl.textContent = urls.length > 1 ? `${index + 1} / ${urls.length}` : '';
-        };
-        paint();
-
-        const close = () => {
-            document.removeEventListener('keydown', onKey);
-            viewer.remove();
-        };
-        const step = (dir: number) => {
-            index = (index + dir + urls.length) % urls.length;
-            paint();
-        };
-        const onKey = (e: KeyboardEvent) => {
-            if (e.key === 'Escape') close();
-            else if (e.key === 'ArrowLeft') step(-1);
-            else if (e.key === 'ArrowRight') step(1);
-        };
-
-        (viewer.querySelector('.guess-viewer-close') as HTMLButtonElement).onclick = close;
-        viewer.querySelectorAll<HTMLButtonElement>('.guess-viewer-nav').forEach((b) => {
-            b.onclick = (e: MouseEvent) => {
-                e.stopPropagation();
-                step(parseInt(b.dataset.dir || '0', 10));
-            };
-        });
-        viewer.addEventListener('click', (e: MouseEvent) => {
-            if (e.target === viewer || e.target === imgEl) close();
-        });
-        document.addEventListener('keydown', onKey);
+        openGuessArtViewer(urls, startIndex, title);
     }
 
     static _applyType(card: HTMLDivElement, side: 'left' | 'right', res: any, entry: GuessEntry): void {
-        if (!card.isConnected) return;
-        const el = card.querySelector(`#guessType-${side}`) as HTMLElement | null;
-        if (!el) return;
-        const meta = res && TYPE_META[res.type];
-        if (!meta) {
-            const fallback = fallbackFranchise(entry);
-            if (!fallback) {
-                el.innerHTML = '';
-                el.classList.add('guess-type-empty');
-            } else {
-                const chip = el.querySelector('.guess-type-unverified');
-                if (chip) chip.classList.remove('guess-type-pending');
-            }
-            return;
-        }
-        el.classList.remove('guess-type-empty');
-        const title =
-            typeof res.title === 'string' &&
-            !JUNK_COPYRIGHT_TAGS.has(normalizeTag(res.title)) &&
-            !JUNK_COPYRIGHT.has(normalizeTag(res.title))
-                ? prettifyTag(res.title)
-                : '';
-        const label = title || fallbackFranchise(entry) || meta.label;
-        const typeKey = res && TYPE_META[res.type] ? res.type : '';
-        const resolvedKey = `${typeKey}:${label}`;
-        if (el.dataset.resolvedKey === resolvedKey) return;
-        el.dataset.resolvedKey = resolvedKey;
-        el.innerHTML = `<span class="guess-type-chip guess-type-typed is-resolved" data-type="${escapeHtml(typeKey)}" title="${escapeHtml(label)}">${typeIcon(meta.icon)}<span>${escapeHtml(label)}</span></span>`;
+        applyGuessTypeChip(card, `guessType-${side}`, res, entry);
     }
 
     static _reveal(
@@ -575,10 +418,16 @@ export class GuessUI {
         card.classList.add(result.correct ? 'guess-card-win' : 'guess-card-lose');
 
         if (question) {
+            const cmp =
+                result.revealed.count === cur.count
+                    ? 'столько же'
+                    : result.revealed.count > cur.count
+                    ? 'больше'
+                    : 'меньше';
             question.classList.add(result.correct ? 'guess-verdict-ok' : 'guess-verdict-fail');
             question.innerHTML = result.correct
-                ? `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg> Верно! У ${escapeHtml(prettifyTag(hid.tag))} ${result.revealed.count >= cur.count ? 'больше' : 'меньше'}`
-                : `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"/></svg> Мимо! У ${escapeHtml(prettifyTag(hid.tag))} ${result.revealed.count >= cur.count ? 'больше' : 'меньше'}`;
+                ? `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg> Верно! У ${escapeHtml(prettifyTag(hid.tag))} ${cmp}`
+                : `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"/></svg> Мимо! У ${escapeHtml(prettifyTag(hid.tag))} ${cmp}`;
         }
 
         const scoreVal = card.querySelector('#guessScoreVal');
@@ -619,8 +468,8 @@ export class GuessUI {
         hid: GuessEntry,
         direction: 'more' | 'less'
     ): void {
-        const isNewBest = game.best === result.score && result.score > 0;
-        const prevBest = parseInt(localStorage.getItem('r34_guess_best_score') || '0', 10) || 0;
+        const prevBest = game.initialBest;
+        const isNewBest = result.score > prevBest && result.score > 0;
 
         card.classList.remove('guess-card-win', 'guess-card-lose');
         card.innerHTML = `

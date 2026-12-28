@@ -1,5 +1,31 @@
 # Changelog
 
+## [Unreleased]
+
+## [0.5.0] - 2026-12-28
+
+### Added
+
+- Games: added one “Online” tab for open rooms across Puzzle, Higher/Lower, and Watch Together, with registry-based filters, 15-second refresh, and direct join handoff.
+- Watch Together: viewer gallery columns now temporarily follow the host’s count within responsive limits and restore the viewer’s setting on exit.
+- Watch Together: added a P2P co-viewing mode inside the mini-games menu (`features/games/watch/*`) where a host shares the live gallery feed, favorites, search query, scroll position, inspector state, fullscreen view, and video playback. Rooms stay open so viewers can join mid-session with prioritized chunk sync and automatic gallery restoration on exit.
+
+### Changed
+
+- Higher/Lower: removed the in-development badge from the game selector after tightening franchise classification, candidate filtering, equal-count verdicts, and score/recap handling.
+- Multiplayer: removed the beta badges from online modes in both Higher/Lower and Puzzle after hardening room capacity checks, connection error handling, disconnect cleanup, rematch state resets, and tie-winner display.
+- Internal: split oversized game and multiplayer modules (`guessClassification.ts`, `guessGame.ts`, `guessUI.ts`, `guessOnlineUI.ts`, `multiplayer.ts`) into focused submodules under `frontend/src/features/games/guess/` and `frontend/src/shared/services/`.
+
+### Fixed
+
+- Gallery video playback now retries network failures when connectivity returns and retries one online decode/source error before showing the broken-media state.
+- Multiplayer removes silent peers, rejects forged leave/win packets, and limits peer messages; room-directory mutations require the room host identity.
+- Watch Together now locks viewer navigation to the host while preserving inspector use, synchronizes video/fullscreen/columns, restores viewer state on leave, and includes participant and chat panels.
+- English UI now covers Watch Together HUD, lobby, participant, connection, and host-favorites text.
+- Strict checks now execute each standalone TypeScript test file; scroll synchronization anchors below the visible sticky search area.
+- Android marks “What’s New” shown only after its modal opens and defers launcher-icon changes until the app stops.
+- On phones, the Watch chat sheet no longer covers the expanded HUD.
+
 ## [0.4.0] - 2026-12-27
 
 This entry covers all changes since the published 0.3.5 release.

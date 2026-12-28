@@ -167,18 +167,6 @@ body:not(.can-hover) .game-choice-btn:active {
   transform: scale(0.99);
 }
 
-.game-choice-btn--wip {
-  background: rgba(255, 255, 255, 0.035);
-  border-color: rgba(255, 255, 255, 0.14);
-}
-
-body.can-hover .game-choice-btn--wip:hover,
-body:not(.can-hover) .game-choice-btn--wip:active {
-  background: rgba(255, 255, 255, 0.075);
-  border-color: rgba(var(--accent-rgb), 0.55);
-  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.32);
-}
-
 .game-choice-btn-icon {
   width: 44px;
   height: 44px;
@@ -196,6 +184,16 @@ body:not(.can-hover) .game-choice-btn--wip:active {
   background: rgba(255, 255, 255, 0.06);
   border-color: rgba(255, 255, 255, 0.14);
   color: rgba(255, 255, 255, 0.88);
+}
+
+.game-choice-btn-icon--watch {
+  background: rgba(56, 189, 248, 0.14);
+  border-color: rgba(56, 189, 248, 0.32);
+  color: #7dd3fc;
+}
+
+.game-choice-btn--wide {
+  grid-column: 1 / -1;
 }
 
 .game-choice-btn-icon.disabled {

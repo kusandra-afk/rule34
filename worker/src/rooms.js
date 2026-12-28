@@ -15,6 +15,10 @@ async function announce(request, env) {
     if (!roomId || !hostId) {
       return json({ ok: false, error: "roomId and hostId are required" }, 400);
     }
+    const existing = await env.DB.prepare("SELECT host_id FROM puzzle_rooms WHERE room_id = ?").bind(roomId).first();
+    if (existing && existing.host_id !== hostId) {
+      return json({ ok: false, error: "room_id_conflict" }, 409);
+    }
     const now = Date.now() / 1e3;
     const entry = {
       roomId,
@@ -28,7 +32,7 @@ async function announce(request, env) {
       updatedAt: now
     };
     await env.DB.prepare(
-      "INSERT INTO puzzle_rooms (room_id, host_id, host_name, game_type, mode, players, max_players, has_password, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(room_id) DO UPDATE SET host_id = excluded.host_id, host_name = excluded.host_name, game_type = excluded.game_type, mode = excluded.mode, players = excluded.players, max_players = excluded.max_players, has_password = excluded.has_password, updated_at = excluded.updated_at"
+      "INSERT INTO puzzle_rooms (room_id, host_id, host_name, game_type, mode, players, max_players, has_password, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(room_id) DO UPDATE SET host_name = excluded.host_name, game_type = excluded.game_type, mode = excluded.mode, players = excluded.players, max_players = excluded.max_players, has_password = excluded.has_password, updated_at = excluded.updated_at WHERE puzzle_rooms.host_id = excluded.host_id"
     ).bind(
       entry.roomId,
       entry.hostId,
@@ -82,12 +86,8 @@ async function unannounce(request, env) {
     const data = await readJson(request);
     const roomId = String(data.roomId || "").trim().toUpperCase();
     const hostId = String(data.hostId || "").trim();
-    if (!roomId) return json({ ok: false, error: "roomId is required" }, 400);
-    if (hostId) {
-      await env.DB.prepare("DELETE FROM puzzle_rooms WHERE room_id = ? AND host_id = ?").bind(roomId, hostId).run();
-    } else {
-      await env.DB.prepare("DELETE FROM puzzle_rooms WHERE room_id = ?").bind(roomId).run();
-    }
+    if (!roomId || !hostId) return json({ ok: false, error: "roomId and hostId are required" }, 400);
+    await env.DB.prepare("DELETE FROM puzzle_rooms WHERE room_id = ? AND host_id = ?").bind(roomId, hostId).run();
     return json({ ok: true });
   } catch (error) {
     return json({ ok: false, error: String(error && error.message || error) }, 500);

@@ -40,7 +40,8 @@ export function buildFullscreenImageSlide(viewer: FullscreenViewerLike, post: Po
         img.onerror = () => spinner.classList.remove('visible');
     }
 
-    const autoSlideEnabled = localStorage.getItem('r34_auto_slide') !== 'false';
+    const viewerLocked = document.body.classList.contains('watch-viewer-active');
+    const autoSlideEnabled = !viewerLocked && localStorage.getItem('r34_auto_slide') !== 'false';
     const autoSlideInterval = parseInt(localStorage.getItem('r34_auto_slide_interval') || '', 10) || 5;
 
     const photoBar = document.createElement('div');
@@ -50,10 +51,12 @@ export function buildFullscreenImageSlide(viewer: FullscreenViewerLike, post: Po
 
     const photoPlayBtn = document.createElement('button');
     photoPlayBtn.className = 'photo-bottom-play-btn';
+    photoPlayBtn.hidden = viewerLocked;
     photoPlayBtn.setAttribute('aria-label', 'Пауза слайдшоу');
     photoPlayBtn.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z" fill="currentColor"/></svg>`;
     photoPlayBtn.onclick = (e) => {
         e.stopPropagation();
+        if (viewerLocked) return;
         if (!g._photoViewer) return;
         if (g._photoViewer.paused) {
             g._photoViewer.resume();
@@ -75,11 +78,13 @@ export function buildFullscreenImageSlide(viewer: FullscreenViewerLike, post: Po
     progress.max = '10';
     progress.step = '0.01';
     progress.value = '0';
-    progress.disabled = false;
+    progress.disabled = viewerLocked;
+    progress.hidden = viewerLocked;
     progress.setAttribute('aria-label', 'Прогресс показа фото');
 
     const timerLabel = document.createElement('span');
     timerLabel.className = 'photo-timer';
+    timerLabel.hidden = viewerLocked;
     timerLabel.textContent = '0:00 / 0:10';
 
     photoBar.appendChild(photoPlayBtn);

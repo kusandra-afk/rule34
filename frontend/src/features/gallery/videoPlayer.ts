@@ -2,6 +2,7 @@ import { setRangeGradient } from '../../shared/utils/utils';
 import { icon } from '../../shared/utils/icons';
 import { StorageManager } from '../../shared/services/storage';
 import type { Post } from '../../shared/types/index';
+import { classifyVideoFailure } from './videoFailure';
 
 export interface VideoPlayerOptions {
     showFullscreenBtn?: boolean;
@@ -66,6 +67,16 @@ export class VideoPlayer {
     _animationFrameId: number | null = null;
     _userMuted: boolean;
     _mediaFailed = false;
+    _mediaFailureKind: 'offline' | 'retry' | 'broken' | null = null;
+    _mediaRetryAttempts = 0;
+    _mediaRetryTimer: ReturnType<typeof setTimeout> | null = null;
+    _resumeAfterMediaError = false;
+    private _watchControlLocked = false;
+    private _watchHostTime = 0;
+    private _watchHostPlaying = false;
+    private _onWatchUserSeek: (() => void) | null = null;
+    errorRetryButton: HTMLButtonElement | null = null;
+    private readonly onlineHandler: () => void;
     _userExplicitlyHidden = false;
     _fullscreenMouseMove: (() => void) | null = null;
 
@@ -77,6 +88,12 @@ export class VideoPlayer {
         this.showFullscreenBtn = options.showFullscreenBtn !== false;
         this.fullscreenMode = options.fullscreenMode === true;
         this._userMuted = this.video.muted;
+        this.onlineHandler = () => {
+            if (this._mediaFailureKind === 'offline' && navigator.onLine) {
+                this._retryMedia();
+            }
+        };
+        window.addEventListener('online', this.onlineHandler);
 
         const originalPlay = this.video.play;
         this.video.play = (...args: Parameters<HTMLVideoElement['play']>) => {
@@ -138,6 +155,11 @@ export class VideoPlayer {
         };
         progressBar.onmouseup = () => {
             this._isDragging = false;
+            if (this._watchControlLocked) {
+                if (this._watchHostPlaying) this.video.play().catch(() => {});
+                else this.video.pause();
+                return;
+            }
             if (this.wasPlayingOnSeek) {
                 this.video.play().catch(e => console.log(e));
             } else {
@@ -147,11 +169,19 @@ export class VideoPlayer {
         progressBar.oninput = () => {
             const duration = this._duration || this.video.duration;
             const progressValue = parseFloat(progressBar.value) / 10000;
+            const requestedTime = progressValue * duration;
+            const seekTime = this._watchControlLocked
+                ? this._clampWatchSeekTime(requestedTime, duration)
+                : requestedTime;
+            if (this._watchControlLocked && duration > 0) {
+                progressBar.value = String((seekTime / duration) * 10000);
+                this._onWatchUserSeek?.();
+            }
             if (this._pausedSrc) {
-                this._pendingSeekPercent = progressValue;
+                this._pendingSeekPercent = duration > 0 ? seekTime / duration : progressValue;
                 this._restoreVideoSourceIfNeeded();
             } else if (duration) {
-                this.video.currentTime = progressValue * duration;
+                this.video.currentTime = seekTime;
             }
             this._updateProgress(true);
         };
@@ -176,6 +206,18 @@ export class VideoPlayer {
         this.errorOverlay = document.createElement('div');
         this.errorOverlay.className = 'video-error-overlay';
         this.errorOverlay.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg><div class="video-error-title">Воспроизведение невозможно</div><div class="video-error-hint">Файл повреждён на стороне rule34.xxx</div>';
+        const retryButton = document.createElement('button');
+        retryButton.type = 'button';
+        retryButton.className = 'video-error-retry';
+        retryButton.textContent = 'Повторить';
+        retryButton.hidden = true;
+        retryButton.addEventListener('click', (event) => {
+            event.stopPropagation();
+            event.preventDefault();
+            this._retryMedia();
+        });
+        this.errorOverlay.appendChild(retryButton);
+        this.errorRetryButton = retryButton;
 
         this.ambientProgress = document.createElement('div');
         this.ambientProgress.className = 'card-ambient-progress';
@@ -265,6 +307,7 @@ export class VideoPlayer {
             this._startProgressLoop();
             this._hideFreezeFrame();
             this._isRestoring = false;
+            this._clearMediaFailure();
             this._updateSoundState();
         });
         this.video.addEventListener('waiting', () => this._showLoading());
@@ -274,6 +317,9 @@ export class VideoPlayer {
         this.video.addEventListener('error', () => this._showMediaError());
         this.video.addEventListener('canplay', () => {
             this._hideLoading();
+            if (this._mediaFailureKind === 'offline' || this._mediaFailureKind === 'retry') {
+                this._clearMediaFailure();
+            }
             this._updateProgress();
         });
         this.video.addEventListener('volumechange', () => {
@@ -379,14 +425,22 @@ export class VideoPlayer {
                 }
                 if (this._pausedSrc) {
                     const savedTime = this._pausedTime || 0;
-                    this._pausedTime = isRightSide ? savedTime + seekAmount : Math.max(0, savedTime - seekAmount);
+                    const requestedTime = isRightSide ? savedTime + seekAmount : Math.max(0, savedTime - seekAmount);
+                    this._pausedTime = this._watchControlLocked
+                        ? this._clampWatchSeekTime(requestedTime, this._duration || this.video.duration)
+                        : requestedTime;
+                    this._onWatchUserSeek?.();
                     this._showSeekIndicator(isRightSide ? 'forward' : 'backward');
                     this._restoreVideoSourceIfNeeded();
                 } else {
                     const duration = this._duration || this.video.duration || 0;
-                    this.video.currentTime = isRightSide
+                    const requestedTime = isRightSide
                         ? Math.min(duration, this.video.currentTime + seekAmount)
                         : Math.max(0, this.video.currentTime - seekAmount);
+                    this.video.currentTime = this._watchControlLocked
+                        ? this._clampWatchSeekTime(requestedTime, duration)
+                        : requestedTime;
+                    this._onWatchUserSeek?.();
                     this._showSeekIndicator(isRightSide ? 'forward' : 'backward');
                 }
                 this._userExplicitlyHidden = false;
@@ -492,9 +546,27 @@ export class VideoPlayer {
         this.video.muted = this._userMuted;
     }
 
-    _showMediaError(): void {
+    _showMediaError(errorCode: number | null = this.video.error?.code ?? null): void {
         if (this._mediaFailed) return;
-        if (!this.video.getAttribute('src')) return;
+        const source = this.video.currentSrc || this.video.getAttribute('src');
+        if (!source) return;
+        const failure = classifyVideoFailure({
+            online: navigator.onLine,
+            errorCode,
+            attempts: this._mediaRetryAttempts,
+        });
+        if (failure === 'retry') {
+            this._mediaRetryAttempts += 1;
+            this._mediaFailureKind = 'retry';
+            this._resumeAfterMediaError = !this.video.paused;
+            if (this._mediaRetryTimer) clearTimeout(this._mediaRetryTimer);
+            this._mediaRetryTimer = setTimeout(() => {
+                this._mediaRetryTimer = null;
+                this._retryMedia();
+            }, 1500);
+            return;
+        }
+        this._mediaFailureKind = failure;
         this._mediaFailed = true;
         this._hideLoading();
         this._stopProgressLoop();
@@ -504,6 +576,17 @@ export class VideoPlayer {
         }
         if (this.controlsBar) this.controlsBar.classList.add('hide-controls');
         if (this.centerPlayBtn) this.centerPlayBtn.classList.add('hide-controls');
+        const title = this.errorOverlay?.querySelector<HTMLElement>('.video-error-title');
+        const hint = this.errorOverlay?.querySelector<HTMLElement>('.video-error-hint');
+        if (failure === 'offline') {
+            if (title) title.textContent = 'Нет соединения';
+            if (hint) hint.textContent = 'Видео загрузится, когда интернет вернётся';
+            if (this.errorRetryButton) this.errorRetryButton.hidden = false;
+        } else {
+            if (title) title.textContent = 'Воспроизведение невозможно';
+            if (hint) hint.textContent = 'Файл повреждён на стороне rule34.xxx';
+            if (this.errorRetryButton) this.errorRetryButton.hidden = true;
+        }
         if (this.container) {
             const post = this.options && this.options.post;
             const poster = this.video.poster || (post && (post.preview_url || post.sample_url)) || '';
@@ -519,7 +602,67 @@ export class VideoPlayer {
         }
     }
 
+    private _retryMedia(restoreTime?: number): void {
+        if (!navigator.onLine) {
+            this._mediaFailureKind = 'offline';
+            this._showMediaError(2);
+            return;
+        }
+        const source = this.video.currentSrc || this.video.getAttribute('src');
+        if (!source) return;
+        const time = Number.isFinite(restoreTime)
+            ? Math.max(0, restoreTime as number)
+            : (Number.isFinite(this.video.currentTime) ? Math.max(0, this.video.currentTime) : 0);
+        this._resumeAfterMediaError = this._resumeAfterMediaError || !this.video.paused;
+        this._clearMediaFailureVisuals();
+        this._mediaFailed = false;
+        this._mediaFailureKind = null;
+        this._isRestoring = true;
+        const restorePlayback = () => {
+            if (time > 0 && Number.isFinite(time)) {
+                try {
+                    this.video.currentTime = time;
+                } catch {
+                    // Metadata may not yet expose a seekable range.
+                }
+            }
+            this._isRestoring = false;
+            if (this._resumeAfterMediaError) {
+                this._resumeAfterMediaError = false;
+                void this.video.play().catch(() => this._showLoading());
+            }
+        };
+        this.video.addEventListener('loadedmetadata', restorePlayback, { once: true });
+        this.video.src = source;
+        this.video.load();
+    }
+
+    private _clearMediaFailureVisuals(): void {
+        if (this.container) this.container.classList.remove('video-unplayable');
+        if (this.errorPoster) {
+            this.errorPoster.remove();
+            this.errorPoster = null;
+        }
+        if (this.errorRetryButton) this.errorRetryButton.hidden = true;
+    }
+
+    private _clearMediaFailure(): void {
+        if (this._mediaRetryTimer) {
+            clearTimeout(this._mediaRetryTimer);
+            this._mediaRetryTimer = null;
+        }
+        this._mediaFailed = false;
+        this._mediaFailureKind = null;
+        this._mediaRetryAttempts = 0;
+        this._clearMediaFailureVisuals();
+    }
+
     _togglePlay(): void {
+        if (this._watchControlLocked) {
+            if (this._watchHostPlaying) this.video.play().catch(() => {});
+            else this.video.pause();
+            return;
+        }
         if (this._mediaFailed) return;
         if (this.video.paused) {
             this.video.dataset.manuallyPaused = 'false';
@@ -537,6 +680,36 @@ export class VideoPlayer {
             this.video.dataset.manuallyPaused = 'true';
             this.video.pause();
         }
+    }
+
+    _setWatchHostState(hostTime: number, playing: boolean, onUserSeek?: () => void): void {
+        this._watchControlLocked = true;
+        this._watchHostTime = Number.isFinite(hostTime) ? Math.max(0, hostTime) : 0;
+        this._watchHostPlaying = playing;
+        this._onWatchUserSeek = onUserSeek || null;
+        const duration = this._duration || this.video.duration || 0;
+        if (this.progressBar && duration > 0) {
+            this.progressBar.max = String(Math.min(10000, ((this._watchHostTime + 1) / duration) * 10000));
+        }
+    }
+
+    _setWatchControlLock(locked: boolean): void {
+        this._watchControlLocked = locked;
+        this._onWatchUserSeek = null;
+        if (!locked) {
+            this._watchHostTime = 0;
+            this._watchHostPlaying = false;
+            if (this.progressBar) this.progressBar.max = '10000';
+        }
+    }
+
+    private _clampWatchSeekTime(requestedTime: number, duration: number): number {
+        const safeRequested = Number.isFinite(requestedTime) ? Math.max(0, requestedTime) : 0;
+        const maxTime = Math.min(
+            Number.isFinite(duration) && duration > 0 ? duration : Number.POSITIVE_INFINITY,
+            this._watchHostTime + 1,
+        );
+        return Math.min(safeRequested, maxTime);
     }
 
     _updatePlayState(): void {
@@ -813,9 +986,14 @@ export class VideoPlayer {
             const restoreHandler = () => {
                 const duration = this._duration || this.video.duration;
                 if (seekPercent !== null && seekPercent !== undefined && duration) {
-                    this.video.currentTime = seekPercent * duration;
+                    const requestedTime = seekPercent * duration;
+                    this.video.currentTime = this._watchControlLocked
+                        ? this._clampWatchSeekTime(requestedTime, duration)
+                        : requestedTime;
                 } else {
-                    this.video.currentTime = savedTime;
+                    this.video.currentTime = this._watchControlLocked
+                        ? this._clampWatchSeekTime(savedTime, duration || 0)
+                        : savedTime;
                 }
 
                 let restored = false;
@@ -849,6 +1027,11 @@ export class VideoPlayer {
 
     _destroy(): void {
         this._stopProgressLoop();
+        window.removeEventListener('online', this.onlineHandler);
+        if (this._mediaRetryTimer) {
+            clearTimeout(this._mediaRetryTimer);
+            this._mediaRetryTimer = null;
+        }
         if (this._unloadTimeout) {
             clearTimeout(this._unloadTimeout);
             this._unloadTimeout = null;
@@ -872,6 +1055,7 @@ export class VideoPlayer {
         if (this.errorOverlay) {
             this.errorOverlay.remove();
             this.errorOverlay = null;
+            this.errorRetryButton = null;
         }
         if (this.errorPoster) {
             this.errorPoster.remove();

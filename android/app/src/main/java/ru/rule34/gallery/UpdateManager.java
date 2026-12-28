@@ -67,7 +67,6 @@ public class UpdateManager {
                 out.put("ok", true);
                 out.put("version", version);
                 out.put("notes", notes);
-                whatsNew.markShown();
                 channel.js("window.r34WhatsNew && window.r34WhatsNew(" + out + ");");
             } catch (Exception error) {
                 // Нет сети или релиза — не помечаем показанным, попробуем
@@ -75,6 +74,12 @@ public class UpdateManager {
                 Log.e(TAG, "whats-new fetch failed", error);
             }
         }, "whats-new").start();
+    }
+
+    public void markWhatsNewShown(String version) {
+        if (whatsNew != null && version != null && version.equals(appVersion())) {
+            whatsNew.markShown();
+        }
     }
 
     public String appVersion() {
@@ -293,6 +298,11 @@ public class UpdateManager {
         @JavascriptInterface
         public void checkWhatsNew() {
             updates.checkWhatsNew();
+        }
+
+        @JavascriptInterface
+        public void markWhatsNewShown(String version) {
+            updates.markWhatsNewShown(version);
         }
 
         @JavascriptInterface

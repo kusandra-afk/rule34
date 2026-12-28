@@ -185,7 +185,7 @@ export function renderSyncScreenHtml(opts: SyncScreenOptions): string {
     return `
         ${renderShellHeader({
             titleId: opts.titleId,
-            titleHtml: 'Онлайн режим <span class="gm-beta">БЕТА</span>',
+            titleHtml: 'Онлайн режим',
             subtitle: opts.title,
             iconHtml: icon('users', { size: 22 }),
             onlineBadge: true,
@@ -238,7 +238,7 @@ export function renderSetupScreenHtml(opts: SetupScreenOptions): string {
     return `
         ${renderShellHeader({
             titleId: opts.titleId,
-            titleHtml: 'Онлайн режим <span class="gm-beta">БЕТА</span>',
+            titleHtml: 'Онлайн режим',
             subtitle: opts.subtitle,
             iconHtml: icon('users', { size: 22 }),
             onlineBadge: true,
@@ -304,7 +304,7 @@ export function renderLobbyScreenHtml(opts: LobbyScreenOptions): string {
     return `
         ${renderShellHeader({
             titleId: opts.titleId,
-            titleHtml: `${opts.isHost ? 'Лобби Хоста' : 'Комната'} <span class="gm-beta">БЕТА</span>`,
+            titleHtml: opts.isHost ? 'Лобби Хоста' : 'Комната',
             subtitle: opts.subtitle,
             iconHtml: opts.iconHtml,
             closeBtnId: opts.closeBtnId,
@@ -411,6 +411,18 @@ export function formatOnlineRoomError(err: any, action: 'create' | 'join'): stri
     }
     if (errMsg === 'invalid_password') {
         return 'Неверный пароль комнаты.';
+    }
+    if (errMsg === 'peer_unavailable' || errType === 'peer-unavailable') {
+        return 'Комната не найдена. Проверьте код и что организатор сейчас в сети.';
+    }
+    if (errMsg === 'room_full') {
+        return 'Комната заполнена. Попробуйте присоединиться позже.';
+    }
+    if (errMsg === 'room_not_responding') {
+        return 'Хост не отвечает. Проверьте код комнаты и интернет-соединение.';
+    }
+    if (errMsg === 'wrong_game_type') {
+        return 'Этот код относится к другой игре.';
     }
     if (err instanceof TypeError) {
         return 'Не удалось подключиться. Проверьте соединение.';

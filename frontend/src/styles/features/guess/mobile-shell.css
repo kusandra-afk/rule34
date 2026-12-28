@@ -1,4 +1,3 @@
-/* Метка "в разработке" для игры Больше/Меньше */
 .guess-hero-badges { display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; }
 .guess-wip-badge { background: rgba(245, 158, 11, 0.12); border-color: rgba(245, 158, 11, 0.4); color: #fcd34d; }
 
@@ -413,4 +412,3 @@
     gap: 7px;
   }
 }
-

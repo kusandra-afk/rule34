@@ -1,6 +1,7 @@
 export interface R34AppUpdateBridge {
   getVersion(): string;
   checkWhatsNew?(): void;
+  markWhatsNewShown?(version: string): void;
   checkForUpdate(): void;
   downloadUpdate(url: string): void;
 }

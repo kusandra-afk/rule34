@@ -155,6 +155,7 @@ export class Gallery
     preloadMode: string;
     currentColumns: number;
     isCustomColumns: boolean;
+    watchViewerColumnOverride: number | null = null;
 
     _resizeTimer: ReturnType<typeof setTimeout> | null = null;
     _lastResizeWidth: number;

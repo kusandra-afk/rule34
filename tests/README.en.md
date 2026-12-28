@@ -8,18 +8,18 @@
 
 ![Python](https://img.shields.io/badge/Python-3.8%2B-3776AB?style=flat-square&logo=python&logoColor=white)
 ![Deps](https://img.shields.io/badge/dependencies-stdlib%20only-2ea44f?style=flat-square)
-![Node](https://img.shields.io/badge/node-optional-339933?style=flat-square&logo=node.js&logoColor=white)
-![Checks](https://img.shields.io/badge/checks-142-8b5cf6?style=flat-square)
+![Node](https://img.shields.io/badge/node-required%20for%20strict-339933?style=flat-square&logo=node.js&logoColor=white)
+![Checks](https://img.shields.io/badge/checks-154-8b5cf6?style=flat-square)
 ![Time](https://img.shields.io/badge/run-~26%20s-f59e0b?style=flat-square)
 
 </div>
 
-The main check suite runs through `tests/run_tests.py` and uses only the Python
-standard library. Separate TypeScript tests live in `tests/*.test.ts`;
+The main check suite runs through `tests/run_tests.py`; its Python checks use
+only the standard library. All TypeScript tests in `tests/*.test.ts` run as
+named checks through esbuild and `node --test`;
 `webHosting.test.ts` checks the public version's browser runtime, including API
-routing, storage and DB sync, duration filtering, and Worker rooms. The Python
-suite does not run these files. `webHosting.test.ts` needs the web profile
-(`VITE_RUNTIME=web`) and a Worker API base; the other TS tests use the local
+routing, storage and DB sync, duration filtering, and Worker rooms. `webHosting.test.ts` needs the web profile
+`VITE_RUNTIME=web` and a Worker API base; the other TS tests use the local
 profile. Neither suite launches Playwright or a real
 browser or replaces a browser audit; the live server is exercised through
 Flask's test client. The Python suite walks the project, and every failure
@@ -51,8 +51,8 @@ python tests/run_tests.py --lang en   # English output
 | `--pause` / `--no-pause` | wait for Enter at the end or not |
 
 No Python dependencies — standard library only. `node`, `typescript`, and
-`esbuild` from the installed frontend dependencies are used for `tsc --noEmit`,
-dictionary checks, and server-sync initialization; without them those checks are reported as
+`esbuild` from the installed frontend dependencies are used for TS tests,
+`tsc --noEmit`, dictionary checks, and server-sync initialization; without them those checks are reported as
 skipped (a failure under `--strict`).
 
 Exit code: `0` — clean, `1` — failures, `2` — unknown group. In a terminal it

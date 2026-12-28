@@ -1,4 +1,4 @@
-import { cpSync, existsSync, mkdirSync, rmSync, copyFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, rmSync, copyFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -21,8 +21,10 @@ mkdirSync(r34Dir, { recursive: true });
 mkdirSync(r34StaticDir, { recursive: true });
 
 // HTML entrypoints served by handlers/auth_routes.py (R34/.secrets is never touched).
-copyFileSync(resolve(distDir, 'index.html'), resolve(r34Dir, 'index.html'));
-copyFileSync(resolve(distDir, 'login.html'), resolve(r34Dir, 'login.html'));
+for (const name of ['index.html', 'login.html']) {
+  const html = readFileSync(resolve(distDir, name), 'utf8').replace(/\r\n?/g, '\n');
+  writeFileSync(resolve(r34Dir, name), html);
+}
 
 // Replace compiled Vite assets cleanly so stale hashed bundles do not accumulate in R34/ or APK assets.
 const distAssetsDir = resolve(distDir, 'static/assets');

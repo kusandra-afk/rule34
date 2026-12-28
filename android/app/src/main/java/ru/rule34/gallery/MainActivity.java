@@ -325,6 +325,14 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onStop() {
+        super.onStop();
+        if (fullscreen != null) {
+            fullscreen.applyLauncherIconPreference();
+        }
+    }
+
+    @Override
     public void onTrimMemory(int level) {
         super.onTrimMemory(level);
         if (webView != null && level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
