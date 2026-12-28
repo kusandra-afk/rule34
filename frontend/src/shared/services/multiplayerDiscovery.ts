@@ -2,7 +2,7 @@
  * Анонсирование комнат в общем каталоге и определение типа WebRTC-соединения (direct/relay).
  */
 import { apiCredentials, apiFetch } from './backend';
-import type { PeerDataConnection } from './multiplayerTypes';
+import type { IceFailureReason, PeerDataConnection } from './multiplayerTypes';
 
 const ROOM_ANNOUNCE_INTERVAL_MS = 30_000;
 
@@ -119,7 +119,55 @@ interface CandidatePairReport {
 
 interface CandidateReport {
     id?: string;
+    type?: string;
     candidateType?: string;
+}
+
+export interface IceRelayCandidates {
+    localHasRelay: boolean;
+    remoteHasRelay: boolean;
+    hasStats: boolean;
+}
+
+export function hasTurnIceServer(iceServers: RTCIceServer[]): boolean {
+    if (!Array.isArray(iceServers)) return false;
+    return iceServers.some((entry) => {
+        const urls = Array.isArray(entry.urls) ? entry.urls : [entry.urls];
+        return urls.some((u) => typeof u === 'string' && /^turns?:/i.test(u.trim()));
+    });
+}
+
+export function classifyIceFailure(
+    localHasTurn: boolean,
+    remoteHasTurn: boolean,
+    isHost: boolean,
+): IceFailureReason {
+    const hostHasTurn = isHost ? localHasTurn : remoteHasTurn;
+    const clientHasTurn = isHost ? remoteHasTurn : localHasTurn;
+    if (!hostHasTurn && clientHasTurn) return 'ice_failed_host_no_turn';
+    if (hostHasTurn && !clientHasTurn) return 'ice_failed_client_no_turn';
+    if (!hostHasTurn && !clientHasTurn) return 'ice_failed_no_turn';
+    return 'ice_failed_with_turn';
+}
+
+export async function detectIceRelayCandidates(conn: PeerDataConnection): Promise<IceRelayCandidates> {
+    try {
+        const pc = conn && conn.peerConnection;
+        if (!pc || typeof pc.getStats !== 'function') {
+            return { localHasRelay: false, remoteHasRelay: false, hasStats: false };
+        }
+        const stats = await pc.getStats();
+        let localHasRelay = false;
+        let remoteHasRelay = false;
+        stats.forEach((report: CandidateReport) => {
+            if (report.candidateType !== 'relay') return;
+            if (report.type === 'local-candidate') localHasRelay = true;
+            if (report.type === 'remote-candidate') remoteHasRelay = true;
+        });
+        return { localHasRelay, remoteHasRelay, hasStats: true };
+    } catch {
+        return { localHasRelay: false, remoteHasRelay: false, hasStats: false };
+    }
 }
 
 export async function detectIceConnectionType(conn: PeerDataConnection): Promise<'relay' | 'direct' | null> {

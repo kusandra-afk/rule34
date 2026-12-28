@@ -8,6 +8,8 @@ import { GuessOnlineUI } from './guessOnlineUI';
 import { showConfirmModal } from '../../../modals/confirmModal';
 import {
     ONLINE_SYNC_TEXT,
+    formatIceFailureToast,
+    formatOnlineRoomError,
     formatPlayerEventToast,
     formatRoomClosedToast,
 } from '../gameShell';
@@ -71,17 +73,51 @@ export class GuessOnlineManager extends BaseOnlineEngine {
                 this.addSyncLog(`Игрок ${gone.name} отключился (соединение закрыто)`);
                 void this._checkAllAnswered();
             } else {
-                GuessOnlineUI.showToast(ONLINE_SYNC_TEXT.hostDisconnectedToast, 'danger', 'ban');
-                this.addSyncLog('Соединение с хостом закрыто');
+                this._handleHostExit('disconnected');
             }
         });
-        this.on('error', (err: any) => GuessOnlineUI.showToast((err && err.message) || 'Ошибка соединения', 'danger'));
+        this.on('closed', () => {
+            if (!this.active || this.isHost) return;
+            this._handleHostExit('closed');
+        });
+        this.on('iceFailed', (info: Parameters<typeof formatIceFailureToast>[0]) => {
+            if (!this.active || !info?.isHost) return;
+            GuessOnlineUI.showToast(formatIceFailureToast(info), 'warning', 'warning');
+        });
+        this.on('error', (err: any) => {
+            const msg = err
+                ? formatOnlineRoomError(err, this.isHost ? 'create' : 'join')
+                : 'Ошибка соединения';
+            GuessOnlineUI.showToast(msg, 'danger');
+        });
     }
 
     _clearNextRoundTimer(): void {
         if (this._nextRoundTimer !== null) {
             clearTimeout(this._nextRoundTimer);
             this._nextRoundTimer = null;
+        }
+    }
+
+    _handleHostExit(kind: 'closed' | 'disconnected'): void {
+        if (!this.active || this.isHost) return;
+        const isClosed = kind === 'closed';
+        this._clearNextRoundTimer();
+        GuessOnlineUI._clearGameOverTimer();
+        this.leaveRoom({ silent: true });
+        GuessOnlineUI.renderLobbySetupUI(this);
+        GuessOnlineUI.showToast(
+            isClosed ? ONLINE_SYNC_TEXT.hostClosedToast : ONLINE_SYNC_TEXT.hostDisconnectedToast,
+            'danger',
+            'ban',
+        );
+        if (isClosed) {
+            void showConfirmModal(ONLINE_SYNC_TEXT.hostClosedModalTitle, ONLINE_SYNC_TEXT.hostClosedModalBody, {
+                hideCancel: true,
+                confirmLabel: 'Понятно',
+            });
+        } else {
+            this.addSyncLog('Соединение с хостом закрыто');
         }
     }
 
@@ -315,16 +351,7 @@ export class GuessOnlineManager extends BaseOnlineEngine {
             this.roomData &&
             (packet.playerId === this.roomData.hostId || packet.type === 'ROOM_CLOSED')
         ) {
-            if (this.active) {
-                GuessOnlineUI.showToast(ONLINE_SYNC_TEXT.hostClosedToast, 'danger', 'ban');
-                showConfirmModal(ONLINE_SYNC_TEXT.hostClosedModalTitle, ONLINE_SYNC_TEXT.hostClosedModalBody, {
-                    hideCancel: true,
-                    confirmLabel: 'Понятно',
-                }).then(() => {
-                    this.leaveRoom({ silent: true });
-                    GuessOnlineUI.renderLobbySetupUI(this);
-                });
-            }
+            this._handleHostExit('closed');
             return;
         }
         if (packet.type === 'LEAVE' && this.roomData?.players?.[packet.playerId]) {

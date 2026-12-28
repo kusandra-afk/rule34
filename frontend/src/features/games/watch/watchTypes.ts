@@ -38,6 +38,7 @@ export interface WatchFullscreenState {
     scrollOffsetRatio?: number;
     scrollAnchorPostIndex?: number;
     scrollAnchorProgress?: number;
+    scrollAnchorMode?: 'top' | 'center';
 }
 
 export interface WatchMediaItemState {
@@ -87,6 +88,7 @@ export interface WatchRoomState {
     scrollOffsetRatio?: number;
     scrollAnchorPostIndex?: number;
     scrollAnchorProgress?: number;
+    scrollAnchorMode?: 'top' | 'center';
     inspectorIndex: number | null;
     fullscreen: WatchFullscreenState;
     mediaStates?: Record<string, WatchMediaItemState>;
@@ -111,6 +113,7 @@ export interface WatchScrollPayload {
     scrollOffsetRatio?: number;
     scrollAnchorPostIndex?: number;
     scrollAnchorProgress?: number;
+    scrollAnchorMode?: 'top' | 'center';
 }
 
 export interface WatchVideoPayload {

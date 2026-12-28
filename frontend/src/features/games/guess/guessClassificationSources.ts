@@ -32,6 +32,23 @@ const wikipediaLookupCache = new Map<string, Promise<GuessClassificationResult |
 const danbooruCopyrightCache = new Map<string, string[]>();
 const sourceResponseCache = new Map<string, { savedAt: number; payload: unknown }>();
 const sourceWarnings = new Set<string>();
+const sourceBlockedUntil = new Map<string, number>();
+const DANBOORU_BLOCK_COOLDOWN_MS = 10 * 60 * 1000;
+
+function isSourceInCooldown(source: string): boolean {
+  const blockedUntil = sourceBlockedUntil.get(source);
+  if (blockedUntil === undefined) return false;
+  if (Date.now() < blockedUntil) return true;
+  sourceBlockedUntil.delete(source);
+  return false;
+}
+
+function maybeCooldownSource(source: string, reason: unknown): void {
+  if (source !== 'Danbooru') return;
+  if (reason instanceof TypeError || reason === 403) {
+    sourceBlockedUntil.set(source, Date.now() + DANBOORU_BLOCK_COOLDOWN_MS);
+  }
+}
 
 function sourceCacheKey(source: string, url: string, init?: RequestInit): string {
   return `${source}:${url}:${typeof init?.body === 'string' ? init.body : ''}`;
@@ -49,6 +66,8 @@ async function fetchSourceJson(
   init: RequestInit | undefined,
   deadline: number,
 ): Promise<unknown | null> {
+  if (isSourceInCooldown(source)) return null;
+
   const key = sourceCacheKey(source, url, init);
   const cached = sourceResponseCache.get(key);
   if (cached && Date.now() - cached.savedAt < SOURCE_RESPONSE_CACHE_TTL_MS) {
@@ -67,6 +86,7 @@ async function fetchSourceJson(
   try {
     response = await fetch(url, { ...init, signal: controller.signal });
   } catch (error) {
+    maybeCooldownSource(source, error);
     warnSourceUnavailable(source, error);
     return null;
   } finally {
@@ -74,6 +94,7 @@ async function fetchSourceJson(
   }
 
   if (!response.ok) {
+    maybeCooldownSource(source, response.status);
     if (response.status !== 404) {
       warnSourceUnavailable(source, `HTTP ${response.status}`);
     }

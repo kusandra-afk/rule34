@@ -713,3 +713,30 @@ test('клиент не кэширует неизвестную классифи
     /invalid_room_entry/,
   );
 });
+
+test('Danbooru уходит в cooldown после HTTP 403 и не спамит повторными запросами', async () => {
+  const originalFetch = globalThis.fetch;
+  let danbooruCalls = 0;
+  globalThis.fetch = (async (input) => {
+    const url = String(input);
+    if (url.startsWith('https://danbooru.donmai.us/')) {
+      danbooruCalls++;
+      return new Response('Forbidden', { status: 403 });
+    }
+    if (url.startsWith('https://graphql.anilist.co')) {
+      return new Response(JSON.stringify({ data: { Page: { characters: [] } } }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+    return new Response('{}', { status: 404 });
+  }) as typeof fetch;
+
+  try {
+    await classifyGuessFromBrowserSources('cooldown_char_one', []);
+    await classifyGuessFromBrowserSources('cooldown_char_two', []);
+    assert.equal(danbooruCalls, 1);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

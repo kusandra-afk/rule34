@@ -8,9 +8,24 @@ declare global {
     }
 }
 
+export type IceFailureReason =
+    | 'ice_failed_host_no_turn'
+    | 'ice_failed_client_no_turn'
+    | 'ice_failed_no_turn'
+    | 'ice_failed_with_turn';
+
+export interface IceFailureInfo {
+    reason: IceFailureReason;
+    isHost: boolean;
+    peerId: string;
+    hostHasTurn: boolean;
+    clientHasTurn: boolean;
+}
+
 export interface PeerDataConnection {
     peer: string;
     open: boolean;
+    metadata?: Record<string, unknown>;
     peerConnection?: RTCPeerConnection;
     on: (event: string, cb: (...args: any[]) => void) => void;
     off: (event: string, cb: (...args: any[]) => void) => void;

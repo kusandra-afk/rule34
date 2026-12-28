@@ -19,6 +19,8 @@ import {
     computeHostPeerId,
     generateRoomCode,
     loadPeerJs,
+    type IceFailureInfo,
+    type IceFailureReason,
     type ListenerFn,
     type OnlinePacket,
     type OnlinePlayer,
@@ -26,9 +28,18 @@ import {
     type PeerDataConnection,
     type PeerInstance,
 } from './multiplayerTypes';
-import { RoomAnnouncer, detectIceConnectionType, type RoomAnnouncePayload } from './multiplayerDiscovery';
+import {
+    RoomAnnouncer,
+    classifyIceFailure,
+    detectIceConnectionType,
+    detectIceRelayCandidates,
+    hasTurnIceServer,
+    type RoomAnnouncePayload,
+} from './multiplayerDiscovery';
 
 export type {
+    IceFailureInfo,
+    IceFailureReason,
     OnlinePacket,
     OnlinePlayer,
     OnlineRoomData,
@@ -39,6 +50,7 @@ export type {
 const MAX_PEER_MESSAGE_BYTES = 256 * 1024;
 const HEARTBEAT_INTERVAL_MS = 5000;
 const HEARTBEAT_TIMEOUT_MS = 15_000;
+const CONN_OPEN_TIMEOUT_MS = 20_000;
 
 export interface BaseOnlineEngineOptions {
     now?: () => number;
@@ -138,7 +150,8 @@ export class BaseOnlineEngine {
             clientReceivedMessage: [], // (packet) => {}
             syncLog: [],               // (msg) => {}
             quality: [],               // (type) => {}
-            joinRejected: []           // (reason) => {}
+            joinRejected: [],          // (reason) => {}
+            iceFailed: []              // (info: IceFailureInfo) => {}
         };
 
         // Load active ICE/STUN/TURN configuration (STUN-only, custom TURN/coturn, or optional preset).
@@ -413,8 +426,9 @@ export class BaseOnlineEngine {
             this.peer.on('error', (err: any) => this.addSyncLog(`[PeerJS] Ошибка: ${err.type || err.message}`));
             this.addSyncLog(`Подключение к комнате ${this.roomId}...`);
 
-            const conn = this.peer.connect(hostPeerId, { reliable: true });
-            await this._waitForConnOpen(conn, 40000, peer);
+            const clientHasTurn = hasTurnIceServer(this.iceServers);
+            const conn = this.peer.connect(hostPeerId, { reliable: true, metadata: { hasTurn: clientHasTurn } });
+            await this._waitForConnOpen(conn, CONN_OPEN_TIMEOUT_MS, peer);
             if (!this.active) {
                 try { conn.close(); } catch (_e) {}
                 return null;
@@ -448,33 +462,127 @@ export class BaseOnlineEngine {
         }
     }
 
+    async _classifyIceFailure(conn: PeerDataConnection, isHost: boolean): Promise<IceFailureInfo> {
+        const localHasTurn = hasTurnIceServer(this.iceServers);
+        const relayStats = await detectIceRelayCandidates(conn);
+        const metadataHasTurn = isHost && typeof conn.metadata?.hasTurn === 'boolean'
+            ? conn.metadata.hasTurn
+            : null;
+        const remoteHasTurn = metadataHasTurn !== null ? metadataHasTurn : relayStats.remoteHasRelay;
+        const hostHasTurn = isHost ? localHasTurn : remoteHasTurn;
+        const clientHasTurn = isHost ? remoteHasTurn : localHasTurn;
+        const reason = classifyIceFailure(localHasTurn, remoteHasTurn, isHost);
+        return {
+            reason,
+            isHost,
+            peerId: conn.peer,
+            hostHasTurn,
+            clientHasTurn,
+        };
+    }
+
+    _formatIceFailureLog(info: IceFailureInfo): string {
+        if (info.isHost) {
+            if (info.reason === 'ice_failed_host_no_turn') {
+                return '[ICE] Игрок не смог подключиться: у вас не включён TURN, а у игрока он включён.';
+            }
+            if (info.reason === 'ice_failed_client_no_turn') {
+                return '[ICE] Игрок не смог подключиться: у него не включён TURN (у вас включён).';
+            }
+            if (info.reason === 'ice_failed_no_turn') {
+                return '[ICE] Игрок не смог подключиться напрямую (ICE failed). Включите TURN в настройках сети.';
+            }
+            return '[ICE] Игрок не смог подключиться (ICE failed). Проверьте настройки TURN и сеть.';
+        }
+        if (info.reason === 'ice_failed_host_no_turn') {
+            return '[ICE] Подключение прервано: у хоста не включён TURN, а у вас он включён.';
+        }
+        if (info.reason === 'ice_failed_client_no_turn') {
+            return '[ICE] Подключение прервано: у вас не включён TURN, а у хоста он включён.';
+        }
+        if (info.reason === 'ice_failed_no_turn') {
+            return '[ICE] Прямое соединение не удалось (ICE failed). Включите TURN в настройках сети.';
+        }
+        return '[ICE] Соединение через TURN не удалось (ICE failed). Проверьте настройки TURN и сеть.';
+    }
+
     _waitForConnOpen(conn: PeerDataConnection, timeoutMs: number, peer?: PeerInstance): Promise<void> {
         return new Promise((resolve, reject) => {
+            let settled = false;
+            let iceFailedPending = false;
             const timer = setTimeout(() => {
+                if (settled) return;
+                settled = true;
                 cleanup();
                 try { conn.close(); } catch (_e) {}
                 reject(new Error('room_not_responding'));
             }, timeoutMs);
-            const onOpen = () => { cleanup(); resolve(); };
-            const onError = (err: unknown) => { cleanup(); reject(err instanceof Error ? err : new Error('room_not_responding')); };
-            const onClose = () => { cleanup(); reject(new Error('room_not_responding')); };
+            const failImmediately = (err: Error) => {
+                if (settled) return;
+                settled = true;
+                cleanup();
+                try { conn.close(); } catch (_e) {}
+                reject(err);
+            };
+            const onOpen = () => {
+                if (settled) return;
+                settled = true;
+                cleanup();
+                resolve();
+            };
+            const onError = (err: unknown) => {
+                if (settled) return;
+                settled = true;
+                cleanup();
+                reject(err instanceof Error ? err : new Error('room_not_responding'));
+            };
+            const onClose = () => {
+                if (settled) return;
+                settled = true;
+                cleanup();
+                reject(new Error('room_not_responding'));
+            };
             const onPeerError = (err: { type?: string } | null | undefined) => {
                 if (err && err.type === 'peer-unavailable') {
-                    cleanup();
-                    try { conn.close(); } catch (_e) {}
-                    reject(new Error('peer_unavailable'));
+                    failImmediately(new Error('peer_unavailable'));
                 }
+            };
+            const handleIceFailed = () => {
+                if (settled || iceFailedPending) return;
+                iceFailedPending = true;
+                clearTimeout(timer);
+                void this._classifyIceFailure(conn, false).then((info) => {
+                    if (settled) return;
+                    this.addSyncLog(this._formatIceFailureLog(info));
+                    this.emit('iceFailed', info);
+                    failImmediately(new Error(info.reason));
+                });
+            };
+            const onIceState = (state: unknown) => {
+                if (state === 'failed') handleIceFailed();
+            };
+            const pc = conn.peerConnection;
+            const onPcIceState = () => {
+                if (pc && pc.iceConnectionState === 'failed') handleIceFailed();
             };
             const cleanup = () => {
                 clearTimeout(timer);
                 conn.off('open', onOpen);
                 conn.off('error', onError);
                 conn.off('close', onClose);
+                conn.off('iceStateChanged', onIceState);
+                if (pc && typeof pc.removeEventListener === 'function') {
+                    pc.removeEventListener('iceconnectionstatechange', onPcIceState);
+                }
                 if (peer) peer.off('error', onPeerError);
             };
             conn.on('open', onOpen);
             conn.on('error', onError);
             conn.on('close', onClose);
+            conn.on('iceStateChanged', onIceState);
+            if (pc && typeof pc.addEventListener === 'function') {
+                pc.addEventListener('iceconnectionstatechange', onPcIceState);
+            }
             if (peer) peer.on('error', onPeerError);
         });
     }
@@ -531,9 +639,44 @@ export class BaseOnlineEngine {
     // --- INCOMING CONNECTIONS (HOST SIDE) ---
     _handleIncomingConnection(conn: PeerDataConnection): void {
         this.addSyncLog(`[PeerJS] Входящее соединение от ${conn.peer}...`);
-        conn.on('open', () => {
+        let iceReported = false;
+        const pc = conn.peerConnection;
+        const onHandshakeOpen = () => {
+            cleanupHandshake();
             this.addSyncLog('[PeerJS] Соединение открыто, жду JOIN...');
-        });
+        };
+        const onHandshakeClose = () => {
+            cleanupHandshake();
+        };
+        const handleIncomingIceFailed = () => {
+            if (iceReported || conn.open) return;
+            iceReported = true;
+            cleanupHandshake();
+            void this._classifyIceFailure(conn, true).then((info) => {
+                this.addSyncLog(this._formatIceFailureLog(info));
+                this.emit('iceFailed', info);
+            });
+        };
+        const onIceState = (state: unknown) => {
+            if (state === 'failed') handleIncomingIceFailed();
+        };
+        const onPcIceState = () => {
+            if (pc && pc.iceConnectionState === 'failed') handleIncomingIceFailed();
+        };
+        const cleanupHandshake = () => {
+            conn.off('open', onHandshakeOpen);
+            conn.off('close', onHandshakeClose);
+            conn.off('iceStateChanged', onIceState);
+            if (pc && typeof pc.removeEventListener === 'function') {
+                pc.removeEventListener('iceconnectionstatechange', onPcIceState);
+            }
+        };
+        conn.on('open', onHandshakeOpen);
+        conn.on('close', onHandshakeClose);
+        conn.on('iceStateChanged', onIceState);
+        if (pc && typeof pc.addEventListener === 'function') {
+            pc.addEventListener('iceconnectionstatechange', onPcIceState);
+        }
         this._wireDataConnection(conn);
     }
 
@@ -891,14 +1034,16 @@ export class BaseOnlineEngine {
             ? { type: 'ROOM_CLOSED', playerId: this.playerId, message: 'Комната закрыта организатором' }
             : { type: 'LEAVE', playerId: this.playerId };
         const leavePayload = JSON.stringify(this._stampPacket(leavePacket));
-        for (let i = 0; i < 3; i++) {
-            setTimeout(() => {
-                targetConns.forEach(conn => {
-                    if (conn.open) {
-                        try { conn.send(leavePayload); } catch (_e) {}
-                    }
-                });
-            }, i * 120);
+        const sendLeavePayload = () => {
+            targetConns.forEach(conn => {
+                if (conn.open) {
+                    try { conn.send(leavePayload); } catch (_e) {}
+                }
+            });
+        };
+        sendLeavePayload();
+        for (let i = 1; i < 3; i++) {
+            setTimeout(sendLeavePayload, i * 120);
         }
 
         const peerToDestroy = this.peer;

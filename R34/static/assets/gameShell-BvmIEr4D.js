@@ -1,4 +1,4 @@
-import{E as t,a as i}from"./main-Bqinqf0v.js";function r(e,s,a,n=""){const l=document.createElement("div");l.id=e,l.className="game-overlay open gm-overlay gm-overlay--shell",l.setAttribute("role","dialog"),l.setAttribute("aria-modal","true"),l.setAttribute("aria-labelledby",s);const c=document.createElement("div");return c.className=`game-card gm-modal-shell gm-shell gm-shell--${a}${n?` ${n}`:""}`,{modal:l,card:c}}function o(e){const s=e.backBtnId?`<button type="button" class="gm-icon-btn" id="${e.backBtnId}" title="${t(e.backTitle||"Назад к выбору игр")}" aria-label="${t(e.backTitle||"Назад к выбору игр")}">
+import{E as t,a as i}from"./main-CLD6MyhR.js";function m(e,s,a,n=""){const l=document.createElement("div");l.id=e,l.className="game-overlay open gm-overlay gm-overlay--shell",l.setAttribute("role","dialog"),l.setAttribute("aria-modal","true"),l.setAttribute("aria-labelledby",s);const r=document.createElement("div");return r.className=`game-card gm-modal-shell gm-shell gm-shell--${a}${n?` ${n}`:""}`,{modal:l,card:r}}function c(e){const s=e.backBtnId?`<button type="button" class="gm-icon-btn" id="${e.backBtnId}" title="${t(e.backTitle||"Назад к выбору игр")}" aria-label="${t(e.backTitle||"Назад к выбору игр")}">
                 ${i("arrowLeft",{size:18})}
             </button>`:"",a=e.closeBtnId?`<button type="button" class="gm-close-btn" id="${e.closeBtnId}" title="${t(e.closeTitle||"Закрыть")}" aria-label="${t(e.closeTitle||"Закрыть")}">
                 ${i("x",{size:18})}
@@ -16,7 +16,7 @@ import{E as t,a as i}from"./main-Bqinqf0v.js";function r(e,s,a,n=""){const l=doc
             </div>
             ${a}
         </div>
-    `}function m(e){const s=e.badge?`<span class="gm-mode-badge">${t(e.badge)}</span>`:"";return`
+    `}function g(e){const s=e.badge?`<span class="gm-mode-badge">${t(e.badge)}</span>`:"";return`
         <button type="button" class="gm-mode gm-mode--${e.variant}" id="${e.id}">
             <div class="gm-mode-head">
                 <span class="gm-mode-icon">${i(e.iconName,{size:22})}</span>
@@ -39,13 +39,13 @@ import{E as t,a as i}from"./main-Bqinqf0v.js";function r(e,s,a,n=""){const l=doc
                 </span>
             </div>
         </button>
-    `}function g(e){return`
+    `}function u(e){return`
         <div ${e?`id="${e}" `:""}class="gm-warning-box">
             <span class="gm-warning-icon" aria-hidden="true">${i("key",{size:15})}</span>
             <span>Без TURN-сервера онлайн работает напрямую (STUN) в одной сети; между разными сетями укажите свой TURN (coturn и др.) в меню игр.</span>
         </div>
-    `}function u(e){return`
-        ${o({titleId:e.titleId,titleHtml:"Онлайн режим",subtitle:e.title,iconHtml:i("users",{size:22}),onlineBadge:!0})}
+    `}function b(e){return`
+        ${c({titleId:e.titleId,titleHtml:"Онлайн режим",subtitle:e.title,iconHtml:i("users",{size:22}),onlineBadge:!0})}
         <div class="gm-modal-body custom-scroll">
             <div class="gm-sync-card">
                 <div class="gm-sync-spinner" aria-hidden="true"></div>
@@ -58,7 +58,7 @@ import{E as t,a as i}from"./main-Bqinqf0v.js";function r(e,s,a,n=""){const l=doc
                 <button type="button" id="${e.cancelBtnId}" class="game-btn-secondary gm-sync-cancel">Отмена</button>
             </div>
         </div>
-    `}function b(e){const s=e.hasTurnKey?"":`
+    `}function v(e){const s=e.hasTurnKey?"":`
             <button type="button" class="gm-notice gm-notice--action" data-action="open-turn-settings">
                 ${i("warning",{size:16})}
                 <span class="gm-notice-text">
@@ -81,7 +81,7 @@ import{E as t,a as i}from"./main-Bqinqf0v.js";function r(e,s,a,n=""){const l=doc
                 <div class="gm-room-directory-list" role="list"></div>
             </section>
         `:"";return`
-        ${o({titleId:e.titleId,titleHtml:"Онлайн режим",subtitle:e.subtitle,iconHtml:i("users",{size:22}),onlineBadge:!0,closeBtnId:e.closeBtnId})}
+        ${c({titleId:e.titleId,titleHtml:"Онлайн режим",subtitle:e.subtitle,iconHtml:i("users",{size:22}),onlineBadge:!0,closeBtnId:e.closeBtnId})}
         <div class="gm-modal-body custom-scroll">
             <div class="gm-nickbar">
                 <div class="gm-nickbar-text">
@@ -127,12 +127,12 @@ import{E as t,a as i}from"./main-Bqinqf0v.js";function r(e,s,a,n=""){const l=doc
                 ${i("arrowLeft",{size:15})} Назад в меню
             </button>
         </div>
-    `}function v(e){const s=e.isHost?"":`
+    `}function p(e){const s=e.isHost?"":`
             <div class="game-waiting-indicator gm-waiting">
                 ${i("hourglass",{size:16})} <span>Ждём, пока организатор начнёт игру</span>
             </div>
         `;return`
-        ${o({titleId:e.titleId,titleHtml:e.isHost?"Лобби Хоста":"Комната",subtitle:e.subtitle,iconHtml:e.iconHtml,closeBtnId:e.closeBtnId})}
+        ${c({titleId:e.titleId,titleHtml:e.isHost?"Лобби Хоста":"Комната",subtitle:e.subtitle,iconHtml:e.iconHtml,closeBtnId:e.closeBtnId})}
         <div class="gm-modal-body custom-scroll">
             <div class="gm-lobby">
                 <div class="gm-lobby-col">
@@ -174,13 +174,13 @@ import{E as t,a as i}from"./main-Bqinqf0v.js";function r(e,s,a,n=""){const l=doc
                 ${i("arrowLeft",{size:15})} Выйти из комнаты
             </button>
         </div>
-    `}function p(e,s){return e.map(a=>{const n=a.id===s,l=a.chipClass!==void 0?a.chipClass:a.isHost?" gm-chip--host":a.ready?" gm-chip--ready":"",c=a.chipText!==void 0?a.chipText:a.isHost?"Хост":a.ready?"Готов":"Не готов";return`
+    `}function $(e,s){return e.map(a=>{const n=a.id===s,l=a.chipClass!==void 0?a.chipClass:a.isHost?" gm-chip--host":a.ready?" gm-chip--ready":"",r=a.chipText!==void 0?a.chipText:a.isHost?"Хост":a.ready?"Готов":"Не готов";return`
                 <div class="gm-player${n?" gm-player--me":""}">
                     <div class="gm-player-name">
                         ${a.isHost?i("crown",{size:16,className:"game-host-crown"}):i("user",{size:16})}
                         <span>${t(a.name)}</span>
                         ${n?'<small class="gm-you">(Вы)</small>':""}
                     </div>
-                    <span class="gm-chip${l}">${t(c)}</span>
+                    <span class="gm-chip${l}">${t(r)}</span>
                 </div>
-            `}).join("")}const $={createTitle:"Создание комнаты...",createSubtitle:"Подключаемся к серверу комнат...",joinTitle:"Подключение...",joinSubtitle:e=>`Подключаемся к комнате ${e}...`,hostClosedToast:"Комната закрыта организатором. Соединение разорвано.",hostClosedModalTitle:"Комната закрыта",hostClosedModalBody:"Организатор закрыл комнату. Соединение отключено.",hostDisconnectedToast:"Соединение с организатором потеряно — можно переподключиться."};function y(e,s){const a=e&&e.message?e.message:"",n=e&&e.type?e.type:"";return s==="create"?a==="peer_broker_timeout"||n==="network"||n==="socket-error"||n==="server-error"?"Сервер сигналинга не отвечает. Проверьте интернет, VPN или укажите свой PeerJS-сервер в меню игр.":n==="unavailable-id"?"Свободный код комнаты занят, попробуйте ещё раз.":e instanceof TypeError?"Не удалось создать комнату. Проверьте соединение.":a||"Не удалось создать комнату. Проверьте соединение.":a==="password_required"?"Комната защищена паролем — введите его.":a==="invalid_password"?"Неверный пароль комнаты.":a==="peer_unavailable"||n==="peer-unavailable"?"Комната не найдена. Проверьте код и что организатор сейчас в сети.":a==="room_full"?"Комната заполнена. Попробуйте присоединиться позже.":a==="room_not_responding"?"Хост не отвечает. Проверьте код комнаты и интернет-соединение.":a==="wrong_game_type"?"Этот код относится к другой игре.":e instanceof TypeError?"Не удалось подключиться. Проверьте соединение.":a||"Комната не найдена или недоступна."}function h(e,s){return s?{message:`Комната ${e} закрыта. Соединение отключено.`,iconName:"ban"}:{message:`Вы покинули комнату ${e}. Соединение отключено.`,iconName:"logOut"}}function f(e,s,a){return s==="joined"?{message:`Игрок "${e}" ${a?"подключился к игре":"вошел в лобби"}`,type:"info",iconName:"user"}:s==="disconnected"?{message:`Игрок "${e}" отключился`,type:"danger",iconName:"logOut"}:{message:`Игрок "${e}" ${a?"вышел из игры":"покинул лобби"}`,type:"danger",iconName:"logOut"}}export{$ as O,v as a,p as b,r as c,u as d,y as e,f,h as g,o as h,m as i,g as j,b as r};
+            `}).join("")}const y={createTitle:"Создание комнаты...",createSubtitle:"Подключаемся к серверу комнат...",joinTitle:"Подключение...",joinSubtitle:e=>`Подключаемся к комнате ${e}...`,hostClosedToast:"Комната закрыта организатором. Соединение разорвано.",hostClosedModalTitle:"Комната закрыта",hostClosedModalBody:"Организатор закрыл комнату. Соединение отключено.",hostDisconnectedToast:"Соединение с организатором потеряно — можно переподключиться."};function o(e){return e.isHost?e.reason==="ice_failed_host_no_turn"?"Игрок не смог подключиться: у вас не включён TURN, а у игрока он включён. Включите TURN в настройках сети игр.":e.reason==="ice_failed_client_no_turn"?"Игрок не смог подключиться: у него не включён TURN (у вас включён). Попросите игрока включить TURN в настройках сети игр.":e.reason==="ice_failed_no_turn"?"Игрок не смог подключиться напрямую (ICE failed). Включите TURN-сервер в настройках сети игр.":"Игрок не смог подключиться (ICE failed). Проверьте настройки TURN-сервера и сеть.":e.reason==="ice_failed_host_no_turn"?"Не удалось подключиться: у хоста не включён TURN, а у вас он включён. Попросите хоста включить TURN в настройках сети игр.":e.reason==="ice_failed_client_no_turn"?"Не удалось подключиться: у вас не включён TURN, а у хоста он включён. Включите TURN в настройках сети игр.":e.reason==="ice_failed_no_turn"?"Прямое подключение не удалось (ICE failed). Включите TURN-сервер в настройках сети игр.":"Подключение через TURN не удалось (ICE failed). Проверьте настройки TURN-сервера и сеть."}function h(e,s){const a=e&&e.message?e.message:"",n=e&&e.type?e.type:"";return s==="create"?a==="peer_broker_timeout"||n==="network"||n==="socket-error"||n==="server-error"?"Сервер сигналинга не отвечает. Проверьте интернет, VPN или укажите свой PeerJS-сервер в меню игр.":n==="unavailable-id"?"Свободный код комнаты занят, попробуйте ещё раз.":e instanceof TypeError?"Не удалось создать комнату. Проверьте соединение.":a||"Не удалось создать комнату. Проверьте соединение.":a==="password_required"?"Комната защищена паролем — введите его.":a==="invalid_password"?"Неверный пароль комнаты.":a==="peer_unavailable"||n==="peer-unavailable"?"Комната не найдена. Проверьте код и что организатор сейчас в сети.":a==="room_full"?"Комната заполнена. Попробуйте присоединиться позже.":a==="room_not_responding"?"Хост не отвечает. Проверьте код комнаты и интернет-соединение.":a==="ice_failed_host_no_turn"||a==="ice_failed_client_no_turn"||a==="ice_failed_no_turn"||a==="ice_failed_with_turn"?o({reason:a,isHost:!1}):a==="wrong_game_type"?"Этот код относится к другой игре.":e instanceof TypeError?"Не удалось подключиться. Проверьте соединение.":a||"Комната не найдена или недоступна."}function f(e,s){return s?{message:`Комната ${e} закрыта. Соединение отключено.`,iconName:"ban"}:{message:`Вы покинули комнату ${e}. Соединение отключено.`,iconName:"logOut"}}function _(e,s,a){return s==="joined"?{message:`Игрок "${e}" ${a?"подключился к игре":"вошел в лобби"}`,type:"info",iconName:"user"}:s==="disconnected"?{message:`Игрок "${e}" отключился`,type:"danger",iconName:"logOut"}:{message:`Игрок "${e}" ${a?"вышел из игры":"покинул лобби"}`,type:"danger",iconName:"logOut"}}export{y as O,p as a,$ as b,m as c,b as d,o as e,_ as f,h as g,f as h,c as i,g as j,u as k,v as r};

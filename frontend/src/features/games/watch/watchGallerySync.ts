@@ -11,11 +11,17 @@ import type { WatchRoomManager } from './watchRoom';
 import type { Post } from '../../../shared/types/index';
 import {
     applyHostColumnCount,
+    computeAnchorScrollTop,
+    computeCenterAnchorScrollTop,
     computeHostPlaybackTime,
     getAnchorViewportY,
+    pickCenterAnchorCandidate,
     restoreViewerColumnCount,
     shouldBlockViewerScroll,
+    shouldSnapScrollToTop,
     smoothScrollToward,
+    type AnchorCardRect,
+    type WatchScrollAnchorMode,
 } from './watchViewerPolicy';
 import { t } from '../../../shared/i18n/i18n';
 import { getSafeScreen } from '../../../shared/state/safeScreenState';
@@ -57,17 +63,35 @@ const HOST_VIDEO_DRIFT_MS = 1500;
 const VIDEO_SEEK_THRESHOLD_SEC = 1.1;
 const WATCH_SCROLL_ALLOWED = '.watch-hud, .r34-grid-inspector, .media-details-drawer, .fullscreen-info-drawer, .settings-modal, .gallery-video-controls-wrapper, input[type="range"]';
 
-function getVisibleContentTop(): number {
+const WATCH_CARD_SELECTOR = '.media-container[data-idx], .media-placeholder-slot[data-idx]';
+
+function getVisibleContentBounds(): { contentTop: number; contentBottom: number } {
+    const vh = window.innerHeight || 1;
     let contentTop = 0;
-    document.querySelectorAll<HTMLElement>('.r34-search-block, .r34-search-mini.is-visible').forEach((element) => {
+    document.querySelectorAll<HTMLElement>('.r34-search-block, .r34-search-mini').forEach((element) => {
+        if (element.classList.contains('r34-search-block') && element.closest('.search-container.is-scrolled-away')) {
+            return;
+        }
         const style = window.getComputedStyle(element);
         if (style.display === 'none' || style.visibility === 'hidden' || Number(style.opacity) === 0) return;
         const rect = element.getBoundingClientRect();
-        if (rect.bottom > 0 && rect.top < window.innerHeight) {
-            contentTop = Math.max(contentTop, Math.min(window.innerHeight, rect.bottom));
+        if (rect.height <= 0) return;
+        if (rect.bottom > 0 && rect.top < vh) {
+            contentTop = Math.max(contentTop, Math.min(vh, rect.bottom));
         }
     });
-    return contentTop;
+    let contentBottom = vh;
+    const bottomNav = document.querySelector<HTMLElement>('.mobile-bottom-nav');
+    if (bottomNav) {
+        const style = window.getComputedStyle(bottomNav);
+        if (style.display !== 'none' && style.visibility !== 'hidden' && Number(style.opacity) > 0) {
+            const rect = bottomNav.getBoundingClientRect();
+            if (rect.height > 0 && rect.top < vh && rect.bottom > contentTop) {
+                contentBottom = Math.min(contentBottom, Math.max(contentTop + 1, rect.top));
+            }
+        }
+    }
+    return { contentTop, contentBottom };
 }
 
 function getCurrentScrollRatio(): number {
@@ -77,52 +101,60 @@ function getCurrentScrollRatio(): number {
     return Math.max(0, Math.min(1, window.scrollY / maxScroll));
 }
 
+function findCardByIndex(root: HTMLElement, idx: number): HTMLElement | null {
+    return root.querySelector<HTMLElement>(
+        `.media-container[data-idx="${idx}"], .media-placeholder-slot[data-idx="${idx}"]`,
+    );
+}
+
 function getTopVisibleCardInfo(root: HTMLElement | null): { index: number; offsetRatio: number } {
     if (!root) return { index: 0, offsetRatio: 0 };
-    const cards = root.querySelectorAll<HTMLElement>('[data-idx]');
+    const cards = root.querySelectorAll<HTMLElement>(WATCH_CARD_SELECTOR);
     if (cards.length === 0) return { index: 0, offsetRatio: 0 };
-    const vh = window.innerHeight || 1;
-    const contentTop = getVisibleContentTop();
-    const targetY = getAnchorViewportY(0.25, vh, contentTop);
+    const { contentTop, contentBottom } = getVisibleContentBounds();
+    const targetY = getAnchorViewportY(0.25, contentBottom, contentTop);
     let bestIdx = 0;
     let bestOffsetRatio = 0;
     let bestDist = Number.POSITIVE_INFINITY;
     for (let i = 0; i < cards.length; i++) {
         const el = cards[i];
         const rect = el.getBoundingClientRect();
-        if (rect.bottom < 0 || rect.top > vh) continue;
+        if (rect.width <= 0 || rect.height <= 0) continue;
+        if (rect.bottom < 0 || rect.top > contentBottom) continue;
         const dist = Math.abs(rect.top - targetY);
         if (dist < bestDist) {
             bestDist = dist;
             const parsed = Number.parseInt(el.dataset.idx || '0', 10);
             if (Number.isFinite(parsed) && parsed >= 0) {
                 bestIdx = parsed;
-                bestOffsetRatio = (rect.top - contentTop) / Math.max(1, vh - contentTop);
+                bestOffsetRatio = (rect.top - contentTop) / Math.max(1, contentBottom - contentTop);
             }
         }
     }
     return { index: bestIdx, offsetRatio: bestOffsetRatio };
 }
 
-/** Верхняя видимая карточка и её сдвиг в долях высоты карточки: не зависит от высоты экрана. */
-function getTopAnchorCardInfo(root: HTMLElement | null): { postIndex: number; progress: number } {
+/** Опорная карточка в центре видимой области и её сдвиг в долях высоты карточки. */
+function getCenterAnchorCardInfo(root: HTMLElement | null): { postIndex: number; progress: number } {
     if (!root) return { postIndex: 0, progress: 0 };
-    const cards = root.querySelectorAll<HTMLElement>('[data-idx]');
+    const cards = root.querySelectorAll<HTMLElement>(WATCH_CARD_SELECTOR);
     if (cards.length === 0) return { postIndex: 0, progress: 0 };
-    const contentTop = getVisibleContentTop();
+    const { contentTop, contentBottom } = getVisibleContentBounds();
+    const rects: AnchorCardRect[] = [];
     for (let i = 0; i < cards.length; i++) {
         const el = cards[i];
-        const rect = el.getBoundingClientRect();
-        if (rect.bottom <= contentTop) continue;
-        const parsed = Number.parseInt(el.dataset.idx || '0', 10);
+        const parsed = Number.parseInt(el.dataset.idx || '', 10);
         if (!Number.isFinite(parsed) || parsed < 0) continue;
-        const progress = (rect.top - contentTop) / Math.max(1, rect.height);
-        return {
+        const rect = el.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0) continue;
+        rects.push({
             postIndex: parsed,
-            progress: Math.max(-3, Math.min(3, progress)),
-        };
+            top: rect.top,
+            bottom: rect.bottom,
+            height: rect.height,
+        });
     }
-    return { postIndex: 0, progress: 0 };
+    return pickCenterAnchorCandidate(rects, contentTop, contentBottom);
 }
 
 function isFullscreenInfoDrawerOpen(container: HTMLElement | null): boolean {
@@ -203,6 +235,11 @@ export class WatchGallerySync {
     private viewerScrollTarget: number | null = null;
     private viewerScrollRaf: number | null = null;
     private viewerScrollLastTs = 0;
+    private viewerResizeRaf: number | null = null;
+    private boundViewerResize: (() => void) | null = null;
+    private viewerGridResizeObserver: ResizeObserver | null = null;
+    private lastViewerScrollHeight = 0;
+    private viewerNeedsAnchorResync = false;
 
     constructor(
         room: WatchRoomManager,
@@ -425,6 +462,7 @@ export class WatchGallerySync {
         photoViewer?.pause?.();
         this.startViewerFullscreenWatcher();
         this.startViewerGridObserver();
+        this.installViewerLayoutResync();
         this.applyHostColumns(this.room.state.columnCount || 0);
         this.lastSafeScreenKey = '';
         this.viewerSyncedSafeScreen = false;
@@ -498,6 +536,7 @@ export class WatchGallerySync {
             this.viewerGridObserver.disconnect();
             this.viewerGridObserver = null;
         }
+        this.removeViewerLayoutResync();
         this.removeViewerInputLocks();
         this.clearViewerVideoLocks();
         if (this.mode === 'viewer' && this.viewerSyncedSafeScreen) {
@@ -526,6 +565,7 @@ export class WatchGallerySync {
         this.viewerMediaReceivedAt.clear();
         this.viewerSeekNeedsResync = false;
         this.lastColumnCount = -1;
+        this.viewerNeedsAnchorResync = false;
         this.lastPostsSig = '';
         this.lastFsOpen = false;
         this.lastFsIdx = -1;
@@ -635,6 +675,65 @@ export class WatchGallerySync {
         }
     }
 
+    private scheduleViewerScrollResync(): void {
+        if (this.mode !== 'viewer' || this.viewerResizeRaf !== null) return;
+        this.viewerResizeRaf = requestAnimationFrame(() => {
+            this.viewerResizeRaf = null;
+            if (this.mode !== 'viewer' || this.room.state.fullscreen.open) return;
+            const g = this.getGallery();
+            if (!g || g.fullscreenContainer) return;
+            const docHeight = document.documentElement.scrollHeight || document.body.scrollHeight || 0;
+            this.lastViewerScrollHeight = docHeight;
+            this.applyScroll(
+                this.room.state.scrollRatio,
+                this.room.state.scrollPostIndex,
+                this.room.state.scrollOffsetRatio,
+                'offset',
+                this.room.state.scrollAnchorPostIndex,
+                this.room.state.scrollAnchorProgress,
+                true,
+                this.room.state.scrollAnchorMode,
+            );
+        });
+    }
+
+    private installViewerLayoutResync(): void {
+        this.removeViewerLayoutResync();
+        this.lastViewerScrollHeight = document.documentElement.scrollHeight || document.body.scrollHeight || 0;
+        this.boundViewerResize = () => {
+            this.scheduleViewerScrollResync();
+        };
+        window.addEventListener('resize', this.boundViewerResize, { passive: true });
+        if (typeof ResizeObserver !== 'undefined') {
+            const resultsDiv = this.getGallery()?.resultsDiv;
+            if (resultsDiv) {
+                this.viewerGridResizeObserver = new ResizeObserver(() => {
+                    if (this.mode !== 'viewer' || this.room.state.fullscreen.open) return;
+                    const docHeight = document.documentElement.scrollHeight || document.body.scrollHeight || 0;
+                    if (Math.abs(docHeight - this.lastViewerScrollHeight) < 8) return;
+                    this.scheduleViewerScrollResync();
+                });
+                this.viewerGridResizeObserver.observe(resultsDiv);
+            }
+        }
+    }
+
+    private removeViewerLayoutResync(): void {
+        if (this.viewerResizeRaf !== null) {
+            cancelAnimationFrame(this.viewerResizeRaf);
+            this.viewerResizeRaf = null;
+        }
+        if (this.boundViewerResize) {
+            window.removeEventListener('resize', this.boundViewerResize);
+            this.boundViewerResize = null;
+        }
+        if (this.viewerGridResizeObserver) {
+            this.viewerGridResizeObserver.disconnect();
+            this.viewerGridResizeObserver = null;
+        }
+        this.lastViewerScrollHeight = 0;
+    }
+
     private clearViewerVideoLocks(): void {
         const g = this.getGallery();
         const videos = new Set<HTMLVideoElement>();
@@ -717,7 +816,7 @@ export class WatchGallerySync {
             const video = fsOpen ? g.fullscreenContainer?.querySelector<HTMLVideoElement>('video') : null;
             const root = isFav ? g.profileResultsDiv : g.resultsDiv;
             const exitInfo = !fsOpen ? getTopVisibleCardInfo(root) : undefined;
-            const exitAnchor = !fsOpen ? getTopAnchorCardInfo(root) : undefined;
+            const exitAnchor = !fsOpen ? getCenterAnchorCardInfo(root) : undefined;
             const exitPostIdx = !fsOpen
                 ? (wasFsOpen && prevFsIdx > 0 && (!exitInfo || exitInfo.index <= 0) ? prevFsIdx : (exitInfo?.index ?? 0))
                 : undefined;
@@ -744,6 +843,7 @@ export class WatchGallerySync {
                 scrollOffsetRatio: exitOffsetRatio,
                 scrollAnchorPostIndex: exitAnchor?.postIndex,
                 scrollAnchorProgress: exitAnchor?.progress,
+                scrollAnchorMode: exitAnchor ? 'center' : undefined,
             });
 
             if (wasFsOpen && !fsOpen) {
@@ -818,13 +918,14 @@ export class WatchGallerySync {
         if (!g) return;
         const root = g.isFavoritesActive ? g.profileResultsDiv : g.resultsDiv;
         const info = getTopVisibleCardInfo(root);
-        const anchor = getTopAnchorCardInfo(root);
+        const anchor = getCenterAnchorCardInfo(root);
         this.room.hostUpdateScroll(
             getCurrentScrollRatio(),
             info.index,
             info.offsetRatio,
             anchor.postIndex,
             anchor.progress,
+            'center',
         );
     }
 
@@ -833,7 +934,7 @@ export class WatchGallerySync {
         if (!g) return;
         const posts = this.getHostActivePosts();
         const video = this.lastFsOpen ? g.fullscreenContainer?.querySelector<HTMLVideoElement>('video') : null;
-        if (video && !video.paused) {
+        if (video && !video.paused && video.readyState >= 2) {
             const postId = posts[this.lastFsIdx]?.id ?? null;
             this.room.hostUpdateVideo(video.currentTime, false, postId);
         }
@@ -884,6 +985,15 @@ export class WatchGallerySync {
             if (this.mode !== 'viewer') return;
             this.syncAllViewerGridMedia();
             this.lockUncontrolledViewerVideos();
+            if (this.viewerNeedsAnchorResync && !this.room.state.fullscreen.open) {
+                const anchorIdx = this.room.state.scrollAnchorPostIndex;
+                const fallbackIdx = this.room.state.scrollPostIndex;
+                const wantedIdx = typeof anchorIdx === 'number' && anchorIdx >= 0 ? anchorIdx : fallbackIdx;
+                if (typeof wantedIdx === 'number' && wantedIdx >= 0 && findCardByIndex(resultsDiv, wantedIdx)) {
+                    this.viewerNeedsAnchorResync = false;
+                    this.scheduleViewerScrollResync();
+                }
+            }
         });
         this.viewerGridObserver.observe(resultsDiv, { childList: true, subtree: true });
     }
@@ -918,6 +1028,7 @@ export class WatchGallerySync {
                 try {
                     this.setViewerFavoritesChrome(meta.isFavorites, false);
                     g.showGalleryView();
+                    this.applyHostColumns(this.room.state.columnCount || 0);
                     g.displayResults(posts, meta.totalCount);
                     this.applyHostColumns(this.room.state.columnCount || 0);
                     if (meta.isFavorites) {
@@ -945,6 +1056,8 @@ export class WatchGallerySync {
                     'offset',
                     this.room.state.scrollAnchorPostIndex,
                     this.room.state.scrollAnchorProgress,
+                    false,
+                    this.room.state.scrollAnchorMode,
                 );
                 requestAnimationFrame(() => {
                     if (this.mode === 'viewer' && !this.room.state.fullscreen.open) {
@@ -955,6 +1068,8 @@ export class WatchGallerySync {
                             'offset',
                             this.room.state.scrollAnchorPostIndex,
                             this.room.state.scrollAnchorProgress,
+                            false,
+                            this.room.state.scrollAnchorMode,
                         );
                     }
                 });
@@ -986,51 +1101,74 @@ export class WatchGallerySync {
         alignMode: 'offset' | 'center' = 'offset',
         scrollAnchorPostIndex?: number,
         scrollAnchorProgress?: number,
+        instant = false,
+        scrollAnchorMode: WatchScrollAnchorMode = 'top',
     ): void {
         if (this.mode !== 'viewer') return;
         const g = this.getGallery();
         if (g?.fullscreenContainer) return;
 
         const doc = document.documentElement;
-        const maxScroll = Math.max(0, (doc.scrollHeight || document.body.scrollHeight || 0) - window.innerHeight);
+        const docHeight = doc.scrollHeight || document.body.scrollHeight || 0;
+        const maxScroll = Math.max(0, docHeight - window.innerHeight);
+        this.lastViewerScrollHeight = docHeight;
         const root = g?.isFavoritesActive ? g.profileResultsDiv : g?.resultsDiv;
-        const contentTop = getVisibleContentTop();
+        const { contentTop, contentBottom } = getVisibleContentBounds();
 
         let targetTop: number | null = null;
-        if (scrollPostIndex <= 0 && scrollRatio <= 0.015) {
+        let matchedAnchor = false;
+        if (shouldSnapScrollToTop(scrollPostIndex, scrollRatio, scrollAnchorProgress, scrollAnchorMode)) {
             targetTop = 0;
-        } else if (scrollRatio >= 0.985 && maxScroll > 0) {
+            matchedAnchor = true;
+        } else if (scrollRatio >= 0.99 && maxScroll > 0) {
             targetTop = maxScroll;
+            matchedAnchor = true;
         } else if (
             alignMode === 'offset'
             && root
             && typeof scrollAnchorPostIndex === 'number'
-            && scrollAnchorPostIndex > 0
+            && scrollAnchorPostIndex >= 0
             && typeof scrollAnchorProgress === 'number'
             && Number.isFinite(scrollAnchorProgress)
         ) {
-            const anchorCard = root.querySelector<HTMLElement>(`[data-idx="${scrollAnchorPostIndex}"]`);
+            const anchorCard = findCardByIndex(root, scrollAnchorPostIndex);
             if (anchorCard) {
                 const rect = anchorCard.getBoundingClientRect();
-                const cardDocTop = window.scrollY + rect.top;
-                const cardHeight = Math.max(1, rect.height);
-                targetTop = Math.max(0, Math.round(cardDocTop - contentTop - scrollAnchorProgress * cardHeight));
-            }
-        }
-        if (targetTop === null && root && scrollPostIndex > 0) {
-            const targetCard = root.querySelector<HTMLElement>(`[data-idx="${scrollPostIndex}"]`);
-            if (targetCard) {
-                const vh = window.innerHeight || 1;
-                const rect = targetCard.getBoundingClientRect();
-                const cardDocTop = window.scrollY + rect.top;
-                if (alignMode === 'center') {
-                    const anchorY = getAnchorViewportY(0.5, vh, contentTop);
-                    targetTop = Math.max(0, Math.round(cardDocTop - anchorY));
-                } else if (typeof scrollOffsetRatio === 'number' && Number.isFinite(scrollOffsetRatio)) {
-                    targetTop = Math.max(0, Math.round(cardDocTop - getAnchorViewportY(scrollOffsetRatio, vh, contentTop)));
+                if (rect.width > 0 && rect.height > 0) {
+                    const anchorParams = {
+                        cardDocTop: window.scrollY + rect.top,
+                        cardHeight: rect.height,
+                        contentTop,
+                        anchorProgress: scrollAnchorProgress,
+                    };
+                    targetTop = scrollAnchorMode === 'center'
+                        ? computeCenterAnchorScrollTop({ ...anchorParams, viewportHeight: contentBottom })
+                        : computeAnchorScrollTop(anchorParams);
+                    matchedAnchor = true;
                 }
             }
         }
+        if (targetTop === null && root && scrollPostIndex >= 0) {
+            const targetCard = findCardByIndex(root, scrollPostIndex);
+            if (targetCard) {
+                const rect = targetCard.getBoundingClientRect();
+                if (rect.width > 0 && rect.height > 0) {
+                    const cardDocTop = window.scrollY + rect.top;
+                    if (alignMode === 'center') {
+                        const anchorY = getAnchorViewportY(0.5, contentBottom, contentTop);
+                        targetTop = Math.max(0, Math.round(cardDocTop + rect.height * 0.5 - anchorY));
+                    } else if (typeof scrollOffsetRatio === 'number' && Number.isFinite(scrollOffsetRatio)) {
+                        targetTop = Math.max(0, Math.round(cardDocTop - getAnchorViewportY(scrollOffsetRatio, contentBottom, contentTop)));
+                    }
+                    matchedAnchor = targetTop !== null;
+                }
+            }
+        }
+        this.viewerNeedsAnchorResync = Boolean(
+            root
+            && !matchedAnchor
+            && ((typeof scrollAnchorPostIndex === 'number' && scrollAnchorPostIndex >= 0) || scrollPostIndex >= 0),
+        );
 
         if (targetTop === null) {
             if (maxScroll <= 0) return;
@@ -1038,6 +1176,11 @@ export class WatchGallerySync {
         }
 
         targetTop = Math.max(0, Math.min(maxScroll, targetTop));
+        if (instant) {
+            this.cancelViewerScroll();
+            this.scrollViewerTo(targetTop);
+            return;
+        }
         this.animateViewerScroll(targetTop);
     }
 
@@ -1067,7 +1210,7 @@ export class WatchGallerySync {
             const elapsed = timestamp - this.viewerScrollLastTs;
             this.viewerScrollLastTs = timestamp;
             const next = smoothScrollToward(now, target, elapsed);
-            if (Math.abs(target - next) < 0.5) {
+            if (Math.abs(target - next) < 0.5 || Math.round(next) === Math.round(now)) {
                 this.viewerScrollTarget = null;
                 this.scrollViewerTo(target);
                 return;
@@ -1134,25 +1277,26 @@ export class WatchGallerySync {
             this.lastHostFsPostId = null;
 
             const ratio = typeof fullscreen.scrollRatio === 'number' ? fullscreen.scrollRatio : this.room.state.scrollRatio;
-            const postIdx = typeof fullscreen.scrollPostIndex === 'number' && fullscreen.scrollPostIndex > 0
+            const postIdx = typeof fullscreen.scrollPostIndex === 'number' && fullscreen.scrollPostIndex >= 0
                 ? fullscreen.scrollPostIndex
-                : (this.room.state.scrollPostIndex > 0 ? this.room.state.scrollPostIndex : fallbackExitIdx);
+                : (this.room.state.scrollPostIndex >= 0 ? this.room.state.scrollPostIndex : fallbackExitIdx);
             const offsetRatio = typeof fullscreen.scrollOffsetRatio === 'number' ? fullscreen.scrollOffsetRatio : undefined;
-            const exitAnchorIdx = typeof fullscreen.scrollAnchorPostIndex === 'number' && fullscreen.scrollAnchorPostIndex > 0
+            const exitAnchorIdx = typeof fullscreen.scrollAnchorPostIndex === 'number' && fullscreen.scrollAnchorPostIndex >= 0
                 ? fullscreen.scrollAnchorPostIndex
-                : (this.room.state.scrollAnchorPostIndex && this.room.state.scrollAnchorPostIndex > 0
+                : (typeof this.room.state.scrollAnchorPostIndex === 'number' && this.room.state.scrollAnchorPostIndex >= 0
                     ? this.room.state.scrollAnchorPostIndex
                     : undefined);
             const exitAnchorProgress = typeof fullscreen.scrollAnchorProgress === 'number'
                 ? fullscreen.scrollAnchorProgress
                 : this.room.state.scrollAnchorProgress;
-            this.applyScroll(ratio, postIdx, offsetRatio, 'center', exitAnchorIdx, exitAnchorProgress);
+            const exitAnchorMode = fullscreen.scrollAnchorMode || this.room.state.scrollAnchorMode;
+            this.applyScroll(ratio, postIdx, offsetRatio, 'center', exitAnchorIdx, exitAnchorProgress, false, exitAnchorMode);
             requestAnimationFrame(() => {
                 if (this.mode === 'viewer' && !this.room.state.fullscreen.open && !g.fullscreenContainer) {
                     const liveRatio = this.room.state.scrollRatio;
-                    const liveIdx = this.room.state.scrollPostIndex > 0 ? this.room.state.scrollPostIndex : postIdx;
+                    const liveIdx = this.room.state.scrollPostIndex >= 0 ? this.room.state.scrollPostIndex : postIdx;
                     const liveOffset = this.room.state.scrollOffsetRatio ?? offsetRatio;
-                    this.applyScroll(liveRatio, liveIdx, liveOffset, 'offset', exitAnchorIdx, exitAnchorProgress);
+                    this.applyScroll(liveRatio, liveIdx, liveOffset, 'offset', exitAnchorIdx, exitAnchorProgress, false, exitAnchorMode);
                 }
             });
             if (this.postExitScrollTimer) clearTimeout(this.postExitScrollTimer);
@@ -1160,12 +1304,13 @@ export class WatchGallerySync {
                 this.postExitScrollTimer = null;
                 if (this.mode === 'viewer' && !this.room.state.fullscreen.open && !g.fullscreenContainer) {
                     const settledRatio = this.room.state.scrollRatio;
-                    const settledIdx = this.room.state.scrollPostIndex > 0 ? this.room.state.scrollPostIndex : postIdx;
+                    const settledIdx = this.room.state.scrollPostIndex >= 0 ? this.room.state.scrollPostIndex : postIdx;
                     const settledOffset = this.room.state.scrollOffsetRatio;
-                    const settledAnchorIdx = this.room.state.scrollAnchorPostIndex && this.room.state.scrollAnchorPostIndex > 0
+                    const settledAnchorIdx = typeof this.room.state.scrollAnchorPostIndex === 'number' && this.room.state.scrollAnchorPostIndex >= 0
                         ? this.room.state.scrollAnchorPostIndex
                         : exitAnchorIdx;
                     const settledAnchorProgress = this.room.state.scrollAnchorProgress ?? exitAnchorProgress;
+                    const settledAnchorMode = this.room.state.scrollAnchorMode || exitAnchorMode;
                     this.applyScroll(
                         settledRatio,
                         settledIdx,
@@ -1173,22 +1318,21 @@ export class WatchGallerySync {
                         settledOffset !== undefined ? 'offset' : 'center',
                         settledAnchorIdx,
                         settledAnchorProgress,
+                        false,
+                        settledAnchorMode,
                     );
                 }
             }, 80);
             return;
         }
 
-        const postChanged =
-            fullscreen.index !== this.lastHostFsIndex ||
-            String(fullscreen.postId ?? '') !== String(this.lastHostFsPostId ?? '');
         this.lastHostFsIndex = fullscreen.index;
         this.lastHostFsPostId = fullscreen.postId;
 
         if (forceReattach) {
             this.viewerDetachedFullscreen = false;
             this.callbacks.onViewerFullscreenDetached?.(false);
-        } else if (this.viewerDetachedFullscreen && (!postChanged || postChanged)) {
+        } else if (this.viewerDetachedFullscreen) {
             return;
         }
 

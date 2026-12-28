@@ -256,8 +256,8 @@ function ensureRoomInstance(): WatchRoomManager {
             state.sync?.applyPosts(posts, meta);
             updateHud();
         },
-        onScroll: (ratio, postIndex, offsetRatio, anchorPostIndex, anchorProgress) => {
-            state.sync?.applyScroll(ratio, postIndex, offsetRatio, 'offset', anchorPostIndex, anchorProgress);
+        onScroll: (ratio, postIndex, offsetRatio, anchorPostIndex, anchorProgress, anchorMode) => {
+            state.sync?.applyScroll(ratio, postIndex, offsetRatio, 'offset', anchorPostIndex, anchorProgress, false, anchorMode);
         },
         onFullscreen: (fs) => {
             state.sync?.applyFullscreen(fs, false);

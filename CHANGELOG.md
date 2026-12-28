@@ -2,6 +2,21 @@
 
 ## [Unreleased]
 
+## [0.5.4] - 2026-12-28
+
+### Changed
+
+- Watch Together: scroll sync now anchors the top visible card to the vertical center of the visible area, so the same post stays centered on wide PC and narrow phone screens. Works both directions, on resize, and when leaving fullscreen.
+
+### Fixed
+
+- Watch Together: top and bottom screen overlaps are accounted for (PC mini search bar, sticky header, mobile bottom nav).
+- Watch Together: card selection and rerender; layout columns are set before render; scroll resyncs after batch render.
+- Watch Together: removed edge sticking; scroll reaches exactly 0 and the bottom edge.
+- Watch Together: resync and missing chunk requests; cleanup on room close/exit; auto relayout on resize/grid growth; null anchor index and video readiness checks.
+- Guess More/Less online: host exit now disconnects viewers with a correct notice.
+- Network: faster ICE/TURN failure diagnostics with clear host/client notices; Danbooru 10-minute cooldown on network error or HTTP 403; removed missing PeerJS source map link.
+
 ## [0.5.3] - 2026-12-28
 
 ### Fixed

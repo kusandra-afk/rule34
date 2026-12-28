@@ -42,9 +42,11 @@ if (typeof globalThis.document === 'undefined') {
 }
 
 import { GuessGame } from '../frontend/src/features/games/guess/guessGame';
-import { BaseOnlineEngine, type PeerDataConnection, type PeerInstance } from '../frontend/src/shared/services/multiplayer';
+import { GuessOnlineManager } from '../frontend/src/features/games/guess/guessOnline';
+import { GuessOnlineUI } from '../frontend/src/features/games/guess/guessOnlineUI';
+import { BaseOnlineEngine, type IceFailureInfo, type PeerDataConnection, type PeerInstance } from '../frontend/src/shared/services/multiplayer';
 import { OnlineSync } from '../frontend/src/features/games/puzzle/onlineSync';
-import { formatOnlineRoomError } from '../frontend/src/features/games/gameShell';
+import { ONLINE_SYNC_TEXT, formatIceFailureToast, formatOnlineRoomError } from '../frontend/src/features/games/gameShell';
 
 function createFakeConn(peerId = 'peer-1'): PeerDataConnection & { sent: string[]; trigger: (event: string, ...args: unknown[]) => void; closed: boolean } {
     const handlers = new Map<string, Array<(...args: unknown[]) => void>>();
@@ -450,4 +452,161 @@ test('formatOnlineRoomError provides explicit Russian messages for new failure c
     assert.match(formatOnlineRoomError(new Error('room_full'), 'join'), /заполнена/i);
     assert.match(formatOnlineRoomError(new Error('room_not_responding'), 'join'), /не отвечает/i);
     assert.match(formatOnlineRoomError(new Error('wrong_game_type'), 'join'), /другой игре/i);
+    assert.match(formatOnlineRoomError(new Error('ice_failed_host_no_turn'), 'join'), /хоста не включён TURN/i);
+    assert.match(formatOnlineRoomError(new Error('ice_failed_client_no_turn'), 'join'), /у вас не включён TURN/i);
+    assert.match(formatOnlineRoomError(new Error('ice_failed_no_turn'), 'join'), /Прямое подключение не удалось/i);
+    assert.match(formatOnlineRoomError(new Error('ice_failed_with_turn'), 'join'), /через TURN не удалось/i);
+});
+
+test('BaseOnlineEngine fails fast on ICE failure and reports TURN mismatch on client and host', async () => {
+    const createStatsConn = (
+        peerId: string,
+        reports: Array<{ type: string; candidateType: string }>,
+        metadata?: Record<string, unknown>,
+    ) => {
+        const base = createFakeConn(peerId);
+        const pc = {
+            iceConnectionState: 'checking',
+            addEventListener: () => {},
+            removeEventListener: () => {},
+            getStats: async () => ({
+                forEach: (cb: (r: { type: string; candidateType: string }) => void) => {
+                    for (const r of reports) cb(r);
+                },
+            }),
+        } as unknown as RTCPeerConnection;
+        base.peerConnection = pc;
+        base.metadata = metadata;
+        return base;
+    };
+
+    // Case 1: client has TURN, host sends no relay candidate -> ice_failed_host_no_turn
+    const clientWithTurn = new BaseOnlineEngine('guess');
+    clientWithTurn.iceServers = [{ urls: 'turn:turn.example.com:3478', username: 'u', credential: 'p' }];
+    const hostNoRelayConn = createStatsConn('host-no-turn', [
+        { type: 'local-candidate', candidateType: 'relay' },
+        { type: 'remote-candidate', candidateType: 'srflx' },
+    ]);
+    const clientEvents: IceFailureInfo[] = [];
+    clientWithTurn.on('iceFailed', (info: IceFailureInfo) => clientEvents.push(info));
+    const p1 = clientWithTurn._waitForConnOpen(hostNoRelayConn, 20000);
+    hostNoRelayConn.trigger('iceStateChanged', 'failed');
+    await assert.rejects(p1, /ice_failed_host_no_turn/);
+    assert.equal(hostNoRelayConn.closed, true);
+    assert.equal(clientEvents.length, 1);
+    assert.equal(clientEvents[0].reason, 'ice_failed_host_no_turn');
+    assert.equal(clientEvents[0].hostHasTurn, false);
+    assert.equal(clientEvents[0].clientHasTurn, true);
+
+    // Case 2: client has NO TURN, host sends relay candidate -> ice_failed_client_no_turn
+    const clientNoTurn = new BaseOnlineEngine('guess');
+    clientNoTurn.iceServers = [{ urls: 'stun:stun.l.google.com:19302' }];
+    const hostWithRelayConn = createStatsConn('host-with-turn', [
+        { type: 'local-candidate', candidateType: 'srflx' },
+        { type: 'remote-candidate', candidateType: 'relay' },
+    ]);
+    const p2 = clientNoTurn._waitForConnOpen(hostWithRelayConn, 20000);
+    hostWithRelayConn.trigger('iceStateChanged', 'failed');
+    await assert.rejects(p2, /ice_failed_client_no_turn/);
+
+    // Case 3: neither side has TURN -> ice_failed_no_turn
+    const bothNoTurnConn = createStatsConn('host-stun', [
+        { type: 'local-candidate', candidateType: 'srflx' },
+        { type: 'remote-candidate', candidateType: 'srflx' },
+    ]);
+    const p3 = clientNoTurn._waitForConnOpen(bothNoTurnConn, 20000);
+    bothNoTurnConn.trigger('iceStateChanged', 'failed');
+    await assert.rejects(p3, /ice_failed_no_turn/);
+
+    // Case 4: host without TURN receives incoming connection with metadata.hasTurn=true
+    const hostNoTurn = new BaseOnlineEngine('guess');
+    hostNoTurn.iceServers = [{ urls: 'stun:stun.l.google.com:19302' }];
+    const hostEvents: IceFailureInfo[] = [];
+    hostNoTurn.on('iceFailed', (info: IceFailureInfo) => hostEvents.push(info));
+    const incomingConn = createStatsConn('client-with-turn', [], { hasTurn: true });
+    incomingConn.open = false;
+    hostNoTurn._handleIncomingConnection(incomingConn);
+    incomingConn.trigger('iceStateChanged', 'failed');
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal(hostEvents.length, 1);
+    assert.equal(hostEvents[0].isHost, true);
+    assert.equal(hostEvents[0].reason, 'ice_failed_host_no_turn');
+    assert.match(formatIceFailureToast(hostEvents[0]), /у вас не включён TURN/i);
+});
+
+test('GuessOnlineManager kicks client on ROOM_CLOSED and dcClose but not on local leaveRoom', () => {
+    const origRenderSetup = GuessOnlineUI.renderLobbySetupUI;
+    const origShowToast = GuessOnlineUI.showToast;
+    const origClearTimer = GuessOnlineUI._clearGameOverTimer;
+
+    let setupCalls = 0;
+    const toasts: string[] = [];
+    GuessOnlineUI.renderLobbySetupUI = () => { setupCalls += 1; };
+    GuessOnlineUI.showToast = (msg: string) => { toasts.push(msg); };
+    GuessOnlineUI._clearGameOverTimer = () => {};
+
+    try {
+        // 1. Host sends ROOM_CLOSED -> BaseOnlineEngine emits 'closed' without clientReceivedMessage.
+        const client = new GuessOnlineManager();
+        client.active = true;
+        client.isHost = false;
+        client.inGame = true;
+        client.roomId = 'GUESS1';
+        client.roomData = {
+            id: 'GUESS1',
+            hostId: 'host-1',
+            gameType: 'guess',
+            status: 'playing',
+            players: {
+                'host-1': { id: 'host-1', name: 'Host', isHost: true },
+                [client.playerId]: { id: client.playerId, name: 'Guest', isHost: false },
+            },
+            createdAt: new Date().toISOString(),
+        };
+        client.handleIncomingPacket({
+            type: 'ROOM_CLOSED',
+            senderId: 'host-1',
+            playerId: 'host-1',
+            message: 'Комната закрыта организатором',
+        });
+        assert.equal(client.active, false);
+        assert.equal(client.inGame, false);
+        assert.equal(client.roomId, null);
+        assert.equal(setupCalls, 1);
+        assert.ok(toasts.includes(ONLINE_SYNC_TEXT.hostClosedToast));
+
+        // Duplicate ROOM_CLOSED or subsequent dcClose must not fire again.
+        client.emit('dcClose', 'host-1');
+        assert.equal(setupCalls, 1);
+
+        // 2. Host abruptly disconnects (dcClose) -> client is also kicked out to setup UI.
+        setupCalls = 0;
+        toasts.length = 0;
+        const client2 = new GuessOnlineManager();
+        client2.active = true;
+        client2.isHost = false;
+        client2.inGame = true;
+        client2.roomId = 'GUESS2';
+        client2.emit('dcClose', 'host-2');
+        assert.equal(client2.active, false);
+        assert.equal(client2.roomId, null);
+        assert.equal(setupCalls, 1);
+        assert.ok(toasts.includes(ONLINE_SYNC_TEXT.hostDisconnectedToast));
+
+        // 3. Client leaves locally -> must NOT trigger hostClosedToast or setupCalls via 'closed'.
+        setupCalls = 0;
+        toasts.length = 0;
+        const client3 = new GuessOnlineManager();
+        client3.active = true;
+        client3.isHost = false;
+        client3.roomId = 'GUESS3';
+        client3.leaveRoom();
+        assert.equal(client3.active, false);
+        assert.equal(setupCalls, 0);
+        assert.equal(toasts.includes(ONLINE_SYNC_TEXT.hostClosedToast), false);
+    } finally {
+        GuessOnlineUI.renderLobbySetupUI = origRenderSetup;
+        GuessOnlineUI.showToast = origShowToast;
+        GuessOnlineUI._clearGameOverTimer = origClearTimer;
+    }
 });

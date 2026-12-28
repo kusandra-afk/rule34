@@ -436,3 +436,86 @@ test('WatchRoomManager broadcasts continuous scrollOffsetRatio without sticking 
   assert.equal(viewer.state.scrollOffsetRatio, 0.10);
 });
 
+test('WatchRoomManager accepts equal-rev WATCH_STATE on explicit resync and resends missing post chunks', () => {
+  const host = new WatchRoomManager();
+  host.isHost = true;
+  host.active = true;
+  host.roomId = 'SYNC1';
+  host.inSession = true;
+  host.roomData = {
+    gameType: 'watch',
+    status: 'watching',
+    mode: 'watch',
+    maxPlayers: 12,
+    players: {
+      [host.playerId]: { id: host.playerId, name: 'Host', isHost: true },
+      v1: { id: 'v1', name: 'Viewer', isHost: false },
+    },
+  };
+
+  const sentToV1: Array<{ type: string; [key: string]: unknown }> = [];
+  host.sendToPlayer = (targetId, packet) => {
+    if (targetId === 'v1') {
+      sentToV1.push(typeof packet === 'string' ? JSON.parse(packet) : packet);
+    }
+  };
+
+  host.hostSetPosts(makePosts(45), { query: 'test', isFavorites: false, totalCount: 45 });
+  sentToV1.length = 0;
+
+  let stateUpdates = 0;
+  let completedCount = 0;
+  const viewer = new WatchRoomManager({
+    onState: () => { stateUpdates += 1; },
+    onPosts: (posts, meta) => { if (meta.complete) completedCount = posts.length; },
+  });
+  viewer.playerId = 'v1';
+  viewer.active = true;
+  viewer.sendToHost = (pkt) => {
+    host.handleIncomingPacket({ ...pkt, senderId: 'v1' } as never, 'v1');
+  };
+
+  // Seed viewer with same rev as host (e.g. from a recent scroll packet).
+  viewer.state.rev = host.state.rev;
+  viewer.state.postsRev = host.state.postsRev;
+
+  // Without explicit resync request, equal rev WATCH_STATE is ignored.
+  host.sendFullSyncTo('v1');
+  const firstBatch = [...sentToV1];
+  sentToV1.length = 0;
+  viewer.handleIncomingPacket({ ...firstBatch[0], senderId: host.playerId } as never);
+  assert.equal(stateUpdates, 0);
+
+  // After explicit requestSyncFromHost(), equal rev WATCH_STATE must be accepted.
+  viewer.requestSyncFromHost();
+  const resyncBatch = [...sentToV1];
+  sentToV1.length = 0;
+  viewer.handleIncomingPacket({ ...resyncBatch[0], senderId: host.playerId } as never);
+  assert.equal(stateUpdates, 1);
+
+  // Deliver WATCH_POSTS_START and only chunks 0 and 2 (simulate dropping chunk 1).
+  viewer.handleIncomingPacket({ ...resyncBatch[1], senderId: host.playerId } as never);
+  const chunks = resyncBatch.filter((p) => p.type === 'WATCH_POSTS_CHUNK');
+  assert.equal(chunks.length, 3);
+  chunks.forEach((pkt) => {
+    const ch = pkt.chunk as { chunkIndex: number };
+    if (ch.chunkIndex !== 1) {
+      viewer.handleIncomingPacket({ ...pkt, senderId: host.playerId } as never);
+    }
+  });
+  assert.equal(completedCount, 0);
+
+  // Host receives WATCH_POSTS_MISSING for chunk 1 and sends only chunk 1.
+  host.handleIncomingPacket(
+    { type: 'WATCH_POSTS_MISSING', postsRev: host.state.postsRev, missingIndices: [1], senderId: 'v1' },
+    'v1',
+  );
+  assert.equal(sentToV1.length, 1);
+  assert.equal(sentToV1[0].type, 'WATCH_POSTS_CHUNK');
+  assert.equal((sentToV1[0].chunk as { chunkIndex: number }).chunkIndex, 1);
+  viewer.handleIncomingPacket({ ...sentToV1[0], senderId: host.playerId } as never);
+  assert.equal(completedCount, 45);
+  viewer.leaveRoom();
+});
+
+

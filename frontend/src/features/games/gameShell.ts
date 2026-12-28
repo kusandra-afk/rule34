@@ -14,6 +14,7 @@ import '../../styles/features/games/shell/sync-and-rejoin.css';
 import '../../styles/features/games/shell/responsive.css';
 import { icon } from '../../shared/utils/icons';
 import { escapeHtml } from '../../shared/utils/utils';
+import type { IceFailureInfo } from '../../shared/services/multiplayerTypes';
 
 export type GameShellVariant = 'menu' | 'setup' | 'lobby' | 'sync';
 
@@ -384,6 +385,31 @@ export const ONLINE_SYNC_TEXT = {
     hostDisconnectedToast: 'Соединение с организатором потеряно — можно переподключиться.',
 } as const;
 
+export function formatIceFailureToast(info: IceFailureInfo): string {
+    if (info.isHost) {
+        if (info.reason === 'ice_failed_host_no_turn') {
+            return 'Игрок не смог подключиться: у вас не включён TURN, а у игрока он включён. Включите TURN в настройках сети игр.';
+        }
+        if (info.reason === 'ice_failed_client_no_turn') {
+            return 'Игрок не смог подключиться: у него не включён TURN (у вас включён). Попросите игрока включить TURN в настройках сети игр.';
+        }
+        if (info.reason === 'ice_failed_no_turn') {
+            return 'Игрок не смог подключиться напрямую (ICE failed). Включите TURN-сервер в настройках сети игр.';
+        }
+        return 'Игрок не смог подключиться (ICE failed). Проверьте настройки TURN-сервера и сеть.';
+    }
+    if (info.reason === 'ice_failed_host_no_turn') {
+        return 'Не удалось подключиться: у хоста не включён TURN, а у вас он включён. Попросите хоста включить TURN в настройках сети игр.';
+    }
+    if (info.reason === 'ice_failed_client_no_turn') {
+        return 'Не удалось подключиться: у вас не включён TURN, а у хоста он включён. Включите TURN в настройках сети игр.';
+    }
+    if (info.reason === 'ice_failed_no_turn') {
+        return 'Прямое подключение не удалось (ICE failed). Включите TURN-сервер в настройках сети игр.';
+    }
+    return 'Подключение через TURN не удалось (ICE failed). Проверьте настройки TURN-сервера и сеть.';
+}
+
 export function formatOnlineRoomError(err: any, action: 'create' | 'join'): string {
     const errMsg = err && err.message ? err.message : '';
     const errType = err && err.type ? err.type : '';
@@ -420,6 +446,20 @@ export function formatOnlineRoomError(err: any, action: 'create' | 'join'): stri
     }
     if (errMsg === 'room_not_responding') {
         return 'Хост не отвечает. Проверьте код комнаты и интернет-соединение.';
+    }
+    if (
+        errMsg === 'ice_failed_host_no_turn' ||
+        errMsg === 'ice_failed_client_no_turn' ||
+        errMsg === 'ice_failed_no_turn' ||
+        errMsg === 'ice_failed_with_turn'
+    ) {
+        return formatIceFailureToast({
+            reason: errMsg,
+            isHost: false,
+            peerId: '',
+            hostHasTurn: errMsg === 'ice_failed_client_no_turn' || errMsg === 'ice_failed_with_turn',
+            clientHasTurn: errMsg === 'ice_failed_host_no_turn' || errMsg === 'ice_failed_with_turn',
+        });
     }
     if (errMsg === 'wrong_game_type') {
         return 'Этот код относится к другой игре.';

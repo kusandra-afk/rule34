@@ -11,5 +11,14 @@
     "frontend:build": "npm --prefix frontend run build",
     "frontend:sync": "node frontend/scripts/sync-to-r34.mjs",
     "frontend:typecheck": "npm --prefix frontend run typecheck"
-  }
+  },
+  "description": "<div align=\"center\">",
+  "main": "index.js",
+  "directories": {
+    "doc": "docs",
+    "test": "tests"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC"
 }

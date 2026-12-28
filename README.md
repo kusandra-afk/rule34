@@ -531,7 +531,7 @@ cd android
   Если в `android/keystore.properties` настроен release-ключ, debug подписывается тем же ключом
   и устанавливается поверх release; для публикации настройте собственный ключ подписи.
 
-Версия задаётся в `android/app/build.gradle`: текущие значения — `versionName '0.5.3'` и `versionCode 41`; `versionCode` увеличивают с каждым релизом.
+Версия задаётся в `android/app/build.gradle`: текущие значения — `versionName '0.5.4'` и `versionCode 47`; `versionCode` увеличивают с каждым релизом.
 
 Для подписи создайте `android/keystore.properties` (он исключён из Git):
 

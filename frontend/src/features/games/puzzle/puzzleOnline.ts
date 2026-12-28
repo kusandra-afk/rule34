@@ -19,6 +19,7 @@ import { showConfirmModal } from '../../../modals/confirmModal';
 import type { ToastType } from '../../../shared/utils/toast';
 import {
     ONLINE_SYNC_TEXT,
+    formatIceFailureToast,
     formatOnlineRoomError,
     formatPlayerEventToast,
     formatRoomClosedToast,
@@ -87,6 +88,10 @@ export class PuzzleOnlineManager extends BaseOnlineEngine {
                 this.showToast(ONLINE_SYNC_TEXT.hostDisconnectedToast, 'danger', 'ban');
                 this.addSyncLog('Соединение с хостом закрыто');
             }
+        });
+        this.on('iceFailed', (info: Parameters<typeof formatIceFailureToast>[0]) => {
+            if (!this.active || !info?.isHost) return;
+            this.showToast(formatIceFailureToast(info), 'warning', 'warning');
         });
     }
 

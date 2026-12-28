@@ -23,6 +23,7 @@ import {
     type WatchSafeScreenState,
 } from './watchTypes';
 import type { Post } from '../../../shared/types/index';
+import { formatIceFailureToast, formatOnlineRoomError } from '../gameShell';
 
 export interface WatchRoomCallbacks {
     onRoomUpdate?: (roomData: OnlineRoomData | null) => void;
@@ -35,6 +36,7 @@ export interface WatchRoomCallbacks {
         scrollOffsetRatio?: number,
         scrollAnchorPostIndex?: number,
         scrollAnchorProgress?: number,
+        scrollAnchorMode?: 'top' | 'center',
     ) => void;
     onFullscreen?: (fullscreen: WatchFullscreenState) => void;
     onVideo?: (payload: { postId: string | number | null; videoTime: number; videoPaused: boolean; updatedAt: number }) => void;
@@ -49,6 +51,8 @@ export interface WatchRoomCallbacks {
 }
 
 const WATCH_CHAT_RATE_LIMIT_MS = 350;
+const WATCH_POSTS_RETRY_MS = 2500;
+const WATCH_POSTS_MAX_RETRIES = 3;
 
 interface IncomingPostsBuffer {
     postsRev: number;
@@ -68,6 +72,9 @@ export class WatchRoomManager extends BaseOnlineEngine {
     inSession = false;
     private callbacks: WatchRoomCallbacks;
     private incomingBuffer: IncomingPostsBuffer | null = null;
+    private pendingFullSync = false;
+    private chunkRetryTimer: ReturnType<typeof setTimeout> | null = null;
+    private chunkRetryCount = 0;
     private lastVideoRev = 0;
     private lastScrollRev = 0;
     private lastInspectorRev = 0;
@@ -136,8 +143,15 @@ export class WatchRoomManager extends BaseOnlineEngine {
             this.inSession = false;
             this.callbacks.onClosed?.(reason || 'Комната закрыта', wasHost);
         });
+        this.on('iceFailed', (info: Parameters<typeof formatIceFailureToast>[0]) => {
+            if (!this.active || !info?.isHost) return;
+            this.callbacks.onError?.(formatIceFailureToast(info));
+        });
         this.on('error', (err: { message?: string } | undefined) => {
-            this.callbacks.onError?.(err?.message || 'Ошибка соединения');
+            const msg = err
+                ? formatOnlineRoomError(err, this.isHost ? 'create' : 'join')
+                : 'Ошибка соединения';
+            this.callbacks.onError?.(msg);
         });
     }
 
@@ -151,9 +165,12 @@ export class WatchRoomManager extends BaseOnlineEngine {
     }
 
     async createWatchRoom(password = ''): Promise<OnlineRoomData | null> {
+        this.clearChunkRetryTimer();
         this.state = createInitialWatchState();
         this.hostPosts = [];
         this.viewerPosts = [];
+        this.incomingBuffer = null;
+        this.pendingFullSync = false;
         this.inSession = false;
         this.lastSafeScreenRev = 0;
         this.lastMediaRevByPost.clear();
@@ -172,9 +189,11 @@ export class WatchRoomManager extends BaseOnlineEngine {
     }
 
     async joinWatchRoom(code: string, password = ''): Promise<OnlineRoomData | null> {
+        this.clearChunkRetryTimer();
         this.state = createInitialWatchState();
         this.viewerPosts = [];
         this.incomingBuffer = null;
+        this.pendingFullSync = false;
         this.lastVideoRev = 0;
         this.lastScrollRev = 0;
         this.lastInspectorRev = 0;
@@ -214,7 +233,55 @@ export class WatchRoomManager extends BaseOnlineEngine {
 
     requestSyncFromHost(): void {
         if (this.isHost || !this.active) return;
+        this.pendingFullSync = true;
         this.sendToHost({ type: 'WATCH_REQUEST_SYNC' });
+    }
+
+    private clearChunkRetryTimer(): void {
+        if (this.chunkRetryTimer !== null) {
+            clearTimeout(this.chunkRetryTimer);
+            this.chunkRetryTimer = null;
+        }
+        this.chunkRetryCount = 0;
+    }
+
+    private scheduleChunkRecovery(expectedPostsRev: number): void {
+        if (this.isHost || !this.active) return;
+        if (this.chunkRetryTimer !== null) {
+            clearTimeout(this.chunkRetryTimer);
+            this.chunkRetryTimer = null;
+        }
+        if (this.chunkRetryCount >= WATCH_POSTS_MAX_RETRIES) return;
+        this.chunkRetryTimer = setTimeout(() => {
+            this.chunkRetryTimer = null;
+            if (this.isHost || !this.active) return;
+            const buf = this.incomingBuffer;
+            if (!buf || buf.postsRev !== expectedPostsRev) return;
+            if (buf.receivedChunks.size >= buf.totalChunks) return;
+            this.chunkRetryCount += 1;
+            const missingIndices: number[] = [];
+            for (let i = 0; i < buf.totalChunks; i++) {
+                if (!buf.receivedChunks.has(i)) missingIndices.push(i);
+            }
+            if (missingIndices.length === 0 || this.chunkRetryCount >= WATCH_POSTS_MAX_RETRIES) {
+                this.requestSyncFromHost();
+                return;
+            }
+            this.sendToHost({
+                type: 'WATCH_POSTS_MISSING',
+                postsRev: buf.postsRev,
+                missingIndices,
+            });
+            this.scheduleChunkRecovery(buf.postsRev);
+        }, WATCH_POSTS_RETRY_MS);
+    }
+
+    leaveRoom(): void {
+        this.clearChunkRetryTimer();
+        this.pendingFullSync = false;
+        this.incomingBuffer = null;
+        this.inSession = false;
+        super.leaveRoom();
     }
 
     getChatMessages(): WatchChatMessage[] {
@@ -304,6 +371,7 @@ export class WatchRoomManager extends BaseOnlineEngine {
         scrollOffsetRatio?: number,
         scrollAnchorPostIndex?: number,
         scrollAnchorProgress?: number,
+        scrollAnchorMode?: 'top' | 'center',
     ): void {
         if (!this.isHost) return;
         const clampedRatio = clampScrollRatio(scrollRatio);
@@ -317,11 +385,13 @@ export class WatchRoomManager extends BaseOnlineEngine {
         const safeAnchorProgress = typeof scrollAnchorProgress === 'number' && Number.isFinite(scrollAnchorProgress)
             ? Math.max(-3, Math.min(3, scrollAnchorProgress))
             : undefined;
+        const safeAnchorMode = scrollAnchorMode === 'center' || scrollAnchorMode === 'top' ? scrollAnchorMode : undefined;
         this.state.scrollRatio = clampedRatio;
         this.state.scrollPostIndex = safeIdx;
         this.state.scrollOffsetRatio = safeOffset;
         this.state.scrollAnchorPostIndex = safeAnchorIdx;
         this.state.scrollAnchorProgress = safeAnchorProgress;
+        this.state.scrollAnchorMode = safeAnchorMode;
         this.state.rev += 1;
         this.state.updatedAt = Date.now();
         if (this.active && this.inSession) {
@@ -334,6 +404,7 @@ export class WatchRoomManager extends BaseOnlineEngine {
                     scrollOffsetRatio: safeOffset,
                     scrollAnchorPostIndex: safeAnchorIdx,
                     scrollAnchorProgress: safeAnchorProgress,
+                    scrollAnchorMode: safeAnchorMode,
                 },
             });
         }
@@ -363,6 +434,9 @@ export class WatchRoomManager extends BaseOnlineEngine {
             }
             if (typeof fullscreen.scrollAnchorProgress === 'number') {
                 this.state.scrollAnchorProgress = Math.max(-3, Math.min(3, fullscreen.scrollAnchorProgress));
+            }
+            if (fullscreen.scrollAnchorMode === 'center' || fullscreen.scrollAnchorMode === 'top') {
+                this.state.scrollAnchorMode = fullscreen.scrollAnchorMode;
             }
         }
         this.state.rev += 1;
@@ -560,6 +634,39 @@ export class WatchRoomManager extends BaseOnlineEngine {
             this.sendFullSyncTo(senderId);
             return;
         }
+        if (packet.type === 'WATCH_POSTS_MISSING') {
+            const requestedRev = Number(packet.postsRev);
+            const rawMissing = Array.isArray(packet.missingIndices) ? packet.missingIndices : [];
+            if (!Number.isFinite(requestedRev) || requestedRev !== this.state.postsRev) {
+                this.sendFullSyncTo(senderId);
+                return;
+            }
+            const focusIdx = this.state.fullscreen.open
+                ? this.state.fullscreen.index
+                : this.state.scrollPostIndex;
+            const chunks = chunkWatchPosts(
+                this.hostPosts,
+                this.state.postsRev,
+                WATCH_DEFAULT_CHUNK_SIZE,
+                focusIdx,
+            );
+            const missingSet = new Set(
+                rawMissing
+                    .map((n) => Math.floor(Number(n)))
+                    .filter((n) => Number.isFinite(n) && n >= 0 && n < chunks.length)
+                    .slice(0, 64),
+            );
+            if (missingSet.size === 0) {
+                this.sendPostsSnapshot(senderId);
+                return;
+            }
+            chunks.forEach((chunk) => {
+                if (missingSet.has(chunk.chunkIndex)) {
+                    this.sendToPlayer(senderId, { type: 'WATCH_POSTS_CHUNK', chunk });
+                }
+            });
+            return;
+        }
         if (packet.type === 'WATCH_CHAT_SEND') {
             const sender = this.roomData?.players?.[senderId];
             if (!sender) return;
@@ -598,7 +705,10 @@ export class WatchRoomManager extends BaseOnlineEngine {
             case 'WATCH_STATE': {
                 const incoming = packet.state as WatchRoomState | undefined;
                 if (!incoming || typeof incoming !== 'object') return;
-                if (!isFreshRevision(incoming.rev, this.state.rev) && this.state.rev !== 0) return;
+                const allowResync = this.pendingFullSync
+                    && (incoming.rev >= this.state.rev || incoming.postsRev !== this.state.postsRev);
+                if (!allowResync && !isFreshRevision(incoming.rev, this.state.rev) && this.state.rev !== 0) return;
+                this.pendingFullSync = false;
                 const localOptimistic = (this.state.chatMessages || []).filter(
                     (m) => m.senderId === this.playerId,
                 );
@@ -677,6 +787,7 @@ export class WatchRoomManager extends BaseOnlineEngine {
                 this.state.totalCount = totalCount;
                 this.state.postCount = totalPosts;
                 if (totalPosts === 0 || totalChunks === 0) {
+                    this.clearChunkRetryTimer();
                     this.viewerPosts = [];
                     this.callbacks.onPosts?.([], {
                         postsRev,
@@ -685,6 +796,9 @@ export class WatchRoomManager extends BaseOnlineEngine {
                         totalCount,
                         complete: true,
                     });
+                } else {
+                    this.clearChunkRetryTimer();
+                    this.scheduleChunkRecovery(postsRev);
                 }
                 break;
             }
@@ -703,6 +817,7 @@ export class WatchRoomManager extends BaseOnlineEngine {
                 buf.receivedChunks.add(chunk.chunkIndex);
                 const complete = buf.receivedChunks.size >= buf.totalChunks;
                 if (complete) {
+                    this.clearChunkRetryTimer();
                     this.viewerPosts = buf.posts.filter((item): item is WatchPost => item !== null);
                     this.callbacks.onPosts?.(this.viewerPosts, {
                         postsRev: buf.postsRev,
@@ -712,6 +827,7 @@ export class WatchRoomManager extends BaseOnlineEngine {
                         complete: true,
                     });
                 } else {
+                    this.scheduleChunkRecovery(buf.postsRev);
                     const partial = buf.posts.filter((item): item is WatchPost => item !== null);
                     this.callbacks.onPosts?.(partial, {
                         postsRev: buf.postsRev,
@@ -731,6 +847,7 @@ export class WatchRoomManager extends BaseOnlineEngine {
                     scrollOffsetRatio?: number;
                     scrollAnchorPostIndex?: number;
                     scrollAnchorProgress?: number;
+                    scrollAnchorMode?: 'top' | 'center';
                 } | undefined;
                 if (!payload || typeof payload.rev !== 'number') return;
                 if (!isFreshRevision(payload.rev, this.lastScrollRev)) return;
@@ -746,13 +863,17 @@ export class WatchRoomManager extends BaseOnlineEngine {
                 const anchorProgress = typeof payload.scrollAnchorProgress === 'number' && Number.isFinite(payload.scrollAnchorProgress)
                     ? Math.max(-3, Math.min(3, payload.scrollAnchorProgress))
                     : undefined;
+                const anchorMode = payload.scrollAnchorMode === 'center' || payload.scrollAnchorMode === 'top'
+                    ? payload.scrollAnchorMode
+                    : undefined;
                 this.state.scrollRatio = ratio;
                 this.state.scrollPostIndex = postIndex;
                 this.state.scrollOffsetRatio = offsetRatio;
                 this.state.scrollAnchorPostIndex = anchorPostIndex;
                 this.state.scrollAnchorProgress = anchorProgress;
+                this.state.scrollAnchorMode = anchorMode;
                 this.state.rev = Math.max(this.state.rev, payload.rev);
-                this.callbacks.onScroll?.(ratio, postIndex, offsetRatio, anchorPostIndex, anchorProgress);
+                this.callbacks.onScroll?.(ratio, postIndex, offsetRatio, anchorPostIndex, anchorProgress, anchorMode);
                 break;
             }
             case 'WATCH_FULLSCREEN': {
@@ -774,6 +895,9 @@ export class WatchRoomManager extends BaseOnlineEngine {
                         }
                         if (typeof payload.fullscreen.scrollAnchorProgress === 'number') {
                             this.state.scrollAnchorProgress = Math.max(-3, Math.min(3, payload.fullscreen.scrollAnchorProgress));
+                        }
+                        if (payload.fullscreen.scrollAnchorMode === 'center' || payload.fullscreen.scrollAnchorMode === 'top') {
+                            this.state.scrollAnchorMode = payload.fullscreen.scrollAnchorMode;
                         }
                     }
                 }
