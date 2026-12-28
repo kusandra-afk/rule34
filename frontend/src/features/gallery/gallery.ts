@@ -3,6 +3,8 @@ import { apiFetch } from '../../shared/services/backend';
 import { formatCount } from '../../shared/utils/utils';
 import { localeTag } from '../../shared/i18n/i18n';
 import { icon } from '../../shared/utils/icons';
+import { showToast } from '../../shared/utils/toast';
+import { t } from '../../shared/i18n/i18n';
 import { CardComponent, type CardGalleryHost } from './cardComponent';
 import { FullscreenViewer } from './fullscreenViewer';
 import type { FullscreenGalleryHost, FullscreenHandlers } from './fullscreen/fullscreenTypes';
@@ -802,6 +804,10 @@ export class Gallery
     }
 
     openFullscreen(index: number, customPostsList?: Post[] | null): void {
+        if (document.body.classList.contains('watch-viewer-active')) {
+            showToast(t('Открывать посты на весь экран может только организатор'), 'info');
+            return;
+        }
         this._closeGridInspector(true);
         this.fullscreenViewer.openFullscreen(index, customPostsList);
     }

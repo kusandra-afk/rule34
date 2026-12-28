@@ -1,6 +1,7 @@
 import { VideoPlayer } from '../videoPlayer';
 import type { Post } from '../../../shared/types/index';
 import type { FullscreenViewerLike } from './fullscreenTypes';
+import { shouldAutoAdvanceMedia } from '../../../shared/utils/utils';
 
 export function buildFullscreenVideoSlide(
     viewer: FullscreenViewerLike,
@@ -10,6 +11,7 @@ export function buildFullscreenVideoSlide(
     const g = viewer.gallery;
     const newSlide = document.createElement('div');
     newSlide.className = 'media-slide';
+    const viewerLocked = document.body.classList.contains('watch-viewer-active');
 
     viewer._stopPhotoTimer();
 
@@ -26,7 +28,7 @@ export function buildFullscreenVideoSlide(
     video.src = fsVideoSrc;
     video.poster = post.preview_url || post.sample_url || '';
     video.controls = false;
-    video.autoplay = true;
+    video.autoplay = !viewerLocked;
 
     const savedPosition = g._getSavedVideoPosition(post);
     if (savedPosition > 0) {
@@ -67,19 +69,19 @@ export function buildFullscreenVideoSlide(
     video.addEventListener('error', () => viewer._hideFullscreenLoader());
 
     video.onloadeddata = () => {
-        if (minDuration > 0 && !isNaN(video.duration) && video.duration < minDuration) {
+        if (!viewerLocked && minDuration > 0 && !isNaN(video.duration) && video.duration < minDuration) {
             viewer._fullscreenNext(direction);
             return;
         }
         viewer._hideFullscreenLoader();
         video.style.opacity = '1';
-        if (!video.dataset.manuallyPaused) {
+        if (!viewerLocked && !video.dataset.manuallyPaused) {
             video.play().catch(() => {});
         }
     };
 
     video.onended = () => {
-        if (autoVideoSlide && !g._autoSlidePausedByUser) {
+        if (shouldAutoAdvanceMedia(viewerLocked, autoVideoSlide && !g._autoSlidePausedByUser)) {
             viewer._fullscreenNext('down');
         }
     };

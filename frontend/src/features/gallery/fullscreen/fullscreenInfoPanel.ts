@@ -109,6 +109,7 @@ export function closeFullscreenInfoDrawer(gallery: FullscreenGalleryHost): void 
     const backdrop = g.fullscreenContainer.querySelector<HTMLElement>('.fullscreen-info-backdrop');
     const infoBtn = g.fullscreenContainer.querySelector<HTMLElement>('.fullscreen-info-toggle-btn');
     if (!drawer) return;
+    const wasOpen = drawer.classList.contains('open');
 
     drawer.classList.remove('open');
     drawer.setAttribute('aria-hidden', 'true');
@@ -124,14 +125,20 @@ export function closeFullscreenInfoDrawer(gallery: FullscreenGalleryHost): void 
     if (infoBtn) {
         infoBtn.classList.remove('active');
         infoBtn.setAttribute('aria-expanded', 'false');
-        if (typeof infoBtn.focus === 'function') {
-            requestAnimationFrame(() => {
-                try {
-                    infoBtn.focus({ preventScroll: true });
-                } catch {
-                    // ignore
-                }
-            });
+        if (wasOpen && typeof infoBtn.focus === 'function') {
+            const activeEl = document.activeElement;
+            const chatFocused = activeEl instanceof HTMLElement && Boolean(activeEl.closest('.watch-hud'));
+            if (!chatFocused) {
+                requestAnimationFrame(() => {
+                    const current = document.activeElement;
+                    if (current instanceof HTMLElement && current.closest('.watch-hud')) return;
+                    try {
+                        infoBtn.focus({ preventScroll: true });
+                    } catch {
+                        // ignore
+                    }
+                });
+            }
         }
     }
 }

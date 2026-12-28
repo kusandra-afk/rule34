@@ -1,5 +1,7 @@
 import { isGifFileUrl } from '../../shared/services/api';
 import { throttle } from '../../shared/utils/utils';
+import { showToast } from '../../shared/utils/toast';
+import { t } from '../../shared/i18n/i18n';
 import { VideoPlayer } from './videoPlayer';
 import type { Post } from '../../shared/types/index';
 import type {
@@ -313,6 +315,10 @@ export function loadMedia(
             const isPlayClick = Boolean(targetEl?.closest('.center-play-btn') || targetEl?.closest('.gif-play-btn') || isCenterClick);
 
             if (isPlayClick) {
+                if (document.body.classList.contains('watch-viewer-active')) {
+                    showToast(t('Запуском гиф и видео управляет организатор'), 'info');
+                    return;
+                }
                 if (isPlaying) {
                     showPreview();
                     img.dataset.userPaused = 'true';

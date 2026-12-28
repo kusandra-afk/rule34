@@ -22,10 +22,13 @@ export class WatchHudMount {
     syncMountTarget(): void {
         if (!this.root || !this.anchor) return;
         const fullscreen = document.querySelector('.media-fullscreen-container');
+        const active = document.activeElement;
+        const focusInside = active instanceof HTMLElement && this.root.contains(active);
         if (fullscreen) {
             if (this.mountedFullscreen !== fullscreen || this.root.parentNode !== fullscreen) {
                 this.mountedFullscreen = fullscreen;
                 fullscreen.appendChild(this.root);
+                if (focusInside) active.focus({ preventScroll: true });
             }
             this.root.classList.add('is-in-fullscreen');
             this.root.classList.remove('is-floating');
@@ -33,6 +36,7 @@ export class WatchHudMount {
             if (this.mountedFullscreen || this.root.parentNode !== this.anchor) {
                 this.mountedFullscreen = null;
                 this.anchor.appendChild(this.root);
+                if (focusInside) active.focus({ preventScroll: true });
             }
             this.root.classList.remove('is-in-fullscreen');
             this.root.classList.add('is-floating');

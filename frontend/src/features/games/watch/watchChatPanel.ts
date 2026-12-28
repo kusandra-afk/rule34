@@ -105,6 +105,7 @@ export class WatchChatPanel {
         panel.addEventListener('touchend', stopGestureLeak, { passive: true });
         panel.addEventListener('wheel', stopGestureLeak, { passive: true });
         panel.addEventListener('pointerdown', stopGestureLeak);
+        panel.addEventListener('click', stopGestureLeak);
         panel.append(head, list, form);
 
         this.button = button;

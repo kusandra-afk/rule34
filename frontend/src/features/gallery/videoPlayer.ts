@@ -3,6 +3,8 @@ import { icon } from '../../shared/utils/icons';
 import { StorageManager } from '../../shared/services/storage';
 import type { Post } from '../../shared/types/index';
 import { classifyVideoFailure } from './videoFailure';
+import { showToast } from '../../shared/utils/toast';
+import { t } from '../../shared/i18n/i18n';
 
 export interface VideoPlayerOptions {
     showFullscreenBtn?: boolean;
@@ -658,6 +660,10 @@ export class VideoPlayer {
     }
 
     _togglePlay(): void {
+        if (document.body.classList.contains('watch-viewer-active')) {
+            showToast(t('Запуском гиф и видео управляет организатор'), 'info');
+            return;
+        }
         if (this._watchControlLocked) {
             if (this._watchHostPlaying) this.video.play().catch(() => {});
             else this.video.pause();

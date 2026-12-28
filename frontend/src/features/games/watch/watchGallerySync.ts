@@ -4,17 +4,21 @@ import {
     type WatchGalleryBridge,
     type WatchMediaItemState,
     type WatchPost,
+    type WatchSafeScreenState,
     type WatchServices,
 } from './watchTypes';
 import type { WatchRoomManager } from './watchRoom';
 import type { Post } from '../../../shared/types/index';
 import {
     applyHostColumnCount,
+    computeHostPlaybackTime,
     getAnchorViewportY,
     restoreViewerColumnCount,
     shouldBlockViewerScroll,
 } from './watchViewerPolicy';
 import { t } from '../../../shared/i18n/i18n';
+import { getSafeScreen } from '../../../shared/state/safeScreenState';
+import { setWatchSessionChromeLocked } from './watchViewerChrome';
 
 interface ViewerBackupState {
     currentPosts: Post[];
@@ -50,7 +54,7 @@ const HOST_POLL_MS = 350;
 const HOST_SCROLL_THROTTLE_MS = 90;
 const HOST_VIDEO_DRIFT_MS = 1500;
 const VIDEO_SEEK_THRESHOLD_SEC = 1.1;
-const WATCH_SCROLL_ALLOWED = '.watch-hud, .r34-grid-inspector, .media-details-drawer, .fullscreen-info-drawer, .gallery-video-controls-wrapper, input[type="range"]';
+const WATCH_SCROLL_ALLOWED = '.watch-hud, .r34-grid-inspector, .media-details-drawer, .fullscreen-info-drawer, .settings-modal, .gallery-video-controls-wrapper, input[type="range"]';
 
 function getVisibleContentTop(): number {
     let contentTop = 0;
@@ -167,10 +171,13 @@ export class WatchGallerySync {
     private viewerFsObserver: MutationObserver | null = null;
     private viewerGridObserver: MutationObserver | null = null;
     private viewerMediaStates = new Map<string, WatchMediaItemState>();
+    private viewerMediaReceivedAt = new Map<string, number>();
     private boundViewerScrollLock: ((event: WheelEvent | TouchEvent) => void) | null = null;
     private boundViewerKeyLock: ((event: KeyboardEvent) => void) | null = null;
     private lastColumnCount = -1;
     private viewerSeekNeedsResync = false;
+    private lastSafeScreenKey = '';
+    private viewerSyncedSafeScreen = false;
 
     constructor(
         room: WatchRoomManager,
@@ -242,6 +249,7 @@ export class WatchGallerySync {
     startHost(): void {
         this.stop();
         this.mode = 'host';
+        setWatchSessionChromeLocked('host');
         this.captureHostSnapshot(true);
 
         this.boundScrollHandler = () => {
@@ -271,9 +279,6 @@ export class WatchGallerySync {
             const target = event.target;
             if (!(target instanceof HTMLVideoElement)) return;
             const isFullscreen = Boolean(target.closest('.media-fullscreen-container'));
-            if (kind === 'pause' && !isFullscreen && target.dataset.autoPaused === 'true') {
-                return;
-            }
             const g = this.getGallery();
             const postId = getPostIdFromMediaElement(target, g, this.getHostActivePosts());
             if (postId === null) return;
@@ -372,8 +377,10 @@ export class WatchGallerySync {
         this.autoplayBlocked = false;
         this.hasReceivedFirstPosts = false;
         this.viewerMediaStates.clear();
+        this.viewerMediaReceivedAt.clear();
         this.lastColumnCount = -1;
         document.body.classList.add('watch-viewer-active');
+        setWatchSessionChromeLocked('viewer');
 
         const g = this.getGallery();
         const modeProfileBtn = document.getElementById('modeProfileBtn');
@@ -393,6 +400,10 @@ export class WatchGallerySync {
         photoViewer?.pause?.();
         this.startViewerFullscreenWatcher();
         this.startViewerGridObserver();
+        this.applyHostColumns(this.room.state.columnCount || 0);
+        this.lastSafeScreenKey = '';
+        this.viewerSyncedSafeScreen = false;
+        this.applySafeScreen(this.room.state.safeScreen || null);
     }
 
     stop(restoreViewer = true): void {
@@ -463,6 +474,12 @@ export class WatchGallerySync {
         }
         this.removeViewerInputLocks();
         this.clearViewerVideoLocks();
+        if (this.mode === 'viewer' && this.viewerSyncedSafeScreen) {
+            const handle = getSafeScreen();
+            if (handle?.isActive) handle.close?.();
+        }
+        this.viewerSyncedSafeScreen = false;
+        this.lastSafeScreenKey = '';
 
         if (this.mode === 'viewer' && restoreViewer) {
             this.restoreViewerGallery();
@@ -474,11 +491,13 @@ export class WatchGallerySync {
 
         this.mode = 'idle';
         document.body.classList.remove('watch-viewer-active');
+        setWatchSessionChromeLocked(null);
         this.viewerOpenedFullscreen = false;
         this.viewerDetachedFullscreen = false;
         this.autoplayBlocked = false;
         this.hasReceivedFirstPosts = false;
         this.viewerMediaStates.clear();
+        this.viewerMediaReceivedAt.clear();
         this.viewerSeekNeedsResync = false;
         this.lastColumnCount = -1;
         this.lastPostsSig = '';
@@ -511,12 +530,6 @@ export class WatchGallerySync {
             }
             this.setViewerFavoritesChrome(false, true);
             if (this.backup) {
-                if (this.backup.isFavoritesActive && typeof g.showFavoritesView === 'function') {
-                    g.showFavoritesView(false);
-                } else {
-                    g.showGalleryView();
-                    g.displayResults(this.backup.currentPosts, this.backup.realCount);
-                }
                 const restored = restoreViewerColumnCount({
                     currentColumns: this.backup.currentColumns ?? (Number(g.currentColumns) || 1),
                     isCustomColumns: this.backup.isCustomColumns,
@@ -524,6 +537,12 @@ export class WatchGallerySync {
                 g.watchViewerColumnOverride = null;
                 g.currentColumns = restored.currentColumns;
                 g.isCustomColumns = restored.isCustomColumns;
+                if (this.backup.isFavoritesActive && typeof g.showFavoritesView === 'function') {
+                    g.showFavoritesView(false);
+                } else {
+                    g.showGalleryView();
+                    g.displayResults(this.backup.currentPosts, this.backup.realCount);
+                }
                 g.applyColumnsStyle?.();
                 g.updateAutoSlide?.();
                 const restoreY = this.backup.scrollY;
@@ -597,6 +616,7 @@ export class WatchGallerySync {
         g?.fullscreenContainer?.querySelectorAll<HTMLVideoElement>('video').forEach((video) => videos.add(video));
         videos.forEach((video) => {
             (video as ManagedVideoBridge)._videoPlayerInstance?._setWatchControlLock?.(false);
+            delete video.dataset.watchHostLocked;
         });
     }
 
@@ -612,6 +632,9 @@ export class WatchGallerySync {
         g.currentColumns = applied.currentColumns;
         g.isCustomColumns = applied.isCustomColumns;
         g.applyColumnsStyle?.();
+        if (g.isFavoritesActive && typeof g.renderProfileFavorites === 'function') {
+            void g.renderProfileFavorites(false);
+        }
     }
 
     private captureHostSnapshot(force: boolean): void {
@@ -650,6 +673,7 @@ export class WatchGallerySync {
             this.lastColumnCount = columnCount;
             this.room.hostUpdateColumns(columnCount);
         }
+        this.syncHostSafeScreen(force);
 
         const fsOpen = Boolean(g.fullscreenContainer && g.fullscreenIdx !== null);
         this.syncHostFsObserver(fsOpen ? g.fullscreenContainer : null);
@@ -706,6 +730,60 @@ export class WatchGallerySync {
         }
     }
 
+    private syncHostSafeScreen(force: boolean): void {
+        const handle = getSafeScreen();
+        const active = Boolean(handle?.isActive);
+        const item = active ? handle?.currentItem || null : null;
+        const key = active && item
+            ? `${item.type}:${item.filename}:${item.url}`
+            : (active ? 'active' : '');
+        if (!force && key === this.lastSafeScreenKey) return;
+        this.lastSafeScreenKey = key;
+        this.room.hostUpdateSafeScreen({
+            active,
+            item: item
+                ? { filename: item.filename, url: item.url, type: item.type }
+                : null,
+        });
+    }
+
+    applySafeScreen(safeScreen: WatchSafeScreenState | null | undefined): void {
+        if (this.mode !== 'viewer') return;
+        const handle = getSafeScreen();
+        if (!handle) return;
+        const active = Boolean(safeScreen?.active);
+        const item = active ? safeScreen?.item || null : null;
+        const key = active
+            ? `1:${item?.type || ''}:${item?.filename || ''}:${item?.url || ''}`
+            : '0';
+        if (key === this.lastSafeScreenKey) return;
+        this.lastSafeScreenKey = key;
+        if (!active) {
+            if (this.viewerSyncedSafeScreen && handle.isActive) handle.close?.();
+            this.viewerSyncedSafeScreen = false;
+            return;
+        }
+        this.viewerSyncedSafeScreen = true;
+        if (item && item.url && typeof handle.open === 'function') {
+            handle.open(
+                {
+                    filename: item.filename || 'safe-screen',
+                    url: item.url,
+                    type: item.type,
+                },
+                {
+                    onLoadError: () => {
+                        if (!this.viewerSyncedSafeScreen) return;
+                        if (handle.isActive) handle.close?.();
+                        void handle.trigger?.();
+                    },
+                },
+            );
+            return;
+        }
+        void handle.trigger?.();
+    }
+
     private pushHostScroll(): void {
         const g = this.getGallery();
         if (!g) return;
@@ -715,13 +793,27 @@ export class WatchGallerySync {
     }
 
     private syncHostVideoTick(): void {
-        if (!this.lastFsOpen) return;
         const g = this.getGallery();
-        const video = g?.fullscreenContainer?.querySelector<HTMLVideoElement>('video');
-        if (!video || video.paused) return;
+        if (!g) return;
         const posts = this.getHostActivePosts();
-        const postId = posts[this.lastFsIdx]?.id ?? null;
-        this.room.hostUpdateVideo(video.currentTime, false, postId);
+        const video = this.lastFsOpen ? g.fullscreenContainer?.querySelector<HTMLVideoElement>('video') : null;
+        if (video && !video.paused) {
+            const postId = posts[this.lastFsIdx]?.id ?? null;
+            this.room.hostUpdateVideo(video.currentTime, false, postId);
+        }
+        const root = g.isFavoritesActive ? g.profileResultsDiv : g.resultsDiv;
+        root?.querySelectorAll<HTMLVideoElement>('video').forEach((gridVideo) => {
+            if (gridVideo.paused || gridVideo.ended) return;
+            const postId = getPostIdFromMediaElement(gridVideo, g, posts);
+            if (postId === null) return;
+            this.room.hostUpdateMedia({
+                postId,
+                mediaType: 'video',
+                playing: true,
+                currentTime: gridVideo.currentTime || 0,
+                isFullscreen: false,
+            });
+        });
     }
 
     private boundFsChangeHandler: (() => void) | null = null;
@@ -753,8 +845,9 @@ export class WatchGallerySync {
         const resultsDiv = this.getGallery()?.resultsDiv;
         if (!resultsDiv) return;
         this.viewerGridObserver = new MutationObserver(() => {
-            if (this.mode !== 'viewer' || this.viewerMediaStates.size === 0) return;
+            if (this.mode !== 'viewer') return;
             this.syncAllViewerGridMedia();
+            this.lockUncontrolledViewerVideos();
         });
         this.viewerGridObserver.observe(resultsDiv, { childList: true, subtree: true });
     }
@@ -790,6 +883,7 @@ export class WatchGallerySync {
                     this.setViewerFavoritesChrome(meta.isFavorites, false);
                     g.showGalleryView();
                     g.displayResults(posts, meta.totalCount);
+                    this.applyHostColumns(this.room.state.columnCount || 0);
                     if (meta.isFavorites) {
                         this.updateViewerFavoritesCount(meta.totalCount);
                         if (posts.length === 0 && meta.totalCount > 0 && g.resultsDiv) {
@@ -827,6 +921,7 @@ export class WatchGallerySync {
             }
             this.applyFullscreen(this.room.state.fullscreen, isFirstBatch);
             this.syncAllViewerGridMedia();
+            this.lockUncontrolledViewerVideos();
             this.callbacks.onStatusChange?.();
             return;
         }
@@ -1021,15 +1116,16 @@ export class WatchGallerySync {
         const video = g?.fullscreenContainer?.querySelector<HTMLVideoElement>('video');
         if (!video) return;
 
-        const expectedTime = payload.videoPaused
-            ? payload.videoTime
-            : payload.videoTime + Math.max(0, (Date.now() - payload.updatedAt) / 1000);
+        // Host timestamps come from another device clock, so never extrapolate with them.
+        // Each host tick resends the current time; compare against it directly.
+        const expectedTime = Number.isFinite(payload.videoTime) ? Math.max(0, payload.videoTime) : video.currentTime;
 
         (video as ManagedVideoBridge)._videoPlayerInstance?._setWatchHostState?.(
             payload.videoTime,
             !payload.videoPaused,
             () => { this.viewerSeekNeedsResync = true; },
         );
+        video.dataset.manuallyPaused = payload.videoPaused ? 'true' : 'false';
         if (
             Number.isFinite(expectedTime)
             && (this.viewerSeekNeedsResync || Math.abs(video.currentTime - expectedTime) > VIDEO_SEEK_THRESHOLD_SEC)
@@ -1058,6 +1154,7 @@ export class WatchGallerySync {
     applyMedia(payload: WatchMediaItemState): void {
         if (this.mode !== 'viewer') return;
         const key = String(payload.postId);
+        this.viewerMediaReceivedAt.set(key, Date.now());
         if (!payload.isFullscreen) {
             this.viewerMediaStates.set(key, payload);
         }
@@ -1072,7 +1169,20 @@ export class WatchGallerySync {
             return;
         }
 
-        this.applyGridMediaState(payload);
+        this.applyGridMediaState(payload, true);
+    }
+
+    private lockUncontrolledViewerVideos(): void {
+        if (this.mode !== 'viewer') return;
+        const g = this.getGallery();
+        const roots = [g?.resultsDiv, g?.profileResultsDiv];
+        roots.forEach((root) => {
+            root?.querySelectorAll<ManagedVideoBridge>('video').forEach((video) => {
+                if (video.dataset.watchHostLocked === 'true') return;
+                video.dataset.watchHostLocked = 'true';
+                video._videoPlayerInstance?._setWatchControlLock?.(true);
+            });
+        });
     }
 
     private syncAllViewerGridMedia(): void {
@@ -1089,12 +1199,12 @@ export class WatchGallerySync {
         }
         this.viewerMediaStates.forEach((item) => {
             if (!item.isFullscreen) {
-                this.applyGridMediaState(item);
+                this.applyGridMediaState(item, false);
             }
         });
     }
 
-    private applyGridMediaState(payload: WatchMediaItemState): void {
+    private applyGridMediaState(payload: WatchMediaItemState, fresh = false): void {
         const g = this.getGallery();
         if (!g?.resultsDiv) return;
         const posts = this.viewerPosts.length > 0 ? this.viewerPosts : this.room.viewerPosts;
@@ -1122,17 +1232,28 @@ export class WatchGallerySync {
 
             const video = card.querySelector<ManagedVideoBridge>('video');
             if (!video) return;
+            video.dataset.watchHostLocked = 'true';
             video._videoPlayerInstance?._setWatchHostState?.(
                 payload.currentTime,
                 payload.playing,
                 () => { this.viewerSeekNeedsResync = true; },
             );
 
-            const expectedTime = payload.playing
-                ? payload.currentTime + Math.max(0, (Date.now() - payload.updatedAt) / 1000)
-                : payload.currentTime;
+            const now = Date.now();
+            const receivedAt = this.viewerMediaReceivedAt.get(String(payload.postId));
+            const isRecent = fresh || (receivedAt !== undefined && now - receivedAt <= 5000);
+            const expectedTime = computeHostPlaybackTime(
+                payload.currentTime,
+                payload.playing,
+                receivedAt ?? now,
+                now,
+            );
 
-            if (Number.isFinite(expectedTime) && Math.abs(video.currentTime - expectedTime) > VIDEO_SEEK_THRESHOLD_SEC) {
+            if (
+                Number.isFinite(expectedTime)
+                && (isRecent || !payload.playing)
+                && Math.abs(video.currentTime - expectedTime) > VIDEO_SEEK_THRESHOLD_SEC
+            ) {
                 try {
                     video.currentTime = expectedTime;
                 } catch {
@@ -1141,7 +1262,7 @@ export class WatchGallerySync {
             }
 
             if (payload.playing) {
-                if (video.paused) {
+                if (isRecent && video.paused) {
                     const playPromise = video.play();
                     if (playPromise && typeof playPromise.catch === 'function') {
                         playPromise

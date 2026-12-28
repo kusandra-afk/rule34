@@ -60,6 +60,18 @@ export interface WatchChatMessage {
     createdAt: number;
 }
 
+export interface WatchSafeScreenItem {
+    filename: string;
+    url: string;
+    type: string;
+}
+
+export interface WatchSafeScreenState {
+    active: boolean;
+    item: WatchSafeScreenItem | null;
+    updatedAt?: number;
+}
+
 export interface WatchRoomState {
     rev: number;
     postsRev: number;
@@ -75,6 +87,7 @@ export interface WatchRoomState {
     fullscreen: WatchFullscreenState;
     mediaStates?: Record<string, WatchMediaItemState>;
     chatMessages?: WatchChatMessage[];
+    safeScreen?: WatchSafeScreenState;
     sessionActive: boolean;
     updatedAt: number;
 }
@@ -149,6 +162,7 @@ export interface WatchGalleryBridge {
     displayResults(posts: Post[], realCount: number): void;
     showGalleryView(): void;
     showFavoritesView?(resetPage?: boolean): void;
+    renderProfileFavorites?(resetPage?: boolean): void;
     updateCountDisplay?(): void;
     _closeGridInspector?(immediate?: boolean): void;
     toggleExtraInfo?(index: number, targetContainer: HTMLElement | null): Promise<void>;
@@ -210,6 +224,16 @@ export interface WatchInspectorPacket extends OnlinePacket {
     payload: WatchInspectorPayload;
 }
 
+export interface WatchSafeScreenPayload {
+    rev: number;
+    safeScreen: WatchSafeScreenState;
+}
+
+export interface WatchSafeScreenPacket extends OnlinePacket {
+    type: 'WATCH_SAFE_SCREEN';
+    payload: WatchSafeScreenPayload;
+}
+
 export interface WatchMediaPacket extends OnlinePacket {
     type: 'WATCH_MEDIA';
     payload: WatchMediaPayload;
@@ -266,6 +290,7 @@ export function createInitialWatchState(): WatchRoomState {
         fullscreen: createEmptyFullscreenState(),
         mediaStates: {},
         chatMessages: [],
+        safeScreen: { active: false, item: null, updatedAt: Date.now() },
         sessionActive: false,
         updatedAt: Date.now(),
     };
@@ -421,6 +446,35 @@ export function computePostsSignature(posts: Post[] | null | undefined): string 
 
 export function isFreshRevision(incomingRev: number, currentRev: number): boolean {
     return Number.isFinite(incomingRev) && incomingRev > currentRev;
+}
+
+function sanitizeSafeScreenItem(raw: unknown): WatchSafeScreenItem | null {
+    if (!raw || typeof raw !== 'object') return null;
+    const source = raw as Record<string, unknown>;
+    const filename = clampString(source.filename, 160) || '';
+    const type = source.type === 'video' ? 'video' : 'image';
+    let url = typeof source.url === 'string' ? source.url.trim() : '';
+    if (url.length > 2048) url = '';
+    if (url) {
+        const safePath = url.startsWith('/safe_screen/') && !url.includes('..') && !url.includes('\\');
+        const safeBlob = url.startsWith('blob:');
+        if (!safePath && !safeBlob) url = '';
+    }
+    if (!filename && !url) return null;
+    return { filename: filename.slice(0, 160), url, type };
+}
+
+export function sanitizeWatchSafeScreen(raw: unknown): WatchSafeScreenState | null {
+    if (!raw || typeof raw !== 'object') return null;
+    const source = raw as Record<string, unknown>;
+    const active = Boolean(source.active);
+    const item = active ? sanitizeSafeScreenItem(source.item) : null;
+    const updatedAt = finiteNumber(source.updatedAt);
+    return {
+        active,
+        item,
+        updatedAt: updatedAt !== undefined ? updatedAt : Date.now(),
+    };
 }
 
 export function clampScrollRatio(ratio: number): number {

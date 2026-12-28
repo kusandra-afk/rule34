@@ -113,13 +113,15 @@ export class GalleryVideoState {
     }
 
     pauseAllGridVideos(): void {
-        if (!this.gallery.resultsDiv) return;
-        this.gallery.resultsDiv.querySelectorAll<HTMLVideoElement>('video.media-content').forEach(video => {
-            try {
-                video.pause();
-            } catch (error) {
-                console.log('Error pausing grid video before fullscreen:', error);
-            }
+        [this.gallery.resultsDiv, this.gallery.profileResultsDiv].forEach((root) => {
+            if (!root) return;
+            root.querySelectorAll<HTMLVideoElement>('video').forEach(video => {
+                try {
+                    if (!video.paused) video.pause();
+                } catch (error) {
+                    console.log('Error pausing grid video:', error);
+                }
+            });
         });
     }
 }

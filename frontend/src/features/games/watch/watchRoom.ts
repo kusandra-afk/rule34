@@ -11,6 +11,7 @@ import {
     isFreshRevision,
     sanitizeWatchChatText,
     sanitizeWatchPosts,
+    sanitizeWatchSafeScreen,
     type WatchChatMessage,
     type WatchFullscreenState,
     type WatchMediaItemState,
@@ -18,6 +19,8 @@ import {
     type WatchPost,
     type WatchPostsChunk,
     type WatchRoomState,
+    type WatchSafeScreenPayload,
+    type WatchSafeScreenState,
 } from './watchTypes';
 import type { Post } from '../../../shared/types/index';
 
@@ -31,6 +34,7 @@ export interface WatchRoomCallbacks {
     onVideo?: (payload: { postId: string | number | null; videoTime: number; videoPaused: boolean; updatedAt: number }) => void;
     onMedia?: (payload: WatchMediaPayload) => void;
     onInspector?: (inspectorIndex: number | null) => void;
+    onSafeScreen?: (payload: WatchSafeScreenPayload) => void;
     onChatMessage?: (message: WatchChatMessage, isSelf: boolean) => void;
     onChatHistory?: (messages: WatchChatMessage[]) => void;
     onHostDisconnected?: () => void;
@@ -62,6 +66,7 @@ export class WatchRoomManager extends BaseOnlineEngine {
     private lastScrollRev = 0;
     private lastInspectorRev = 0;
     private lastFullscreenRev = 0;
+    private lastSafeScreenRev = 0;
     private lastMediaRevByPost = new Map<string, number>();
     private seenChatIds = new Set<string>();
     private lastChatAtBySender = new Map<string, number>();
@@ -144,6 +149,7 @@ export class WatchRoomManager extends BaseOnlineEngine {
         this.hostPosts = [];
         this.viewerPosts = [];
         this.inSession = false;
+        this.lastSafeScreenRev = 0;
         this.lastMediaRevByPost.clear();
         this.seenChatIds.clear();
         this.lastChatAtBySender.clear();
@@ -167,6 +173,7 @@ export class WatchRoomManager extends BaseOnlineEngine {
         this.lastScrollRev = 0;
         this.lastInspectorRev = 0;
         this.lastFullscreenRev = 0;
+        this.lastSafeScreenRev = 0;
         this.lastMediaRevByPost.clear();
         this.seenChatIds.clear();
         this.lastChatAtBySender.clear();
@@ -418,6 +425,35 @@ export class WatchRoomManager extends BaseOnlineEngine {
         }
     }
 
+    hostUpdateSafeScreen(rawSafeScreen: WatchSafeScreenState): void {
+        if (!this.isHost) return;
+        const safeScreen = sanitizeWatchSafeScreen(rawSafeScreen);
+        if (!safeScreen) return;
+        const prev = this.state.safeScreen;
+        if (
+            prev
+            && prev.active === safeScreen.active
+            && (prev.item?.filename || '') === (safeScreen.item?.filename || '')
+            && (prev.item?.url || '') === (safeScreen.item?.url || '')
+            && (prev.item?.type || '') === (safeScreen.item?.type || '')
+        ) {
+            return;
+        }
+        const now = Date.now();
+        this.state.safeScreen = { ...safeScreen, updatedAt: now };
+        this.state.rev += 1;
+        this.state.updatedAt = now;
+        if (this.active && this.inSession) {
+            this.broadcast({
+                type: 'WATCH_SAFE_SCREEN',
+                payload: {
+                    rev: this.state.rev,
+                    safeScreen: this.state.safeScreen,
+                },
+            });
+        }
+    }
+
     hostUpdateInspector(inspectorIndex: number | null): void {
         if (!this.isHost) return;
         const normalized = inspectorIndex !== null && Number.isInteger(inspectorIndex) && inspectorIndex >= 0
@@ -574,6 +610,7 @@ export class WatchRoomManager extends BaseOnlineEngine {
                     fullscreen: { ...incoming.fullscreen },
                     mediaStates: incoming.mediaStates ? { ...incoming.mediaStates } : {},
                     chatMessages: mergedChat,
+                    safeScreen: sanitizeWatchSafeScreen(incoming.safeScreen) || { active: false, item: null },
                 };
                 if (incoming.sessionActive) {
                     this.inSession = true;
@@ -758,6 +795,21 @@ export class WatchRoomManager extends BaseOnlineEngine {
                 }
                 this.state.rev = Math.max(this.state.rev, payload.rev);
                 this.callbacks.onMedia?.(normalized);
+                break;
+            }
+            case 'WATCH_SAFE_SCREEN': {
+                const payload = packet.payload as Partial<WatchSafeScreenPayload> | undefined;
+                if (!payload || typeof payload.rev !== 'number') return;
+                if (!isFreshRevision(payload.rev, this.lastSafeScreenRev)) return;
+                const safeScreen = sanitizeWatchSafeScreen(payload.safeScreen);
+                if (!safeScreen) return;
+                this.lastSafeScreenRev = payload.rev;
+                this.state.safeScreen = safeScreen;
+                this.state.rev = Math.max(this.state.rev, payload.rev);
+                this.callbacks.onSafeScreen?.({
+                    rev: payload.rev,
+                    safeScreen,
+                });
                 break;
             }
             case 'WATCH_INSPECTOR': {

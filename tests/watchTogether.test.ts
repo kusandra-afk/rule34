@@ -7,6 +7,7 @@ import {
   isFreshRevision,
   sanitizeWatchChatText,
   sanitizeWatchPost,
+  sanitizeWatchSafeScreen,
   sanitizeWatchUrl,
 } from '../frontend/src/features/games/watch/watchTypes';
 import { WatchRoomManager } from '../frontend/src/features/games/watch/watchRoom';
@@ -365,6 +366,40 @@ test('WatchRoomManager relays chat authoritatively, deduplicates msgId, rate-lim
   assert.equal(lateHistoryCount, 2);
   assert.equal(viewer2.getChatMessages()[0]?.text, 'Привет мир!');
   assert.equal(viewer2.getChatMessages()[1]?.text, 'Добро пожаловать!');
+});
+
+test('sanitizeWatchSafeScreen and host safe screen broadcast open and close on viewers', () => {
+  assert.equal(sanitizeWatchSafeScreen({ active: true, item: { filename: 'a.jpg', url: 'javascript:alert(1)', type: 'image' } })?.item?.url, '');
+  assert.equal(sanitizeWatchSafeScreen({ active: true, item: { filename: 'a.jpg', url: '/safe_screen/a.jpg', type: 'image' } })?.item?.filename, 'a.jpg');
+
+  const host = new WatchRoomManager();
+  host.isHost = true;
+  host.active = true;
+  host.roomId = 'SAFE1';
+  host.inSession = true;
+  const sent: Array<Record<string, unknown>> = [];
+  host.broadcast = (pkt) => {
+    sent.push(typeof pkt === 'string' ? JSON.parse(pkt) : { ...pkt });
+  };
+
+  const received: Array<{ active: boolean; url?: string }> = [];
+  const viewer = new WatchRoomManager({
+    onSafeScreen: (payload) => {
+      received.push({ active: payload.safeScreen.active, url: payload.safeScreen.item?.url });
+    },
+  });
+
+  host.hostUpdateSafeScreen({
+    active: true,
+    item: { filename: 'cat.png', url: '/safe_screen/cat.png', type: 'image' },
+  });
+  host.hostUpdateSafeScreen({ active: false, item: null });
+  assert.equal(sent.length, 2);
+  sent.forEach((pkt) => viewer.handleIncomingPacket({ ...pkt, senderId: host.playerId } as never));
+  assert.deepEqual(received, [
+    { active: true, url: '/safe_screen/cat.png' },
+    { active: false, url: undefined },
+  ]);
 });
 
 test('WatchRoomManager broadcasts continuous scrollOffsetRatio without sticking to fixed card anchors', () => {

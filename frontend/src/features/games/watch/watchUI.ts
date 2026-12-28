@@ -245,6 +245,7 @@ function ensureRoomInstance(): WatchRoomManager {
         },
         onState: (watchState) => {
             state.sync?.applyHostColumns(watchState.columnCount || 0);
+            state.sync?.applySafeScreen(watchState.safeScreen || null);
             if (!room.isHost && watchState.sessionActive && state.modal && state.sync) {
                 startActiveWatchSession();
             }
@@ -269,6 +270,9 @@ function ensureRoomInstance(): WatchRoomManager {
         },
         onInspector: (index) => {
             state.sync?.applyInspector(index);
+        },
+        onSafeScreen: (payload) => {
+            state.sync?.applySafeScreen(payload.safeScreen);
         },
         onChatMessage: (message, isSelf) => {
             state.hud.appendChatMessage(message, isSelf, room.playerId);

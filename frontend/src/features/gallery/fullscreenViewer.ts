@@ -171,7 +171,7 @@ export class FullscreenViewer implements FullscreenViewerLike {
         const revealAndBind = () => {
             requestAnimationFrame(() => {
                 fsContainer.style.opacity = '1';
-                if (typeof closeBtn.focus === 'function') {
+                if (typeof closeBtn.focus === 'function' && !document.querySelector('.watch-hud.is-chat-open')) {
                     try {
                         closeBtn.focus({ preventScroll: true });
                     } catch {
@@ -446,6 +446,7 @@ export class FullscreenViewer implements FullscreenViewerLike {
             const videos = g.fullscreenContainer.querySelectorAll('video');
             videos.forEach(v => {
                 try {
+                    v.muted = true;
                     v.pause();
                     v.src = '';
                     v.load();
@@ -453,6 +454,7 @@ export class FullscreenViewer implements FullscreenViewerLike {
                     console.log('Error cleaning up videos in fullscreen:', e);
                 }
             });
+            g._pauseAllGridVideos();
 
             const videoElement = g.fullscreenContainer.querySelector<ManagedVideoElement>('video');
             if (videoElement && typeof videoElement._videoPlayerInstance?._destroy === 'function') {

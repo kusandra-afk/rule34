@@ -4,6 +4,7 @@ import { showToast } from '../../shared/utils/toast';
 import type { Post } from '../../shared/types/index';
 import { apiFetch } from '../../shared/services/backend';
 import { getDefaultGalleryColumns } from '../../shared/config/galleryDefaults';
+import { clampWatchViewerColumns } from './galleryLayout';
 import type { MediaCardElement } from './galleryTypes';
 
 export interface FavoritesGalleryHost {
@@ -13,6 +14,7 @@ export interface FavoritesGalleryHost {
     favoritesPosts: Post[] | null;
     favoritesPage: number;
     isFavoritesActive: boolean;
+    watchViewerColumnOverride?: number | null;
     openedInfoIndex: number | null;
     observer: IntersectionObserver | null;
     _playbackObserver: IntersectionObserver | null;
@@ -64,9 +66,13 @@ export class FavoritesManager {
         }
     }
 
-    static getDisplayedFavoritesColumns(_gallery?: unknown): number {
-        const cols = parseInt(localStorage.getItem('r34_favorites_cols') || '', 10) || 2;
+    static getDisplayedFavoritesColumns(gallery?: { watchViewerColumnOverride?: number | null }): number {
         const width = window.innerWidth;
+        const override = gallery?.watchViewerColumnOverride;
+        if (Number.isInteger(override)) {
+            return clampWatchViewerColumns(Number(override), width);
+        }
+        const cols = parseInt(localStorage.getItem('r34_favorites_cols') || '', 10) || 2;
         if (width < 600) {
             return Math.min(cols, 2);
         }

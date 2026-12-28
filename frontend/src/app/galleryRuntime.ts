@@ -165,6 +165,7 @@ export function initGalleryRuntime(options: GalleryRuntimeOptions = {}): Gallery
     gallery.tagSearch = tagSearch;
     gallery.addExcludedTag = addExcludedTag;
     gallery.safeScreen = options.safeScreen || null;
+    options.safeScreen?.bindGallery?.(gallery);
 
     if (typeof options.initDevPanel === 'function') {
         options.initDevPanel({ getGallery: () => gallery! });

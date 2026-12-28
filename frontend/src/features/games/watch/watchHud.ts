@@ -221,6 +221,11 @@ export class WatchHud {
             if ((!this.expanded && !this.chatPanel.isOpen()) || !this.root) return;
             const target = event.target;
             if (target instanceof Node && !this.root.contains(target)) {
+                // Keep the chat open while the viewer interacts with fullscreen slides,
+                // video controls or the safe screen, so typing is not interrupted.
+                if (target instanceof Element && target.closest('.media-fullscreen-container, .safe-screen-overlay')) {
+                    return;
+                }
                 this.setExpanded(false);
                 this.chatPanel.close();
             }

@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-28
+
+### Changed
+
+- Watch Together: the host can no longer open games during a session (`Игры` is disabled in the header and mobile menu); all feed, filter, sort, column, loop, and auto-slide settings remain available to the host.
+- Watch Together: viewers can no longer open posts in fullscreen or start GIFs/videos on their own, they get a notification instead; the desktop search panel stays collapsed to the compact bar and inactive, while the Settings button remains available.
+- Watch Together: chat input and focus now survive auto-advance, paging, and seeking; the host’s Safe Screen is mirrored to viewers; Safe Screen closes only by the close button, Esc, or hotkey.
+- Watch Together: viewer-only feed, filter, grid, and playback settings are disabled with a notification, and scrolling inside the Settings modal works again.
+
 ## [0.5.0] - 2026-12-28
 
 ### Added

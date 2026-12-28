@@ -46,6 +46,7 @@ export class SafeScreen {
     isActive = false;
     isRecording = false;
     preloadedFiles: SafeScreenFileItem[] = [];
+    currentItem: SafeScreenFileItem | null = null;
     _filesPromise: Promise<SafeScreenFileItem[]> | null = null;
     _filesLoadedAt = 0;
     gallery: SafeScreenGalleryRef | null = null;
@@ -319,8 +320,9 @@ export class SafeScreen {
         }
     }
 
-    open(item: SafeScreenFileItem): void {
+    open(item: SafeScreenFileItem, options?: { onLoadError?: () => void }): void {
         this.isActive = true;
+        this.currentItem = item;
         this.pauseAllMedia();
 
         if (this.overlay) {
@@ -341,11 +343,19 @@ export class SafeScreen {
             this.close();
         };
 
+        let loadFailed = false;
+        const handleLoadError = () => {
+            if (loadFailed) return;
+            loadFailed = true;
+            options?.onLoadError?.();
+        };
+
         const contentWrapper = document.createElement('div');
         contentWrapper.className = 'safe-screen-content-wrapper';
 
         if (item.type === 'video') {
             const video = document.createElement('video');
+            video.onerror = handleLoadError;
             video.src = item.url;
             video.autoplay = true;
             video.loop = true;
@@ -371,6 +381,7 @@ export class SafeScreen {
             });
         } else {
             const img = document.createElement('img');
+            img.onerror = handleLoadError;
             img.src = item.url;
             img.alt = 'Safe Screen';
             img.className = 'safe-screen-media';
@@ -379,15 +390,19 @@ export class SafeScreen {
 
         const hint = document.createElement('div');
         hint.className = 'safe-screen-hint';
-        hint.textContent = `Safe Screen • Нажмите ${this.formatHotkey()} или Esc, чтобы выйти`;
+        hint.textContent = `Safe Screen • Нажмите ${this.formatHotkey()}, Esc или крестик, чтобы выйти`;
 
         overlay.appendChild(closeBtn);
         overlay.appendChild(contentWrapper);
         overlay.appendChild(hint);
 
-        overlay.onclick = () => {
-            this.close();
-        };
+        const stopLeak = (event: Event) => event.stopPropagation();
+        overlay.addEventListener('touchstart', stopLeak, { passive: true });
+        overlay.addEventListener('touchmove', stopLeak, { passive: true });
+        overlay.addEventListener('touchend', stopLeak, { passive: true });
+        overlay.addEventListener('wheel', stopLeak, { passive: true });
+        overlay.addEventListener('pointerdown', stopLeak);
+        overlay.addEventListener('click', stopLeak);
 
         if (this.gallery && this.gallery.fullscreenContainer) {
             this.gallery.fullscreenContainer.appendChild(overlay);
@@ -404,6 +419,7 @@ export class SafeScreen {
 
     close(): void {
         this.isActive = false;
+        this.currentItem = null;
         if (this.overlay) {
             const videos = this.overlay.querySelectorAll('video');
             videos.forEach((v) => {

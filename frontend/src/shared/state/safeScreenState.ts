@@ -3,9 +3,17 @@
  * 1:1 port of R34/static/js/state/safeScreenState.js
  */
 
+interface SafeScreenItem {
+  filename: string;
+  url: string;
+  type: string;
+}
+
 export interface SafeScreenHandle {
   isActive: boolean;
+  currentItem?: SafeScreenItem | null;
   trigger?: () => Promise<void> | void;
+  open?: (item: SafeScreenItem, options?: { onLoadError?: () => void }) => void;
   close?: () => void;
 }
 
@@ -22,3 +30,4 @@ export function getSafeScreen<T extends SafeScreenHandle = SafeScreenHandle>(): 
 export function isSafeScreenActive(): boolean {
   return Boolean(safeScreenInstance && safeScreenInstance.isActive);
 }
+

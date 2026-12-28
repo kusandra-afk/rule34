@@ -14,6 +14,20 @@ export function shouldBlockViewerScroll(viewerActive: boolean, insideAllowedPane
     return viewerActive && !insideAllowedPanel;
 }
 
+export function computeHostPlaybackTime(
+    hostTime: number,
+    playing: boolean,
+    receivedAt: number,
+    now: number,
+): number {
+    const base = Number.isFinite(hostTime) ? Math.max(0, hostTime) : 0;
+    if (!playing) return base;
+    const elapsedMs = Math.max(0, (Number.isFinite(now) ? now : receivedAt) - receivedAt);
+    const elapsed = Number.isFinite(elapsedMs) ? elapsedMs / 1000 : 0;
+    return base + elapsed;
+}
+
+
 export function applyHostColumnCount(
     ownColumns: GalleryColumnState,
     hostColumns: number,

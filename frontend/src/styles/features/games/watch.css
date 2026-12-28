@@ -81,6 +81,75 @@ body.watch-viewer-favorites .search-container {
   display: none;
 }
 
+body.watch-session-active .watch-lock-btn {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+body.watch-session-active .watch-lock-block {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+body.watch-session-active .watch-lock-block.watch-lock-mini {
+  opacity: 1;
+}
+
+body.watch-session-active .watch-lock-mini > .r34-search-mini {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+body.watch-session-active .watch-lock-block input,
+body.watch-session-active .watch-lock-block select,
+body.watch-session-active .watch-lock-block button:not(.info-btn):not(.r34-mini-action) {
+  pointer-events: none;
+}
+
+/* Viewer on desktop: keep the search panel collapsed to the compact bar at all times. */
+@media (min-width: 601px) {
+  body.watch-viewer-active .search-container {
+    pointer-events: none;
+  }
+
+  body.watch-viewer-active .search-container .r34-search-block {
+    opacity: 0;
+    visibility: hidden;
+    transform: translateY(-100%);
+    pointer-events: none;
+    animation: none;
+  }
+
+  body.watch-viewer-active .search-container .r34-mini-bar {
+    display: flex;
+    pointer-events: auto;
+    margin-bottom: 12px;
+  }
+
+  body.watch-viewer-active .search-container .r34-search-mini {
+    opacity: 1;
+    visibility: visible;
+    transform: none;
+    pointer-events: auto;
+    max-height: 60px;
+    min-height: 44px;
+    margin-bottom: 0;
+    padding: 8px 16px;
+    border-width: 1px;
+    transition-delay: 0s;
+  }
+
+  body.watch-viewer-active .search-container .r34-mini-bar .r34-mini-actions {
+    max-height: 46px;
+    opacity: 1;
+    visibility: visible;
+    transform: none;
+    pointer-events: auto;
+    padding: 4px;
+    border-width: 1px;
+  }
+}
+
 .watch-hud-anchor {
   width: 0;
   height: 0;
@@ -117,17 +186,19 @@ body.watch-viewer-favorites .search-container {
 }
 
 /* In fullscreen mode top corners hold info/close buttons and bottom holds video controls,
-   so anchor the compact capsule neatly at top-center inside the fullscreen layer. */
+   so anchor the compact capsule neatly at top-center inside the fullscreen layer.
+   Do not use transform here: it would become the containing block for the fixed chat panel. */
 .watch-hud.is-in-fullscreen,
 body:has(.media-fullscreen-container) .watch-hud {
   position: fixed;
   top: max(12px, env(safe-area-inset-top, 12px));
-  right: auto;
+  right: 0;
   bottom: auto;
-  left: 50%;
-  width: auto;
+  left: 0;
+  width: fit-content;
   max-width: calc(100vw - 148px);
-  transform: translateX(-50%);
+  margin-inline: auto;
+  transform: none;
   z-index: 60000;
   flex-direction: column;
   align-items: center;
@@ -672,13 +743,9 @@ body:has(.media-fullscreen-container) .watch-hud .watch-chat-list {
   .watch-hud.is-in-fullscreen,
   body:has(.media-fullscreen-container) .watch-hud {
     top: max(12px, env(safe-area-inset-top, 12px));
-    left: calc(50% - 22px);
-    max-width: calc(100vw - 172px);
-  }
-
-  .watch-hud.is-in-fullscreen .watch-hud-chat,
-  body:has(.media-fullscreen-container) .watch-hud .watch-hud-chat {
-    left: calc(50% + 22px);
+    right: 0;
+    left: 0;
+    max-width: calc(100vw - 32px);
   }
 
   .watch-hud-popover {

@@ -199,3 +199,7 @@ if (
     }
   }
 }
+
+export function shouldAutoAdvanceMedia(viewerLocked: boolean, autoAdvance: boolean): boolean {
+  return !viewerLocked && autoAdvance;
+}
