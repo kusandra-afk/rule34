@@ -1,4 +1,5 @@
 import type { FullscreenGalleryHost } from './fullscreenTypes';
+import { stopFullscreenVideo } from './fullscreenMedia';
 
 export function showFullscreenLoadingSlide(gallery: FullscreenGalleryHost, direction = 'down'): void {
     const g = gallery;
@@ -43,15 +44,7 @@ export function showFullscreenLoadingSlide(gallery: FullscreenGalleryHost, direc
         loadingSlide.style.transform = startTransform;
 
         const oldVideos = oldSlide.querySelectorAll('video');
-        oldVideos.forEach(v => {
-            try {
-                v.pause();
-                v.src = '';
-                v.load();
-            } catch (e) {
-                console.log('Error cleaning up video before slide load transition:', e);
-            }
-        });
+        oldVideos.forEach(stopFullscreenVideo);
 
         requestAnimationFrame(() => requestAnimationFrame(() => {
             loadingSlide.style.opacity = '1';
@@ -121,6 +114,9 @@ export function showFullscreenEndSlide(gallery: FullscreenGalleryHost, direction
     } else {
         endSlide.style.opacity = '0';
         endSlide.style.transform = startTransform;
+
+        const oldVideos = oldSlide.querySelectorAll('video');
+        oldVideos.forEach(stopFullscreenVideo);
 
         requestAnimationFrame(() => requestAnimationFrame(() => {
             endSlide.style.opacity = '1';

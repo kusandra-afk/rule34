@@ -1,3 +1,9 @@
+/* Закрытый полноэкранный слой остаётся в DOM на время остановки видео:
+   Android WebView не успевает освободить звук при мгновенном remove(). */
+.media-fullscreen-container--closing {
+    display: none;
+}
+
 .media-fullscreen-container {
     position: fixed;
     top: 0;

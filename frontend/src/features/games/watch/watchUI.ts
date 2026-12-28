@@ -91,6 +91,7 @@ function buildHeader(
     const titleGroup = makeEl('div', 'gm-title-group');
     const h2 = makeEl('h2', 'gm-modal-title', title);
     h2.id = titleId;
+    h2.appendChild(makeEl('span', 'watch-beta-badge', t('БЕТА')));
     const sub = makeEl('p', 'gm-modal-subtitle', subtitle);
     titleGroup.append(h2, sub);
 
@@ -255,8 +256,8 @@ function ensureRoomInstance(): WatchRoomManager {
             state.sync?.applyPosts(posts, meta);
             updateHud();
         },
-        onScroll: (ratio, postIndex, offsetRatio) => {
-            state.sync?.applyScroll(ratio, postIndex, offsetRatio);
+        onScroll: (ratio, postIndex, offsetRatio, anchorPostIndex, anchorProgress) => {
+            state.sync?.applyScroll(ratio, postIndex, offsetRatio, 'offset', anchorPostIndex, anchorProgress);
         },
         onFullscreen: (fs) => {
             state.sync?.applyFullscreen(fs, false);

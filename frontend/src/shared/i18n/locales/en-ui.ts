@@ -518,6 +518,7 @@ export const UI = [
     ["Новогодние эффекты упрощены для плавности",
         "New Year effects were simplified for smoothness"],
     ["Дрочка за ручки", "Watch Together"],
+    ["БЕТА", "BETA"],
     ["Смотрите галерею и полный экран вместе через P2P",
         "View the gallery and fullscreen together over P2P"],
     ["Скопировать код комнаты", "Copy room code"],

@@ -29,7 +29,13 @@ export interface WatchRoomCallbacks {
     onPlayerEvent?: (event: 'joined' | 'left' | 'disconnected', player: OnlinePlayer) => void;
     onState?: (state: WatchRoomState) => void;
     onPosts?: (posts: WatchPost[], meta: { postsRev: number; query: string; isFavorites: boolean; totalCount: number; complete: boolean }) => void;
-    onScroll?: (scrollRatio: number, scrollPostIndex: number, scrollOffsetRatio?: number) => void;
+    onScroll?: (
+        scrollRatio: number,
+        scrollPostIndex: number,
+        scrollOffsetRatio?: number,
+        scrollAnchorPostIndex?: number,
+        scrollAnchorProgress?: number,
+    ) => void;
     onFullscreen?: (fullscreen: WatchFullscreenState) => void;
     onVideo?: (payload: { postId: string | number | null; videoTime: number; videoPaused: boolean; updatedAt: number }) => void;
     onMedia?: (payload: WatchMediaPayload) => void;
@@ -292,16 +298,30 @@ export class WatchRoomManager extends BaseOnlineEngine {
         }
     }
 
-    hostUpdateScroll(scrollRatio: number, scrollPostIndex: number, scrollOffsetRatio?: number): void {
+    hostUpdateScroll(
+        scrollRatio: number,
+        scrollPostIndex: number,
+        scrollOffsetRatio?: number,
+        scrollAnchorPostIndex?: number,
+        scrollAnchorProgress?: number,
+    ): void {
         if (!this.isHost) return;
         const clampedRatio = clampScrollRatio(scrollRatio);
         const safeIdx = Math.max(0, Math.floor(scrollPostIndex || 0));
         const safeOffset = typeof scrollOffsetRatio === 'number' && Number.isFinite(scrollOffsetRatio)
             ? Math.max(-3, Math.min(3, scrollOffsetRatio))
             : undefined;
+        const safeAnchorIdx = typeof scrollAnchorPostIndex === 'number' && Number.isFinite(scrollAnchorPostIndex)
+            ? Math.max(0, Math.floor(scrollAnchorPostIndex))
+            : undefined;
+        const safeAnchorProgress = typeof scrollAnchorProgress === 'number' && Number.isFinite(scrollAnchorProgress)
+            ? Math.max(-3, Math.min(3, scrollAnchorProgress))
+            : undefined;
         this.state.scrollRatio = clampedRatio;
         this.state.scrollPostIndex = safeIdx;
         this.state.scrollOffsetRatio = safeOffset;
+        this.state.scrollAnchorPostIndex = safeAnchorIdx;
+        this.state.scrollAnchorProgress = safeAnchorProgress;
         this.state.rev += 1;
         this.state.updatedAt = Date.now();
         if (this.active && this.inSession) {
@@ -312,6 +332,8 @@ export class WatchRoomManager extends BaseOnlineEngine {
                     scrollRatio: clampedRatio,
                     scrollPostIndex: safeIdx,
                     scrollOffsetRatio: safeOffset,
+                    scrollAnchorPostIndex: safeAnchorIdx,
+                    scrollAnchorProgress: safeAnchorProgress,
                 },
             });
         }
@@ -335,6 +357,12 @@ export class WatchRoomManager extends BaseOnlineEngine {
             this.state.scrollPostIndex = Math.max(0, Math.floor(fullscreen.scrollPostIndex || 0));
             if (typeof fullscreen.scrollOffsetRatio === 'number') {
                 this.state.scrollOffsetRatio = Math.max(-3, Math.min(3, fullscreen.scrollOffsetRatio));
+            }
+            if (typeof fullscreen.scrollAnchorPostIndex === 'number') {
+                this.state.scrollAnchorPostIndex = Math.max(0, Math.floor(fullscreen.scrollAnchorPostIndex));
+            }
+            if (typeof fullscreen.scrollAnchorProgress === 'number') {
+                this.state.scrollAnchorProgress = Math.max(-3, Math.min(3, fullscreen.scrollAnchorProgress));
             }
         }
         this.state.rev += 1;
@@ -701,6 +729,8 @@ export class WatchRoomManager extends BaseOnlineEngine {
                     scrollRatio?: number;
                     scrollPostIndex?: number;
                     scrollOffsetRatio?: number;
+                    scrollAnchorPostIndex?: number;
+                    scrollAnchorProgress?: number;
                 } | undefined;
                 if (!payload || typeof payload.rev !== 'number') return;
                 if (!isFreshRevision(payload.rev, this.lastScrollRev)) return;
@@ -710,11 +740,19 @@ export class WatchRoomManager extends BaseOnlineEngine {
                 const offsetRatio = typeof payload.scrollOffsetRatio === 'number' && Number.isFinite(payload.scrollOffsetRatio)
                     ? payload.scrollOffsetRatio
                     : undefined;
+                const anchorPostIndex = typeof payload.scrollAnchorPostIndex === 'number' && Number.isFinite(payload.scrollAnchorPostIndex)
+                    ? Math.max(0, Math.floor(payload.scrollAnchorPostIndex))
+                    : undefined;
+                const anchorProgress = typeof payload.scrollAnchorProgress === 'number' && Number.isFinite(payload.scrollAnchorProgress)
+                    ? Math.max(-3, Math.min(3, payload.scrollAnchorProgress))
+                    : undefined;
                 this.state.scrollRatio = ratio;
                 this.state.scrollPostIndex = postIndex;
                 this.state.scrollOffsetRatio = offsetRatio;
+                this.state.scrollAnchorPostIndex = anchorPostIndex;
+                this.state.scrollAnchorProgress = anchorProgress;
                 this.state.rev = Math.max(this.state.rev, payload.rev);
-                this.callbacks.onScroll?.(ratio, postIndex, offsetRatio);
+                this.callbacks.onScroll?.(ratio, postIndex, offsetRatio, anchorPostIndex, anchorProgress);
                 break;
             }
             case 'WATCH_FULLSCREEN': {
@@ -730,6 +768,12 @@ export class WatchRoomManager extends BaseOnlineEngine {
                         this.state.scrollPostIndex = Math.max(0, Math.floor(payload.fullscreen.scrollPostIndex || 0));
                         if (typeof payload.fullscreen.scrollOffsetRatio === 'number') {
                             this.state.scrollOffsetRatio = payload.fullscreen.scrollOffsetRatio;
+                        }
+                        if (typeof payload.fullscreen.scrollAnchorPostIndex === 'number') {
+                            this.state.scrollAnchorPostIndex = Math.max(0, Math.floor(payload.fullscreen.scrollAnchorPostIndex));
+                        }
+                        if (typeof payload.fullscreen.scrollAnchorProgress === 'number') {
+                            this.state.scrollAnchorProgress = Math.max(-3, Math.min(3, payload.fullscreen.scrollAnchorProgress));
                         }
                     }
                 }

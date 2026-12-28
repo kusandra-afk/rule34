@@ -2,6 +2,21 @@ import { buildFullscreenVideoSlide } from './fullscreenVideoSlide';
 import { buildFullscreenImageSlide } from './fullscreenImageSlide';
 import type { FullscreenViewerLike } from './fullscreenTypes';
 
+export function stopFullscreenVideo(video: HTMLVideoElement): void {
+    try {
+        video.muted = true;
+        video.defaultMuted = true;
+        video.volume = 0;
+        video.pause();
+        video.srcObject = null;
+        video.removeAttribute('src');
+        video.querySelectorAll('source').forEach((source) => source.remove());
+        video.load();
+    } catch (e) {
+        console.log('Error stopping fullscreen video:', e);
+    }
+}
+
 export function renderFullscreenMedia(viewer: FullscreenViewerLike, direction = 'down'): void {
     const g = viewer.gallery;
     if (!g.fullscreenContainer) return;
@@ -31,15 +46,7 @@ export function renderFullscreenMedia(viewer: FullscreenViewerLike, direction = 
 
     if (oldSlide) {
         const oldVideos = oldSlide.querySelectorAll('video');
-        oldVideos.forEach(v => {
-            try {
-                v.pause();
-                v.src = '';
-                v.load();
-            } catch (e) {
-                console.log('Error stopping old fullscreen video before transition:', e);
-            }
-        });
+        oldVideos.forEach(stopFullscreenVideo);
 
         let startTransform = 'translateY(100%)';
         let endOldTransform = 'translateY(-100%)';

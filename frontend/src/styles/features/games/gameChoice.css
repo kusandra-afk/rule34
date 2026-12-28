@@ -240,6 +240,21 @@ body:not(.can-hover) .game-choice-btn:active {
   white-space: nowrap;
 }
 
+.game-choice-beta-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(56, 189, 248, 0.34);
+  background: rgba(56, 189, 248, 0.14);
+  color: #7dd3fc;
+  font-size: 0.66rem;
+  font-weight: 800;
+  line-height: 1.5;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
 .game-choice-btn-sub {
   font-size: 0.78rem;
   color: rgba(255, 255, 255, 0.64);

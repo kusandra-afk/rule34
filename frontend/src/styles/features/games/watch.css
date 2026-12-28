@@ -6,8 +6,23 @@ html:has(body.watch-viewer-active) {
 }
 
 .media-fullscreen-container--overlay {
-  opacity: 1;
-  transition: opacity 0.2s ease;
+    opacity: 1;
+    transition: opacity 0.2s ease;
+}
+
+.watch-beta-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 7px;
+    border-radius: 999px;
+    border: 1px solid rgba(56, 189, 248, 0.34);
+    background: rgba(56, 189, 248, 0.14);
+    color: #7dd3fc;
+    font-size: 0.66rem;
+    font-weight: 800;
+    line-height: 1.5;
+    letter-spacing: 0.04em;
+    white-space: nowrap;
 }
 
 .watch-live-banner {

@@ -3,6 +3,7 @@ export const ONLINE_GAMES = [
         gameType: 'puzzle',
         label: 'Пазл',
         icon: 'puzzle',
+        beta: false,
         openLobby: () => import('./gameLaunchers')
             .then(({ openPuzzleOnlineLobby }) => openPuzzleOnlineLobby())
             .catch((error: unknown) => logLobbyLoadError('puzzle', error)),
@@ -11,6 +12,7 @@ export const ONLINE_GAMES = [
         gameType: 'guess',
         label: 'Больше / Меньше',
         icon: 'scales',
+        beta: false,
         openLobby: () => import('./gameLaunchers')
             .then(({ openGuessOnlineLobby }) => openGuessOnlineLobby())
             .catch((error: unknown) => logLobbyLoadError('guess', error)),
@@ -19,6 +21,7 @@ export const ONLINE_GAMES = [
         gameType: 'watch',
         label: 'Совместный просмотр',
         icon: 'tv',
+        beta: true,
         openLobby: () => import('./gameLaunchers')
             .then(({ openWatchLobby }) => openWatchLobby())
             .catch((error: unknown) => logLobbyLoadError('watch', error)),

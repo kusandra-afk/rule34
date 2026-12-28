@@ -1087,6 +1087,16 @@ export class VideoPlayer {
             }
         }
         if (this.video) {
+            try {
+                this.video.muted = true;
+                this.video.volume = 0;
+                this.video.pause();
+                this.video.srcObject = null;
+                this.video.removeAttribute('src');
+                this.video.load();
+            } catch {
+                // Видео уже удалено из документа.
+            }
             if (this._fullscreenMouseMove) {
                 this.video.removeEventListener('mousemove', this._fullscreenMouseMove);
             }

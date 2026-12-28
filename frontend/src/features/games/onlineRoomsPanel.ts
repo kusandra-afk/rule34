@@ -77,6 +77,11 @@ function modeLabel(room: ListedRoom): string {
     return room.mode;
 }
 
+function gameTitle(game: { label: string; beta: boolean }): string {
+    const label = t(game.label);
+    return game.beta ? `${label} ${t('БЕТА')}` : label;
+}
+
 function createRoomRow(room: ListedRoom, onJoin: (room: ListedRoom) => void): HTMLElement {
     const game = ONLINE_GAMES.find((entry) => entry.gameType === room.gameType);
     if (!game) return document.createElement('div');
@@ -93,7 +98,7 @@ function createRoomRow(room: ListedRoom, onJoin: (room: ListedRoom) => void): HT
     details.className = 'game-choice-online-room-details';
     const name = document.createElement('strong');
     name.className = 'game-choice-online-room-game';
-    name.textContent = t(game.label);
+    name.textContent = gameTitle(game);
     const host = document.createElement('span');
     host.className = 'game-choice-online-room-host';
     host.textContent = room.hostName;
@@ -119,7 +124,7 @@ function createRoomRow(room: ListedRoom, onJoin: (room: ListedRoom) => void): HT
     join.className = 'game-choice-online-join';
     join.textContent = room.players >= room.maxPlayers ? t('Заполнена') : t('Войти');
     join.disabled = room.players >= room.maxPlayers;
-    join.setAttribute('aria-label', `${t('Войти')} · ${t(game.label)} · ${room.hostName}`);
+    join.setAttribute('aria-label', `${t('Войти')} · ${gameTitle(game)} · ${room.hostName}`);
     join.addEventListener('click', () => onJoin(room));
     actions.appendChild(join);
 
@@ -171,7 +176,7 @@ export function mountOnlineRoomsPanel(
     const renderFilters = () => {
         const filterOptions: Array<{ key: OnlineRoomFilter; label: string }> = [
             { key: 'all', label: t('Все') },
-            ...ONLINE_GAMES.map((game) => ({ key: game.gameType, label: t(game.label) })),
+            ...ONLINE_GAMES.map((game) => ({ key: game.gameType, label: gameTitle(game) })),
         ];
         filters.replaceChildren(...filterOptions.map(({ key, label }) => {
             const button = document.createElement('button');

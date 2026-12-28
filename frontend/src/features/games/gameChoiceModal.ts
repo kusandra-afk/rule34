@@ -119,6 +119,7 @@ export function openGameChoiceModal(
                         <span class="game-choice-btn-body">
                             <span class="game-choice-btn-head">
                                 <span class="game-choice-btn-text">Дрочка за ручки</span>
+                                <span class="game-choice-beta-badge">${t('БЕТА')}</span>
                             </span>
                             <span class="game-choice-btn-sub">Смотрите галерею и полный экран вместе через P2P</span>
                         </span>

@@ -1,5 +1,5 @@
 import { downloadMedia } from '../../shared/utils/mediaDownload';
-import { renderFullscreenMedia } from './fullscreen/fullscreenMedia';
+import { renderFullscreenMedia, stopFullscreenVideo } from './fullscreen/fullscreenMedia';
 import {
     updateFullscreenInfoDrawer,
     toggleFullscreenInfoDrawer,
@@ -443,34 +443,35 @@ export class FullscreenViewer implements FullscreenViewerLike {
         this._hideFullscreenLoadingSlide();
         this._hideFullscreenEndSlide();
         if (g.fullscreenContainer) {
-            const videos = g.fullscreenContainer.querySelectorAll('video');
-            videos.forEach(v => {
-                try {
-                    v.muted = true;
-                    v.pause();
-                    v.src = '';
-                    v.load();
-                } catch (e) {
-                    console.log('Error cleaning up videos in fullscreen:', e);
-                }
-            });
+            const container = g.fullscreenContainer;
+            const videos = container.querySelectorAll<HTMLVideoElement>('video');
+            videos.forEach(stopFullscreenVideo);
             g._pauseAllGridVideos();
 
-            const videoElement = g.fullscreenContainer.querySelector<ManagedVideoElement>('video');
-            if (videoElement && typeof videoElement._videoPlayerInstance?._destroy === 'function') {
-                videoElement._videoPlayerInstance._destroy();
-            }
+            const managedVideos = container.querySelectorAll<ManagedVideoElement>('video');
+            managedVideos.forEach((videoElement) => {
+                if (typeof videoElement._videoPlayerInstance?._destroy === 'function') {
+                    videoElement._videoPlayerInstance._destroy();
+                }
+            });
 
             if (g._fullscreenHandlers) {
                 const touchOpts: AddEventListenerOptions = { passive: false };
-                g.fullscreenContainer.removeEventListener('touchstart', g._fullscreenHandlers.touchStart, touchOpts);
-                g.fullscreenContainer.removeEventListener('touchmove', g._fullscreenHandlers.touchMove, touchOpts);
-                g.fullscreenContainer.removeEventListener('touchend', g._fullscreenHandlers.touchEnd, touchOpts);
-                g.fullscreenContainer.removeEventListener('touchcancel', g._fullscreenHandlers.touchCancel, touchOpts);
-                g.fullscreenContainer.removeEventListener('wheel', g._fullscreenHandlers.wheel, { passive: false } as AddEventListenerOptions);
+                container.removeEventListener('touchstart', g._fullscreenHandlers.touchStart, touchOpts);
+                container.removeEventListener('touchmove', g._fullscreenHandlers.touchMove, touchOpts);
+                container.removeEventListener('touchend', g._fullscreenHandlers.touchEnd, touchOpts);
+                container.removeEventListener('touchcancel', g._fullscreenHandlers.touchCancel, touchOpts);
+                container.removeEventListener('wheel', g._fullscreenHandlers.wheel, { passive: false } as AddEventListenerOptions);
             }
-            g.fullscreenContainer.remove();
+            // Скрываем слой сразу, но удаляем из DOM с задержкой: Android WebView
+            // должен успеть обработать muted/pause/load и освободить аудиовыход.
+            container.classList.add('media-fullscreen-container--closing');
+            container.setAttribute('aria-hidden', 'true');
             g.fullscreenContainer = null;
+            window.setTimeout(() => {
+                container.querySelectorAll<HTMLVideoElement>('video').forEach(stopFullscreenVideo);
+                container.remove();
+            }, 250);
 
             if (g.fullscreenIdx !== null) {
                 const gridRoot = g.isFavoritesActive ? g.profileResultsDiv : g.resultsDiv;

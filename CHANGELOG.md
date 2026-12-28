@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+## [0.5.2] - 2026-12-28
+
+### Changed
+
+- Watch Together is now marked as BETA in the game menu, online room list, and viewing screens.
+- Watch Together: viewer scrolling is smooth instead of jumping between host updates, and scroll sync now anchors the top visible card by its height fraction, so different screen sizes stay aligned. Host scroll updates are sent more often.
+
+### Fixed
+
+- Fullscreen viewer: video and audio stop before the fullscreen layer is removed, so sound no longer continues after leaving fullscreen in the Android APK.
+
 ## [0.5.1] - 2026-12-28
 
 ### Changed
